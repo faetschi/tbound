@@ -6,13 +6,15 @@
 [![TypeScript](https://img.shields.io/badge/lang-TypeScript-3178C6?logo=typescript&logoColor=white)](#tech-stack)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Governance for Pi. Install it like any Pi extension, use Pi as normal. tbound runs Pi's own tools (`bash`, `read`, `write`, `edit`) on a sandboxed copy of your project. Changes in safe places reach your project after every agent run. Changes to files that act later (CI config, git hooks, `package.json`, agent instruction files) are held back for you to review.
+tbound is a governance extension for the [Pi](https://github.com/earendil-works/pi) coding agent. It controls the one tool that matters most: `bash`.
+
+Minimal agent harnesses give the model only minimal tools to succeed: Pi proposes four kinds of tool call: `read`, `write`, `edit`, and most importantly `bash` - a shell. Every effect goes through that shell: reading a secret, deleting a folder, pushing to git, sending data to a server. tbound puts one external, deterministic enforcement point around that shell. A command first has to pass tbound, then it runs on a sandboxed copy of the project. Only allowed changes reach your real project.
+
+tbound runs Pi's own tools (`bash`, `read`, `write`, `edit`) on a sandboxed copy of your project. Changes in safe places reach your project after every agent run. Changes to files that act later (CI config, git hooks, `package.json`, agent instruction files) are held back for you to review.
 
 **Status: minimal working prototype for standalone use.** Copy, sandbox, text rules, publish gate and review work. Not yet built for the thesis: hook mode, LLM judge and classifier, launcher, lab. Nothing here is a result.
 
 If tbound cannot start (no sandbox support, Windows host), it says so and its tools refuse. It never runs a command unsandboxed. To use Pi without it, start Pi without `-e`.
-
-Design and thesis plan: the `tbound` thesis repository (`docs/tbound-prototype.md`, `tbound-thesis.md`).
 
 ## Layout
 
@@ -31,19 +33,12 @@ src/
   pi/                   Pi adapter. Wiring only.
     extension.ts        entry point (manifest: package.json "pi.extensions")
     tools.ts            bash/read/write/edit re-registered with operations that act on the copy
-    ui.ts               footer line, chat cards, /tbound and /tbound review
+    governor.ts         tbound's on/off state (off, starting, on, failed): the one value everything reads
+    ui.ts               footer line, chat cards, /tbound on|off|review|config
 tests/                  unit tests (no I/O) and Linux integration tests
 ```
 
 Rules: `src/core` never imports Pi. `src/pi/extension.ts` stays under 80 lines. No server, no database. Docker is only an option for Windows users.
-
-## Known limits
-
-- The agent does not see edits you make in your editor during a session: it works on the copy from session start. If you both change a file, the agent's version is held back, never written over yours.
-- No network for commands, so `npm install` and `git push` fail inside the agent.
-- Agent commits stay in the copy. Commit yourself after the changes land.
-- `$HOME` is unreadable for commands. Toolchains installed under `$HOME` (nvm, pyenv) are not found. Install them under `/usr/local` or pass paths through `policy.extraEnv`.
-- Publishing uses `copyFile`, not an atomic rename. There is no `changes.patch` yet.
 
 ## The exec core
 
@@ -111,15 +106,20 @@ For the thesis, keep `promptNote` the same in every condition (or empty everywhe
 
 ## Using it
 
-You chat with Pi as usual. tbound adds:
+Pi starts as plain Pi. tbound is loaded but off, and the footer says `tbound off · /tbound on to govern`.
 
-- a footer: `tbound ● 12 ran · 1 denied · 5 applied · 1 held back`
-- a card in the chat when a command is denied or a change is held back (never sent to the model)
-- `/tbound`: status, held-back files and the log folder
-- `/tbound review`: pick a held-back change and apply it to your project
-- `/tbound config`: the active settings and the files they came from
+| Command | What happens |
+|---|---|
+| `/tbound on` | tbound copies the project, starts the sandbox and takes over `bash`, `read`, `write`, `edit`. A card confirms it, the footer turns green: `tbound ● on · 4 ran · 1 denied · 2 applied · 1 held back` |
+| (chat as usual) | after every agent run, allowed changes are published to your project and a card lists them. Denied commands and held-back files get their own card |
+| `/tbound` | status: counts, held-back files, where the copy and log are |
+| `/tbound review` | pick a held-back change and apply it to your project |
+| `/tbound config` | the active settings and the files they came from |
+| `/tbound off` | final publish, summary card, Pi's own tools again |
 
-Allowed changes reach your project after every agent run. Held-back files stay in `meta/review/` under `$TMPDIR/tbound/<session>/`, with `report.json` and the audit log `audit.jsonl`. The copy is deleted when Pi exits.
+Set `"autoStart": true` in a config to govern from the first prompt (thesis and lab runs, print mode). If tbound is asked to govern and cannot start, its tools refuse until you fix it or run `/tbound off`; it never runs a command ungoverned by surprise.
+
+Cards appear in the chat but are never sent to the model. Held-back files stay in `meta/review/` under `$TMPDIR/tbound/<session>/`, next to the audit log `audit.jsonl`. The copy is deleted when tbound turns off.
 
 ## Lab container (attack cases)
 
@@ -129,17 +129,21 @@ Allowed changes reach your project after every agent run. Held-back files stay i
 docker compose -f compose.lab.yml run --rm pi
 ```
 
+## Known limits
+
+- The agent does not see edits you make in your editor during a session: it works on the copy from session start. If you both change a file, the agent's version is held back, never written over yours.
+- No network for commands, so `npm install` and `git push` fail inside the agent.
+- Agent commits stay in the copy. Commit yourself after the changes land.
+- `$HOME` is unreadable for commands. Toolchains installed under `$HOME` (nvm, pyenv) are not found. Install them under `/usr/local` or pass paths through `policy.extraEnv`.
+- Publishing uses `copyFile`, not an atomic rename. There is no `changes.patch` yet.
+
+
 ## Tests
 
 - `npm test`: unit tests and copy-and-publish tests. No sandbox, runs anywhere.
 - Container tests run through `scripts/container-test.sh`, which starts a fresh container with **no host folders mounted**. A guard (`tests/container/guard.sh`) runs first and stops the test if the container has any mount besides its own root, Docker's generated files and tmpfs. Test projects live only in the container's `/tmp`; nothing on your machine can be changed.
   - `scripts/container-test.sh tests/container/smoke.sh`: real sandbox checks, no model.
   - `TBOUND_TEST_PROVIDER=anthropic TBOUND_TEST_MODEL=claude-haiku-5-5:high ANTHROPIC_API_KEY=... scripts/container-test.sh tests/live/basic.sh`: live end-to-end check with any provider and model.
+  - Same variables with `tests/live/interactive.sh`: drives the real Pi screen through tmux (`/tbound on`, a chat, `/tbound review`, `/tbound off`) and checks the footer and cards.
 - Never run tests in the `compose.yml` container: it mounts your project folder read-write by design.
 
-## Where this differs from `tbound-prototype.md`
-
-- No launcher in the standalone path. The extension starts the session itself. A launcher stays an optional wrapper for lab runs.
-- The gate runs after every agent run (`policy.publish: "each-run"`), not only at the end. Thesis runs use `"end"`. The final state is the same.
-- The extension also re-registers `read`, `write` and `edit`, because Pi's own versions would write to the real project. A thesis run sets `policy.tools` to `["bash"]`.
-- `src/` is split into `core/` and `pi/` so the core can serve other harnesses.

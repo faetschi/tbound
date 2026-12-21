@@ -1,0 +1,62 @@
+// tbound's on/off state inside one Pi process. Everything Pi-side (tools, prompt, footer, commands)
+// reads this one value, so there is no second flag to keep in sync.
+//
+//   off ──/tbound on──▶ starting ──▶ on ──/tbound off──▶ off
+//                          └──────▶ failed ──/tbound off──▶ off
+//
+// off:     Pi's own tools run as normal. tbound only shows a hint in the footer.
+// on:      tools run on the copy, in the sandbox, through the decider; changes go through the gate.
+// failed:  tbound was asked to govern and could not. Tools refuse (fail closed) until /tbound off.
+import { join } from "node:path";
+import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { loadPolicy } from "../core/config.ts";
+import { Session } from "../core/session.ts";
+import type { Policy, PublishReport } from "../core/types.ts";
+
+export type TboundState =
+  | { kind: "off" }
+  | { kind: "starting" }
+  | { kind: "on"; session: Session; configFiles: string[]; toolsBefore: string[] }
+  | { kind: "failed"; reason: string };
+
+// Config sources, later wins: ~/.pi/agent/tbound.json, then --tbound-config or TBOUND_CONFIG (for presets).
+// Never a file inside the project: the governed project must not loosen its own rules.
+export const configFiles = (pi: ExtensionAPI): string[] => {
+  const extra = pi.getFlag("tbound-config") ?? process.env.TBOUND_CONFIG;
+  return [join(getAgentDir(), "tbound.json"), ...(typeof extra === "string" && extra ? [extra] : [])];
+};
+
+export function createGovernor(pi: ExtensionAPI, realProject: string) {
+  let state: TboundState = { kind: "off" };
+
+  // Loads the settings fresh on every start, so edits to tbound.json apply from the next /tbound on.
+  const readPolicy = (): { policy: Policy; loaded: string[] } => loadPolicy(configFiles(pi));
+
+  async function start(): Promise<TboundState> {
+    if (state.kind === "on" || state.kind === "starting") return state;
+    state = { kind: "starting" };
+    try {
+      const { policy, loaded } = readPolicy();
+      const session = await Session.start({ realProject, policy });
+      const toolsBefore = pi.getActiveTools();
+      pi.setActiveTools(session.policy.tools); // the fixed tool list: nothing ungoverned stays active
+      state = { kind: "on", session, configFiles: loaded, toolsBefore };
+    } catch (err) {
+      state = { kind: "failed", reason: err instanceof Error ? err.message : String(err) };
+    }
+    return state;
+  }
+
+  // Final publish, then Pi's own tools again. Idempotent: stopping twice is a no-op.
+  async function stop(): Promise<PublishReport | undefined> {
+    const was = state;
+    state = { kind: "off" };
+    if (was.kind !== "on") return undefined;
+    pi.setActiveTools(was.toolsBefore);
+    return was.session.finish().catch(() => was.session.report);
+  }
+
+  return { start, stop, readPolicy, get state() { return state; } };
+}
+
+export type Governor = ReturnType<typeof createGovernor>;

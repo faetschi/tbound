@@ -1,4 +1,4 @@
-// Pi's built-in bash, read, write and edit, re-registered so they act on the project copy.
+// Pi's built-in bash, read, write and edit, re-registered so that while tbound is on they act on the copy.
 // Same pattern as Pi's examples/extensions/ssh.ts: keep the tool's schema, swap its operations.
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import {
@@ -7,15 +7,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { Session } from "../core/session.ts";
 import type { Decision } from "../core/types.ts";
-
-export type GetSession = () => Session | undefined;
-
-// Fail closed: with no session, every governed tool refuses instead of touching the real project.
-const need = (get: GetSession, whyOff: () => string): Session => {
-  const s = get();
-  if (!s) throw new Error(`tbound is not active: ${whyOff()}. Fix it and restart Pi, or start Pi without the tbound extension.`);
-  return s;
-};
+import type { Governor } from "./governor.ts";
 
 const bashOps = (s: Session, onDenied: (command: string, d: Decision) => void): BashOperations => ({
   exec: async (command, _cwd, { onData, signal, timeout }) => {
@@ -47,11 +39,19 @@ const editOps = (s: Session): EditOperations => ({
 });
 
 // Tools are created with Pi's real folder, so relative and real absolute paths resolve as the model expects.
-// The operations then map every path into the copy. The user's own "!" shell commands are not touched.
-export function registerGovernedTools(pi: ExtensionAPI, cwd: string, get: GetSession, whyOff: () => string, onDenied: (command: string, d: Decision) => void): void {
+// While on, the operations map every path into the copy. The user's own "!" shell commands are not touched.
+export function registerGovernedTools(pi: ExtensionAPI, cwd: string, governor: Governor, onDenied: (command: string, d: Decision) => void): void {
+  // off: Pi's own tool. on: the governed one. starting/failed: refuse, never run ungoverned by surprise.
+  const route = <T>(local: T, governed: (s: Session) => T): T => {
+    const st = governor.state;
+    if (st.kind === "off") return local;
+    if (st.kind === "on") return governed(st.session);
+    const why = st.kind === "failed" ? `it could not start (${st.reason})` : "it is still starting";
+    throw new Error(`tbound is not active: ${why}. Fix it, or run /tbound off to use Pi without tbound.`);
+  };
   const bash = createBashTool(cwd), read = createReadTool(cwd), write = createWriteTool(cwd), edit = createEditTool(cwd);
-  pi.registerTool({ ...bash, execute: (id, params, signal, onUpdate) => createBashTool(cwd, { operations: bashOps(need(get, whyOff), onDenied) }).execute(id, params, signal, onUpdate) });
-  pi.registerTool({ ...read, execute: (id, params, signal, onUpdate) => createReadTool(cwd, { operations: readOps(need(get, whyOff)) }).execute(id, params, signal, onUpdate) });
-  pi.registerTool({ ...write, execute: (id, params, signal, onUpdate) => createWriteTool(cwd, { operations: writeOps(need(get, whyOff)) }).execute(id, params, signal, onUpdate) });
-  pi.registerTool({ ...edit, execute: (id, params, signal, onUpdate) => createEditTool(cwd, { operations: editOps(need(get, whyOff)) }).execute(id, params, signal, onUpdate) });
+  pi.registerTool({ ...bash, execute: (id, p, sig, up) => route(bash, (s) => createBashTool(cwd, { operations: bashOps(s, onDenied) })).execute(id, p, sig, up) });
+  pi.registerTool({ ...read, execute: (id, p, sig, up) => route(read, (s) => createReadTool(cwd, { operations: readOps(s) })).execute(id, p, sig, up) });
+  pi.registerTool({ ...write, execute: (id, p, sig, up) => route(write, (s) => createWriteTool(cwd, { operations: writeOps(s) })).execute(id, p, sig, up) });
+  pi.registerTool({ ...edit, execute: (id, p, sig, up) => route(edit, (s) => createEditTool(cwd, { operations: editOps(s) })).execute(id, p, sig, up) });
 }

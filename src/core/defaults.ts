@@ -3,6 +3,7 @@
 import type { Policy } from "./types.ts";
 
 export const DEFAULT_POLICY: Policy = {
+  autoStart: false,
   conditionId: "standalone",
   decider: "rules",
   rules: [

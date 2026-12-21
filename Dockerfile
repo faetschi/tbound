@@ -4,9 +4,9 @@ ARG NODE_IMAGE=node:22-bookworm-slim
 FROM ${NODE_IMAGE}
 ARG PI_VERSION=1.4.0
 
-# bubblewrap, socat and ripgrep are what sandbox-runtime needs on Linux.
+# bubblewrap, socat and ripgrep are what sandbox-runtime needs on Linux. tmux drives Pi's screen in tests.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends bubblewrap socat ripgrep git ca-certificates python3 \
+ && apt-get install -y --no-install-recommends bubblewrap socat ripgrep git ca-certificates python3 tmux \
  && rm -rf /var/lib/apt/lists/*
 
 # Pi and its tools live under /usr/local, outside $HOME, so they still work with $HOME denied in the sandbox.

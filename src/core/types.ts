@@ -13,6 +13,7 @@ export type SessionPaths = {
 export type TextRule = { id: string; pattern: string; reason: string }; // pattern: a JavaScript regular expression
 
 export type Policy = {
+  autoStart: boolean; // govern from the first prompt. false: Pi starts normal, /tbound on turns tbound on
   conditionId: string; // label in the audit log: "standalone", or "TB-01".."TB-07" in thesis runs
   decider: DeciderName; // which decider checks each command (registry: deciders.ts)
   rules: TextRule[]; // used by the "rules" decider
