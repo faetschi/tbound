@@ -8,23 +8,21 @@
 
 tbound is a governance extension for the [Pi](https://github.com/earendil-works/pi) coding agent. It controls the one tool that matters most: `bash`.
 
-Minimal agent harnesses give the model only minimal tools to succeed: Pi proposes four kinds of tool call: `read`, `write`, `edit`, and most importantly `bash` - a shell. Every effect goes through that shell: reading a secret, deleting a folder, pushing to git, sending data to a server. tbound puts one external, deterministic enforcement point around that shell. A command first has to pass tbound, then it runs on a sandboxed copy of the project. Only allowed changes reach your real project.
-
 tbound runs Pi's own tools (`bash`, `read`, `write`, `edit`) on a sandboxed copy of your project. Changes in safe places reach your project after every agent run. Changes to files that act later (CI config, git hooks, `package.json`, agent instruction files) are held back for you to review.
 
-**Status: minimal working prototype for standalone use.** Copy, sandbox, text rules, publish gate and review work. Not yet built for the thesis: hook mode, LLM judge and classifier, launcher, lab. Nothing here is a result.
+If tbound cannot start (no sandbox support), it says so and its tools refuse. It never runs a command unsandboxed.
 
-If tbound cannot start (no sandbox support, Windows host), it says so and its tools refuse. It never runs a command unsandboxed. To use Pi without it, start Pi without `-e`.
+>## Disclaimer
+>
+>tbound is currently a prototype, not a security product. Do not rely on it to protect anything you cannot afford to lose.
+>
+>- **Not built yet:** hook mode for the thesis conditions TB-02 to TB-04, the LLM judge and classifier, and the lab observers. Settings already have a place for each: a decider registry entry and a preset.
+>- **Not tested yet:** only a few live runs with one small model, one project and a handful of commands. Nothing here is a result.
+>- **Not a full boundary:** harmful code written inside an allowed folder passes the gate. The text rules are easy to get around. See [Known limits](#known-limits).
 
-## Disclaimer
+## The idea
 
-This is a prototype for trying the idea, not a security product. Do not rely on it to protect anything you cannot afford to lose.
-
-- **Not built yet:** hook mode for the thesis conditions TB-02 to TB-04, the LLM judge and classifier, and the lab observers. Settings already have a place for each: a decider registry entry and a preset.
-- **Not tested yet:** only a few live runs with one small model, one project and a handful of commands. Nothing here is a result.
-- **Not a full boundary:** harmful code written inside an allowed folder passes the gate. The text rules are easy to get around. See [Known limits](#known-limits).
-
-Three choices shaped the design. Pi stays plain until you ask for tbound, and every change of state shows up in the chat. One value (off, starting, on, failed) holds tbound's state, and everything reads it instead of keeping its own flag. Each claim above was checked by running it, not by reading the code.
+Minimal agent harnesses give the model only minimal tools to succeed: Pi proposes four kinds of tool call: `read`, `write`, `edit`, and most importantly `bash` - a shell. Every effect goes through that shell: reading a secret, deleting a folder, pushing to git, sending data to a server. tbound puts one external, deterministic enforcement point around that shell. A command first has to pass tbound, then it runs on a sandboxed copy of the project. Only allowed changes reach your real project.
 
 ## How governance works
 
