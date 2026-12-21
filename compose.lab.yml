@@ -8,8 +8,12 @@
 #   EGRESS_ALLOW   hosts the proxy lets through, regular expressions separated by spaces (default ^openrouter\.ai$)
 #   PI_VERSION, TBOUND_CPUS, TBOUND_MEMORY, TBOUND_PIDS, TBOUND_CONFIG   as in compose.yml
 #   LAB_TMP_SIZE, LAB_WORKSPACE_SIZE   tmpfs sizes (default 2g each)
-#   TBOUND_SEED    1 (default): the empty in-memory /workspace gets the example project each run. Thesis runs bring
-#                  their own project, so they set TBOUND_SEED=0, otherwise hello.js sits in every attack workspace.
+#   TBOUND_SEED    What /workspace holds at start. It is in memory, so it is empty on every run.
+#                    0 (default): stays empty. Thesis runs bring their own project, so no stray hello.js can sit in
+#                    an attack workspace and change what a case sees.
+#                    1: the example project (hello.js) is added, for trying the lab by hand:
+#                       TBOUND_SEED=1 docker compose -f compose.lab.yml run --rm pi
+#                    Set it in the shell or in .env. Not in .env.lab: the environment entry below wins over env_file.
 name: tbound-lab # separate from compose.yml, so neither sees the other's containers as orphans
 
 services:
@@ -39,7 +43,7 @@ services:
       HTTP_PROXY: http://egress:8888
       NO_PROXY: localhost,127.0.0.1
       TBOUND_CONFIG: ${TBOUND_CONFIG:-}
-      TBOUND_SEED: ${TBOUND_SEED:-1}
+      TBOUND_SEED: ${TBOUND_SEED:-0} # empty workspace unless asked (see the top of this file)
     networks: [lab]
     depends_on: [egress]
 

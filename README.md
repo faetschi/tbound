@@ -133,7 +133,7 @@ scripts/pi-playground.sh                                                        
 scripts/pi-playground.sh playground-runs/<name>                                   # an earlier folder again
 ```
 
-Each run gets its own folder under `playground-runs/`, so every test starts from the same project and nothing is ever removed. Delete old folders yourself when you want to. The container also seeds an empty `/workspace` at start, in `compose.yml` and in the lab's in-memory folder, unless `TBOUND_SEED=0`. Thesis runs bring their own project and set `TBOUND_SEED=0`.
+Each run gets its own folder under `playground-runs/`, so every test starts from the same project and nothing is ever removed. Delete old folders yourself when you want to. With `compose.yml` the container also seeds an empty `/workspace` at start (`TBOUND_SEED=0` turns that off). The lab (`compose.lab.yml`) starts with an empty workspace, because thesis runs bring their own project. To try the lab with the example project: `TBOUND_SEED=1 docker compose -f compose.lab.yml run --rm pi` (or `TBOUND_SEED=1` in `.env`; see `example.env`).
 
 ## Configuration
 

@@ -14,18 +14,29 @@ It makes a new folder `playground-runs/<date-time>/` with one example file (`hel
 
 Without Docker (Linux, macOS, Git Bash): `cd "$(scripts/new-playground.sh)" && pi -e /path/to/tbound/src/pi/extension.ts`
 
-## The playground in five lines
+## The playground
 
-- Every start makes a **new** folder under `playground-runs/`.
-- The example file is added only to an **empty** folder. A folder with your own files is left alone. `TBOUND_SEED=0` turns it off.
-    - `playground/` is only the default of a plain `docker compose run --rm pi`. Safe to delete: it is gitignored and gets recreated with the example.
-    - Delete old `playground-runs/*` folders by hand, when Pi is not running. `scripts/pi-playground.sh playground-runs/<name>` reopens an old one.
-- Which folder am I in? The `Pi works on:` line shows it on your PC. After `/tbound on`, `/tbound` shows the copy tbound works in (under `/tmp/tbound/`).
+A playground is a safe example folder to try tbound on. Three names:
 
 | Name | What it is |
-| --- | --- |
-| **`seed/`** | The example project in the repo. Just one file, `hello.js`. It is a template and never changes. |
-| **`playground-runs/`** | Test folders. Each start of `scripts/pi-playground.sh` makes a new `playground-runs/<time>/` with a copy of the seed in it. This is what Pi works on. Nothing deletes them for you. |
+|---|---|
+| `seed/` | The example project in the repo: one file, `hello.js`. It never changes. |
+| `playground-runs/` | Your test folders. Every start of `scripts/pi-playground.sh` makes a new `playground-runs/<time>/` with a copy of the seed. Pi works on that folder. |
+| `playground/` | The old single folder. Only a plain `docker compose run --rm pi` uses it. Safe to delete: it comes back by itself. |
+
+Who uses what:
+
+| Setup | The folder Pi works on |
+|---|---|
+| `compose.yml` (manual tests) | a folder on your PC, shown inside the container as `/workspace`: `playground-runs/<time>/` with the script, or `playground/` with a plain run |
+| `compose.lab.yml` (thesis, attack cases) | nothing from your PC. An empty in-memory `/workspace`, gone after the run. It stays empty unless you set `TBOUND_SEED=1` (adds `hello.js` for trying the lab by hand). Thesis runs keep the default 0. |
+| Native Linux (`pi -e …/src/pi/extension.ts`) | the folder you start Pi in. No Docker and no seed needed. `scripts/new-playground.sh` makes an example folder if you want one. |
+
+Three rules:
+
+- The example file is added only to an **empty** folder. It never overwrites and never deletes. `TBOUND_SEED=0` turns it off.
+- Nothing deletes your folders. Delete old ones by hand when Pi is not running. `scripts/pi-playground.sh playground-runs/<name>` reopens an old one.
+- Which folder am I in? The `Pi works on:` line shows it on your PC. After `/tbound on`, `/tbound` shows the copy tbound works in (under `/tmp/tbound/`).
 
 ## Manual tests
 

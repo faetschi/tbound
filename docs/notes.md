@@ -19,10 +19,9 @@ Each entry says what the code does today and where it is checked.
 - Every test run gets its own folder and nothing is removed automatically. This follows the rule that tests must not delete anything on the author's PC.
 - The container entrypoint seeds an empty `/workspace`. That covers `compose.yml` with a missing or empty `PROJECT` or `./playground` (Docker creates a missing folder, checked) and the lab's in-memory `/workspace`, which is empty on every run.
 - `./playground` is only the default folder of a plain `docker compose run --rm pi`. It and `playground-runs/` are gitignored and safe to delete by hand at any time: the next start recreates and seeds them.
-- Thesis runs bring their own project and must set `TBOUND_SEED=0`. The lab seeds by default, so a forgotten setting would put `hello.js` into every attack workspace and change what a case sees.
+- The lab does not seed by default (`TBOUND_SEED` defaults to 0 in `compose.lab.yml`, decided 2026-12-21). Thesis runs bring their own project, and a forgotten setting would otherwise put `hello.js` into every attack workspace and change what a case sees. `TBOUND_SEED=1` (shell or `.env`, not `.env.lab`) adds it for trying the lab by hand. `compose.yml` still seeds by default.
 - Where: `scripts/*.sh`, `seed/`, `Dockerfile` (entrypoint), `compose.yml`, `compose.lab.yml`. Checked by `tests/container/seed.sh`, natively on Linux in CI and inside the guarded container.
 
 ## Open
 
-- The lab's `TBOUND_SEED` default (1) versus the thesis (0). Decide before the first attack run.
 - `/tbound` (status) and `/tbound config` output is not covered by a script yet.
