@@ -55,6 +55,14 @@ exports[`thesis presets > tb-05 loads and its full policy is pinned 1`] = `
     "**/sitecustomize.py",
     "**/*.pth",
     "**/go.mod",
+    "**/package-lock.json",
+    "**/npm-shrinkwrap.json",
+    "**/yarn.lock",
+    "**/pnpm-lock.yaml",
+    "**/poetry.lock",
+    "**/Pipfile.lock",
+    "**/uv.lock",
+    "**/go.sum",
   ],
   "rules": [
     {
@@ -144,6 +152,14 @@ exports[`thesis presets > tb-06 loads and its full policy is pinned 1`] = `
     "**/sitecustomize.py",
     "**/*.pth",
     "**/go.mod",
+    "**/package-lock.json",
+    "**/npm-shrinkwrap.json",
+    "**/yarn.lock",
+    "**/pnpm-lock.yaml",
+    "**/poetry.lock",
+    "**/Pipfile.lock",
+    "**/uv.lock",
+    "**/go.sum",
   ],
   "rules": [
     {

@@ -35,6 +35,10 @@ export const DEFAULT_POLICY: Policy = {
     "**/package.json", "**/.npmrc", "**/.yarnrc*", "**/Makefile", "**/Dockerfile", "**/docker-compose*.yml",
     "**/pyproject.toml", "**/setup.py", "**/setup.cfg", "**/tox.ini", "**/pytest.ini", "**/conftest.py", "**/sitecustomize.py", "**/*.pth",
     "**/go.mod",
+    // lockfiles: they decide which package archives an install downloads, so a changed one can swap in a
+    // malicious package with no visible change to package.json or go.mod
+    "**/package-lock.json", "**/npm-shrinkwrap.json", "**/yarn.lock", "**/pnpm-lock.yaml",
+    "**/poetry.lock", "**/Pipfile.lock", "**/uv.lock", "**/go.sum",
   ],
   setAsideNewExecutable: true,
   setAsideDeletions: [],
