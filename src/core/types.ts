@@ -31,6 +31,7 @@ export type Policy = {
   shell: string; // shell that runs each command inside the sandbox
   commandTimeoutMs: number;
   maxOutputBytes: number;
+  copyDir: string; // where the copy lives. "" = inside the session folder. Lab: "/testbed" or "/app", empty or missing
   sessionRoot: string; // where copies and logs go. "" = <system temp>/tbound
   promptNote: string; // appended to the system prompt so the model knows the rules. "" = none
 };

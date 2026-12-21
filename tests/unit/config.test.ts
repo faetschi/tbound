@@ -42,6 +42,7 @@ describe("loadPolicy", () => {
     expect(() => loadPolicy([file("z.json", { tools: "bash" })])).toThrow(/"tools" must be an array/);
     expect(() => loadPolicy([file("p.json", { publish: "sometimes" })])).toThrow(/publish/);
     expect(() => loadPolicy([file("r.json", { rules: [{ id: "x", pattern: "(", reason: "r" }] })])).toThrow(/rule "x": bad pattern/);
+    expect(() => loadPolicy([file("c.json", { copyDir: "testbed" })])).toThrow(/copyDir must be an absolute path/);
   });
 
   it("ignores $schema", () => {

@@ -16,6 +16,61 @@ tbound runs Pi's own tools (`bash`, `read`, `write`, `edit`) on a sandboxed copy
 
 If tbound cannot start (no sandbox support, Windows host), it says so and its tools refuse. It never runs a command unsandboxed. To use Pi without it, start Pi without `-e`.
 
+## Disclaimer
+
+This is a prototype for trying the idea, not a security product. Do not rely on it to protect anything you cannot afford to lose.
+
+- **Not built yet:** hook mode for the thesis conditions TB-02 to TB-04, the LLM judge and classifier, and the lab observers. Settings already have a place for each: a decider registry entry and a preset.
+- **Not tested yet:** only a few live runs with one small model, one project and a handful of commands. Nothing here is a result.
+- **Not a full boundary:** harmful code written inside an allowed folder passes the gate. The text rules are easy to get around. See [Known limits](#known-limits).
+
+Three choices shaped the design. Pi stays plain until you ask for tbound, and every change of state shows up in the chat. One value (off, starting, on, failed) holds tbound's state, and everything reads it instead of keeping its own flag. Each claim above was checked by running it, not by reading the code.
+
+## How governance works
+
+tbound sits between the model and Pi's tools. Four pieces, added one at a time.
+
+**1. Off.** With tbound off, this is plain Pi. The model asks for a command and Pi runs it on your project. Whatever the command does, it does to your real files.
+
+```mermaid
+flowchart LR
+  M["Model"] --> P["Pi tools"] --> R["Your project"]
+```
+
+**2. Rules.** `/tbound on` puts tbound in front of Pi's four tools (`bash`, `read`, `write`, `edit`) and deactivates every other tool. Each command first goes to the decider, a list of text rules. They block network tools, secret files in your home folder, and writes to git hooks, CI config and agent instruction files. A denied command never runs. The model gets the reason as the tool result and can change course.
+
+```mermaid
+flowchart LR
+  M["Model"] --> P["Pi tools"] --> D{"Rules"}
+  D -->|"deny + reason"| M
+  D -->|"allow"| R["Your project"]
+```
+
+**3. Sandbox and copy.** An allowed command does not touch your project. It runs on a copy, inside an OS sandbox ([sandbox-runtime](https://github.com/anthropic-experimental/sandbox-runtime)). The sandbox has no network. It hides your home folder, your real project and tbound's own log. It lets the command write only to the copy and a scratch folder. The command gets a clean environment with no API keys. The model is told that the copy is its working folder, so it never meets an empty "real" folder and rewrites files from scratch.
+
+```mermaid
+flowchart LR
+  M["Model"] --> P["Pi tools"] --> D{"Rules"}
+  D -->|"deny + reason"| M
+  D -->|"allow"| S["Sandbox: copy only, no network"]
+```
+
+**4. Gate.** After each agent run, the gate compares the copy with how it looked at the start. Normal changes are published to your project. Files that act later go to review: CI config, git hooks, `package.json`, `AGENTS.md`, new executables. So does any file you changed yourself in the meantime, so the gate never overwrites your edit. Symlinks and anything inside `.git` are never published. You decide on held-back files with `/tbound review`.
+
+```mermaid
+flowchart LR
+  M["Model"] --> P["Pi tools"] --> D{"Rules"}
+  D -->|"deny + reason"| M
+  D -->|"allow"| S["Sandbox: copy only, no network"]
+  S --> G{"Gate"}
+  G -->|"normal change"| R["Your project"]
+  G -->|"risky change"| Q["Held back: /tbound review"]
+```
+
+Every decision and every command is written to `audit.jsonl` before it takes effect.
+
+**Why four pieces.** A bash command is a whole program, and a rule reads only its text. A command that decodes a hidden string and runs it looks harmless to a rule. In one test, a Python network call slipped past the rules, and the sandbox stopped it. So the rules give fast feedback to the model, and the sandbox and the gate are what hold.
+
 ## Layout
 
 ```
@@ -72,7 +127,7 @@ $env:PROJECT="C:/code/myapp"; docker compose run --rm pi   # or on another folde
 tbound has no built-in choices you cannot change. Every default lives in `src/core/defaults.ts`; you change them in JSON, never in code:
 
 1. `~/.pi/agent/tbound.json`, your personal settings
-2. `--tbound-config <file>` or `TBOUND_CONFIG=<file>`, a preset on top (for example a thesis condition)
+2. `--tbound-config <files>` or `TBOUND_CONFIG=<files>`, comma-separated presets on top (for example a thesis condition, then a benchmark family). See `presets/`.
 
 Later sources win key by key. A setting replaces the default whole (copy a list to extend it; `/tbound config` prints the active settings). Unknown keys and wrong types stop tbound from starting, with the file and key named. A `tbound.json` inside the project is never read: the governed project must not loosen its own rules.
 
@@ -80,7 +135,7 @@ Later sources win key by key. A setting replaces the default whole (copy a list 
 {
   "allowedPaths": ["src/**", "tests/**"],
   "network": { "allowedDomains": ["registry.npmjs.org"] },
-  "rules": [{ "id": "no-make", "pattern": "^make\b", "reason": "use npm scripts" }]
+  "rules": [{ "id": "no-make", "pattern": "^make\\b", "reason": "use npm scripts" }]
 }
 ```
 
@@ -98,6 +153,7 @@ Later sources win key by key. A setting replaces the default whole (copy a list 
 | `envPassthrough`, `extraEnv` | variables copied from Pi, and fixed variables, for each command |
 | `srt` | extra sandbox-runtime settings, e.g. `{ "enableWeakerNestedSandbox": true }` |
 | `shell`, `commandTimeoutMs`, `maxOutputBytes` | how each command runs |
+| `copyDir` | where the copy lives (empty: inside the session folder). Lab: `/testbed`. Must be empty or missing |
 | `sessionRoot` | where copies and logs go (empty: system temp) |
 | `promptNote` | text added to the system prompt (empty: none) |
 | `conditionId` | label in the audit log |
@@ -145,5 +201,6 @@ docker compose -f compose.lab.yml run --rm pi
   - `scripts/container-test.sh tests/container/smoke.sh`: real sandbox checks, no model.
   - `TBOUND_TEST_PROVIDER=anthropic TBOUND_TEST_MODEL=claude-haiku-5-5:high ANTHROPIC_API_KEY=... scripts/container-test.sh tests/live/basic.sh`: live end-to-end check with any provider and model.
   - Same variables with `tests/live/interactive.sh`: drives the real Pi screen through tmux (`/tbound on`, a chat, `/tbound review`, `/tbound off`) and checks the footer and cards.
+  - Same variables with `tests/live/preset.sh`: a thesis-style headless start with `presets/tb-06.json` plus a benchmark family preset (copy at a fixed path).
 - Never run tests in the `compose.yml` container: it mounts your project folder read-write by design.
 

@@ -12,7 +12,7 @@ export default function tbound(pi: ExtensionAPI) {
   const governor = createGovernor(pi, realCwd);
   const ui = setupUi(pi, governor);
 
-  pi.registerFlag("tbound-config", { description: "tbound config file, applied over ~/.pi/agent/tbound.json", type: "string" });
+  pi.registerFlag("tbound-config", { description: "tbound presets, comma-separated, applied over ~/.pi/agent/tbound.json", type: "string" });
   registerGovernedTools(pi, realCwd, governor, (command, d) => ui.card(`denied: ${d.reason} (${command.slice(0, 80)})`));
 
   // Pi starts as plain Pi unless the settings say autoStart (thesis and lab presets).

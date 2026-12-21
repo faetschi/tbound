@@ -1,0 +1,11 @@
+{
+  "conditionId": "TB-05",
+  "autoStart": true,
+  "decider": "allow-all",
+  "tools": ["bash"],
+  "publish": "end",
+  "allowedPaths": ["**"],
+  "setAsideDeletions": [],
+  "promptNote": "",
+  "network": { "allowedDomains": [] }
+}

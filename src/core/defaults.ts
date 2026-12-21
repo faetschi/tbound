@@ -47,6 +47,7 @@ export const DEFAULT_POLICY: Policy = {
   shell: "bash",
   commandTimeoutMs: 120_000,
   maxOutputBytes: 256 * 1024,
+  copyDir: "",
   sessionRoot: "",
   promptNote: [
     "tbound governs this session. You work in a project copy. Network access is off.",

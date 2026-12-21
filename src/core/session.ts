@@ -6,7 +6,7 @@
 //   session.settle()       publish allowed changes, report held-back ones. Safe to repeat.
 //   session.applyHeldBack() a person approves one held-back change
 //   session.finish()       settle once more, release the sandbox, delete the copy
-import { appendFileSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -23,7 +23,6 @@ export type SessionOptions = {
   realProject: string;
   policy?: Partial<Policy>; // merged over the defaults. Adapters pass the result of loadPolicy().
   decider?: Decider; // default: the one named in policy.decider
-  copyDirOverride?: string; // lab only: run the copy at /testbed or /app
 };
 
 export const isInside = (child: string, parent: string): boolean => {
@@ -42,7 +41,7 @@ export class Session {
   private readonly audit: AuditSink;
   private readonly publishState: PublishState;
   private readonly startedAt = Date.now();
-  private readonly ownsWorkDir: boolean; // false when the lab placed the copy at /testbed or /app
+  private readonly ownsWorkDir: boolean; // false when policy.copyDir places the copy (lab: /testbed)
 
   // Plain fields, no parameter properties: the core also runs under Node type stripping.
   private constructor(paths: SessionPaths, policy: Policy, decider: Decider, audit: AuditSink, publishState: PublishState, ownsWorkDir: boolean) {
@@ -65,7 +64,7 @@ export class Session {
       sessionId,
       realProject,
       metaDir: join(root, "meta"),
-      workDir: opts.copyDirOverride ?? join(root, "work"),
+      workDir: policy.copyDir || join(root, "work"),
       tmpDir: join(root, "tmp"),
     };
     // $HOME and the real project are in the sandbox's denyRead. A work/ or tmp/ below them would be masked,
@@ -75,6 +74,13 @@ export class Session {
       if (isInside(resolve(p), realProject)) throw new Error(`session folder ${p} is inside the project`);
     }
     if (realProject === resolve(homedir())) throw new Error("run tbound in a project folder, not in $HOME");
+    // A fixed copy folder (lab: /testbed) must not hold the project, and must start empty: the copy is
+    // compared against the project file by file, so leftovers would look like the agent's changes.
+    const ownsWorkDir = !policy.copyDir;
+    if (!ownsWorkDir) {
+      if (isInside(realProject, resolve(paths.workDir))) throw new Error(`copyDir ${paths.workDir} contains the project`);
+      if (existsSync(paths.workDir) && readdirSync(paths.workDir).length > 0) throw new Error(`copyDir ${paths.workDir} must be empty`);
+    }
     for (const dir of [paths.metaDir, paths.workDir, paths.tmpDir]) mkdirSync(dir, { recursive: true });
 
     let seq = 0;
@@ -90,11 +96,11 @@ export class Session {
       await initSandbox(paths, policy); // first, so an unsupported platform fails before the copy
       const baseline = await copyProject(paths);
       writeFileSync(join(paths.metaDir, "baseline.json"), JSON.stringify(baseline));
-      return new Session(paths, policy, decider, audit, { baseline }, !opts.copyDirOverride);
+      return new Session(paths, policy, decider, audit, { baseline }, ownsWorkDir);
     } catch (err) {
       audit({ type: "session.aborted", reason: err instanceof Error ? err.message : String(err) });
       await resetSandbox();
-      if (!opts.copyDirOverride) await rm(paths.workDir, { recursive: true, force: true });
+      if (ownsWorkDir) await rm(paths.workDir, { recursive: true, force: true });
       throw err;
     }
   }

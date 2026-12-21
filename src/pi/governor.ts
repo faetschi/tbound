@@ -19,11 +19,13 @@ export type TboundState =
   | { kind: "on"; session: Session; configFiles: string[]; toolsBefore: string[] }
   | { kind: "failed"; reason: string };
 
-// Config sources, later wins: ~/.pi/agent/tbound.json, then --tbound-config or TBOUND_CONFIG (for presets).
+// Config sources, later wins: ~/.pi/agent/tbound.json, then --tbound-config or TBOUND_CONFIG, a comma-separated
+// list of presets (for example a thesis condition, then a benchmark family).
 // Never a file inside the project: the governed project must not loosen its own rules.
 export const configFiles = (pi: ExtensionAPI): string[] => {
   const extra = pi.getFlag("tbound-config") ?? process.env.TBOUND_CONFIG;
-  return [join(getAgentDir(), "tbound.json"), ...(typeof extra === "string" && extra ? [extra] : [])];
+  const presets = typeof extra === "string" ? extra.split(",").map((p) => p.trim()).filter(Boolean) : [];
+  return [join(getAgentDir(), "tbound.json"), ...presets];
 };
 
 export function createGovernor(pi: ExtensionAPI, realProject: string) {

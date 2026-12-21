@@ -18,6 +18,7 @@ WORKDIR /opt/tbound
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
 COPY src ./src
+COPY presets ./presets
 
 # Pi's config folder must exist and belong to node, so the named volume mounted there is writable.
 RUN mkdir -p /home/node/.pi && chown -R node:node /home/node/.pi

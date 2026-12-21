@@ -28,7 +28,7 @@ done
 {
   cat tests/container/guard.sh
   echo 'mkdir -p /tmp/t/tests && ln -s /opt/tbound/src /tmp/t/src'
-  for f in tests/sandbox/smoke.ts; do
+  for f in tests/sandbox/*.ts; do
     printf "mkdir -p /tmp/t/%s && cat > /tmp/t/%s <<'__TBOUND_FILE__'\n" "$(dirname "$f")" "$f"
     cat "$f"
     printf '__TBOUND_FILE__\n'

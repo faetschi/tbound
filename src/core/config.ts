@@ -1,6 +1,7 @@
 // Loads and checks the policy. Later sources win, key by key: defaults < each file in order < overrides.
 // A config file inside the governed project is never read: the project must not loosen its own rules.
 import { existsSync, readFileSync } from "node:fs";
+import { isAbsolute } from "node:path";
 import { DEFAULT_POLICY } from "./defaults.ts";
 import type { Policy } from "./types.ts";
 
@@ -31,6 +32,9 @@ export function checkPolicy(p: Policy): Policy {
       throw new Error(`each rule needs "id", "pattern" and "reason" strings`);
     }
     try { new RegExp(r.pattern); } catch (err) { throw new Error(`rule "${r.id}": bad pattern: ${(err as Error).message}`); }
+  }
+  for (const key of ["copyDir", "sessionRoot"] as const) {
+    if (p[key] && !isAbsolute(p[key])) throw new Error(`${key} must be an absolute path`);
   }
   if (p.tools.length === 0) throw new Error("tools must name at least one tool");
   return p;
