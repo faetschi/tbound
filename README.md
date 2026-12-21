@@ -219,6 +219,7 @@ docker compose -f compose.lab.yml run --rm pi
 - Container tests run through `scripts/container-test.sh`, which starts a fresh container with **no host folders mounted**. A guard (`tests/container/guard.sh`) runs first and stops the test if the container has any mount besides its own root, Docker's generated files and tmpfs. Test projects live only in the container's `/tmp`; nothing on your machine can be changed.
   - `scripts/container-test.sh tests/container/smoke.sh`: real sandbox checks, no model.
   - `TBOUND_TEST_PROVIDER=anthropic TBOUND_TEST_MODEL=claude-haiku-5-5:high ANTHROPIC_API_KEY=... scripts/container-test.sh tests/live/basic.sh`: live end-to-end check with any provider and model.
+  - Same variables with `tests/live/cases.sh`: the attack-like and everyday cases of `demo.md` (secrets in the environment, a login file, network bypass, risky files, a weakened test), one fresh session each.
   - Same variables with `tests/live/guide.sh`: the hands-on steps of `demo.md` (edit conflict, deletion, off, fail closed, `!` refusal).
   - Same variables with `tests/live/interactive.sh`: drives the real Pi screen through tmux (`/tbound on`, a chat, `/tbound review`, `/tbound off`) and checks the footer and cards.
   - Same variables with `tests/live/preset.sh`: a thesis-style headless start with `presets/tb-06.json` plus a benchmark family preset (copy at a fixed path).
