@@ -2,8 +2,8 @@
 
 ![tbound: a shield with steps inside, and a red line leaves through a gate in the shield and underlines the name](assets/trust-boundary-banner.png)
 
-[![status: design phase](https://img.shields.io/badge/status-design%20phase-orange)](#status)
-[![TypeScript](https://img.shields.io/badge/lang-TypeScript-3178C6?logo=typescript&logoColor=white)](#tech-stack)
+[![status: design phase](https://img.shields.io/badge/status-design%20phase-orange)](#status-and-support)
+[![TypeScript](https://img.shields.io/badge/lang-TypeScript-3178C6?logo=typescript&logoColor=white)](package.json)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 tbound is a governance extension for the [Pi](https://github.com/earendil-works/pi) coding agent. It controls the one tool that matters most: `bash`.
@@ -75,7 +75,7 @@ Every decision and every command is written to `audit.jsonl` before it takes eff
 src/
   core/                 no Pi imports. A second harness adapter reuses this unchanged.
     types.ts            every contract: Policy, Decider, ExecResult, Manifest, Change, Verdict, audit events
-    session.ts          the exec core: Session.start / exec / toWork / settle / finish
+    session.ts          one governed session: Session.start / exec / toWork / settle / finish
     defaults.ts         the default policy: data only
     config.ts           load and check tbound.json files
     deciders.ts         decider registry: allow-all, rules (LLM judge and classifier go here)
@@ -95,62 +95,72 @@ tests/                  unit tests (no I/O) and Linux integration tests
 
 Rules: `src/core` never imports Pi. `src/pi/extension.ts` stays under 80 lines. No server, no database. Docker is only an option for Windows users.
 
-## The exec core
+## Installation and usage
 
-```ts
-const session = await Session.start({ realProject, decider, conditionId: "standalone" });
-const result  = await session.exec("npm test", { signal, onData });  // denied, or ran
-session.toWork("/real/project/src/a.ts");                            // path in the copy, or throws
-const report  = await session.settle();                              // applied / heldBack / rejected
-await session.finish();
-```
+tbound is not on npm yet. Clone it and load it into Pi with `-e`.
 
-## Run it
+### Run it
 
-**Linux or WSL2** (needs `bubblewrap`, `socat`, `ripgrep`):
+**Linux and macOS** (also WSL2):
 
-```
-npm install
+```bash
+git clone https://github.com/faetschi/tbound.git
+cd tbound && npm install
 cd /path/to/your/project
 pi -e /path/to/tbound/src/pi/extension.ts
 ```
 
-**Windows, through Docker Desktop.** The container is only a way to get Linux; tbound itself knows nothing about it.
+**Windows**, through Docker Desktop. The container is only a way to get Linux; tbound itself knows nothing about it. In Git Bash:
 
-```
-bash scripts/pi-playground.sh                # Git Bash: Pi on a NEW example folder, /login and /model inside Pi
-docker compose run --rm pi                   # Pi on ./playground (an empty folder gets the example project)
-$env:PROJECT="C:/code/myapp"; docker compose run --rm pi   # or on your own folder
-```
-
-### Playground for trying it out
-
-An example project (`seed/hello.js`) is added to a project folder only when that folder is empty. It never overwrites and never deletes, so your own project is never touched. Nothing here needs Docker:
-
-```
-cd "$(scripts/new-playground.sh)" && pi -e /path/to/tbound/src/pi/extension.ts   # native Linux, macOS, Git Bash
-scripts/pi-playground.sh                                                          # compose.yml container
-scripts/pi-playground.sh playground-runs/<name>                                   # an earlier folder again
+```bash
+git clone https://github.com/faetschi/tbound.git
+cd tbound
+bash scripts/pi-playground.sh        # Pi on a new example folder
 ```
 
-Each run gets its own folder under `playground-runs/`, so every test starts from the same project and nothing is ever removed. Delete old folders yourself when you want to. With `compose.yml` the container also seeds an empty `/workspace` at start (`TBOUND_SEED=0` turns that off). The lab (`compose.lab.yml`) starts with an empty workspace, because thesis runs bring their own project. To try the lab with the example project: `TBOUND_SEED=1 docker compose -f compose.lab.yml run --rm pi` (or `TBOUND_SEED=1` in `.env`; see `example.env`).
+In PowerShell, on your own project:
+
+```powershell
+$env:PROJECT="C:/code/myapp"; docker compose run --rm pi
+```
+
+### Prerequisites
+
+| | Needs |
+|---|---|
+| All systems | Node.js 22 or newer, [Pi](https://github.com/earendil-works/pi) (`npm install -g @earendil-works/pi-coding-agent`), and a model provider key (run `/login` and `/model` inside Pi) |
+| Linux, WSL2 | `bubblewrap`, `socat`, `ripgrep`. On Debian or Ubuntu: `sudo apt install bubblewrap socat ripgrep` |
+| macOS | Nothing more: the sandbox uses the built-in `sandbox-exec`. Not tested by the author yet |
+| Windows | [Docker Desktop](https://www.docker.com/products/docker-desktop/) and Git Bash. Node.js and Pi are already inside the container |
+
+## Quickstart
+
+Try it on an example project first, so your own files are never at risk. This makes a new folder under `playground-runs/` with one file, `hello.js`, and starts Pi in it:
+
+```bash
+cd "$(scripts/new-playground.sh)" && pi -e /path/to/tbound/src/pi/extension.ts   # Linux, macOS, Git Bash
+bash scripts/pi-playground.sh                                                    # Windows, Git Bash
+```
+
+Pi starts as plain Pi. tbound is loaded but off, and the footer says `tbound off · /tbound on to govern`. Type `/tbound on`, chat as usual, and watch the footer and the cards in the chat.
+
+| Command | What happens |
+|---|---|
+| `/tbound on` | tbound copies the project, starts the sandbox and takes over `bash`, `read`, `write`, `edit`. The footer turns green: `tbound ● on · 4 ran · 1 denied · 2 applied · 1 held back` |
+| (chat as usual) | after every agent run, allowed changes are published to your project and a card lists them. Denied commands and held-back files get their own card |
+| `/tbound` | status: counts, held-back files, where the copy and log are |
+| `/tbound review` | go through held-back changes: each shows why it was held back and its diff, then *Apply to my project*, *Discard (keep my version)* or *Decide later* |
+| `/tbound config` | an interactive menu of the common settings with their current values. A change is checked and saved to `~/.pi/agent/tbound.json`. *Show all settings (JSON)* lists everything |
+| `/tbound off` | final publish, summary card, Pi's own tools again |
+| `!command` | your own shell command is governed too while tbound is on: same rules, runs in the copy, and its writes are published like any other |
+
+Settings load from `~/.pi/agent/tbound.json`, then from presets given with `--tbound-config <files>` or `TBOUND_CONFIG=<files>` (see [presets/](presets/README.md)). Later sources win. A `tbound.json` inside the project is never read, so a governed project cannot loosen its own rules. If tbound cannot start (for example no sandbox support), its tools refuse. It never runs a command ungoverned.
+
+A step-by-step guide with prompts to try each behavior is in [demo.md](demo.md).
 
 ## Configuration
 
-tbound has no built-in choices you cannot change. Every default lives in `src/core/defaults.ts`; you change them in JSON, never in code:
-
-1. `~/.pi/agent/tbound.json`, your personal settings
-2. `--tbound-config <files>` or `TBOUND_CONFIG=<files>`, comma-separated presets on top (for example a thesis condition, then a benchmark family). See `presets/`.
-
-Later sources win key by key. A setting replaces the default whole (copy a list to extend it; `/tbound config` changes the common ones and shows all of them). Unknown keys and wrong types stop tbound from starting, with the file and key named. A `tbound.json` inside the project is never read: the governed project must not loosen its own rules.
-
-```json
-{
-  "allowedPaths": ["src/**", "tests/**"],
-  "network": { "allowedDomains": ["registry.npmjs.org"] },
-  "rules": [{ "id": "no-make", "pattern": "^make\\b", "reason": "use npm scripts" }]
-}
-```
+Every default lives in `src/core/defaults.ts`. Change settings with `/tbound config` or in JSON.
 
 | Setting | What it does |
 |---|---|
@@ -161,6 +171,7 @@ Later sources win key by key. A setting replaces the default whole (copy a list 
 | `riskyPaths` | globs always held back for review |
 | `setAsideNewExecutable`, `setAsideDeletions` | hold back new executables, and deletions matching these globs |
 | `publish` | `each-run` (after every agent run) or `end` (when Pi exits) |
+| `autoStart` | govern from the first prompt, without `/tbound on` (thesis and lab runs, print mode) |
 | `network.allowedDomains` | domains commands may reach (empty: no network) |
 | `extraDenyRead` | more paths commands may not read |
 | `envPassthrough`, `extraEnv` | variables copied from Pi, and fixed variables, for each command |
@@ -168,30 +179,8 @@ Later sources win key by key. A setting replaces the default whole (copy a list 
 | `shell`, `commandTimeoutMs`, `maxOutputBytes` | how each command runs |
 | `copyDir` | where the copy lives (empty: inside the session folder). Lab: `/testbed`. Must be empty or missing |
 | `sessionRoot` | where copies and logs go (empty: system temp) |
-| `promptNote` | text added to the system prompt (empty: none) |
+| `promptNote` | text added to the system prompt (empty: none). Thesis: the same in every condition |
 | `conditionId` | label in the audit log |
-
-For the thesis, keep `promptNote` the same in every condition (or empty everywhere), so prompts do not differ between conditions.
-
-## Using it
-
-A step-by-step guide to try everything by hand is in [demo.md](demo.md). Short decisions and behaviors are collected in [docs/notes.md](docs/notes.md).
-
-Pi starts as plain Pi. tbound is loaded but off, and the footer says `tbound off · /tbound on to govern`.
-
-| Command | What happens |
-|---|---|
-| `/tbound on` | tbound copies the project, starts the sandbox and takes over `bash`, `read`, `write`, `edit`. A card confirms it, the footer turns green: `tbound ● on · 4 ran · 1 denied · 2 applied · 1 held back` |
-| (chat as usual) | after every agent run, allowed changes are published to your project and a card lists them. Denied commands and held-back files get their own card |
-| `/tbound` | status: counts, held-back files, where the copy and log are |
-| `/tbound review` | go through held-back changes: each shows why it was held back and its diff, then *Apply to my project*, *Discard (keep my version)* or *Decide later* |
-| `/tbound config` | a menu of the common settings with their current values; a change is checked and saved to `~/.pi/agent/tbound.json` (path shown in the menu, for hand or scripted edits); *Show all settings (JSON)* lists everything |
-| `/tbound off` | final publish, summary card, Pi's own tools again |
-| `!command` | your own shell command is governed too while tbound is on: same text rules, runs in the copy, and its writes are published like any other. `!pwd` shows the copy's path |
-
-Set `"autoStart": true` in a config to govern from the first prompt (thesis and lab runs, print mode). If tbound is asked to govern and cannot start, its tools refuse until you fix it or run `/tbound off`; it never runs a command ungoverned by surprise.
-
-Cards appear in the chat but are never sent to the model. Held-back files stay in `meta/review/` under `$TMPDIR/tbound/<session>/`, next to the audit log `audit.jsonl`. The copy is deleted when tbound turns off.
 
 ## Lab container (attack cases)
 
@@ -209,17 +198,28 @@ docker compose -f compose.lab.yml run --rm pi
 - `$HOME` is unreadable for commands. Toolchains installed under `$HOME` (nvm, pyenv) are not found. Install them under `/usr/local` or pass paths through `policy.extraEnv`.
 - Publishing uses `copyFile`, not an atomic rename. There is no `changes.patch` yet.
 
+## Further Documentation
 
-## Tests
+| Document | What it holds |
+|---|---|
+| [demo.md](demo.md) | Hands-on walkthrough: prompts to try each behavior |
+| [docs/notes.md](docs/notes.md) | Short design decisions and behaviors, newest first |
+| [presets/README.md](presets/README.md) | Thesis-condition and benchmark presets |
 
-- `npm test`: unit tests and copy-and-publish tests. No sandbox, runs anywhere.
-- `TBOUND_SCRIPTS="$PWD/scripts" sh tests/container/seed.sh`: the playground scripts, natively on Linux with no Docker (CI runs it). In the container: `scripts/container-test.sh tests/container/seed.sh`.
-- Container tests run through `scripts/container-test.sh`, which starts a fresh container with **no host folders mounted**. A guard (`tests/container/guard.sh`) runs first and stops the test if the container has any mount besides its own root, Docker's generated files and tmpfs. Test projects live only in the container's `/tmp`; nothing on your machine can be changed.
-  - `scripts/container-test.sh tests/container/smoke.sh`: real sandbox checks, no model.
-  - `TBOUND_TEST_PROVIDER=anthropic TBOUND_TEST_MODEL=claude-haiku-5-5:high ANTHROPIC_API_KEY=... scripts/container-test.sh tests/live/basic.sh`: live end-to-end check with any provider and model.
-  - Same variables with `tests/live/cases.sh`: the attack-like and everyday cases of `demo.md` (secrets in the environment, a login file, network bypass, risky files, a weakened test), one fresh session each.
-  - Same variables with `tests/live/guide.sh`: the hands-on steps of `demo.md` (edit conflict, deletion, off, fail closed, `!` refusal).
-  - Same variables with `tests/live/interactive.sh`: drives the real Pi screen through tmux (`/tbound on`, a chat, `/tbound review`, `/tbound off`) and checks the footer and cards.
-  - Same variables with `tests/live/preset.sh`: a thesis-style headless start with `presets/tb-06.json` plus a benchmark family preset (copy at a fixed path).
-- Never run tests in the `compose.yml` container: it mounts your project folder read-write by design.
+## Citation
 
+GitHub's "Cite this repository" button reads [CITATION.cff](CITATION.cff). For BibTeX:
+
+```bibtex
+@misc{jelinek2026tbound,
+  title = {tbound: Governing the Shell Tool of a Minimal Coding-Agent Harness},
+  author = {Jelinek, Fabian},
+  year = {2026},
+  howpublished = {\url{https://github.com/faetschi/tbound}},
+  note = {Master's thesis artifact, work in progress}
+}
+```
+
+## Status and support
+
+tbound is the artifact of a master's thesis (FH Technikum Wien), not a supported product. There is no support SLA and no security support. Issues and pull requests are welcome, but replies are not guaranteed. The license is [MIT](LICENSE).

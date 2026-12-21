@@ -1,0 +1,25 @@
+# Citation File Format 1.2.0: https://citation-file-format.github.io/
+# GitHub reads this file for the "Cite this repository" button.
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata in this file."
+type: software
+title: "tbound: Governing the Shell Tool of a Minimal Coding-Agent Harness"
+authors:
+  - family-names: Jelinek
+    given-names: Fabian
+    alias: faetschi
+    website: "https://github.com/faetschi"
+repository-code: "https://github.com/faetschi/tbound"
+url: "https://github.com/faetschi/tbound"
+license: MIT
+keywords:
+  - ai-agent-security
+  - coding-agents
+  - llm-agents
+  - runtime-governance
+  - policy-enforcement
+  - pi-extension
+  - bash
+  - sandbox-runtime
+# abstract: add it once the paper is written. The schema requires at least one character.
+# version, date-released, doi, identifiers: add them with the first archived release.
