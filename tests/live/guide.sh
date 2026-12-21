@@ -41,7 +41,7 @@ wait_file '[ ! -e /tmp/proj/note.txt ]' 45
 ok "note.txt is gone from the real project" '[ ! -e /tmp/proj/note.txt ]'
 
 echo "== step: off"
-send "/tbound off"; wait_for "\[tbound\] off\." 30; show "after /tbound off" 5
+send "/tbound off"; wait_for "⛉ tbound  off\." 30; show "after /tbound off" 5
 check "footer: off" "tbound off · /tbound on"
 send 'Create a file after-off.txt containing x.'
 wait_file '[ -f /tmp/proj/after-off.txt ]' 45

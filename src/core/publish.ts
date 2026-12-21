@@ -1,4 +1,5 @@
 // Apply what the gate allows, hold the rest back. Safe to call after every agent run.
+import { execFile } from "node:child_process";
 import { copyFile, chmod, lstat, mkdir, rm, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { entryAt, scanTree } from "./copy.ts";
@@ -36,6 +37,42 @@ export async function applyPath(paths: SessionPaths, state: PublishState, key: s
   await chmod(target, next.mode);
   state.baseline[key] = next;
   audit({ type: "publish.applied", path: key, action: "write" });
+}
+
+// A person rejects a held-back change: the copy gets the real project's file back (or loses the file if the
+// project has none), so the change disappears and is not offered again. The copy is the agent's ground,
+// so its parent folders get the same symlink check as a publish.
+export async function discardPath(paths: SessionPaths, state: PublishState, key: string, audit: AuditSink): Promise<void> {
+  const real = await entryAt(abs(paths.realProject, key));
+  if (real && real.kind !== "file") throw new Error("only regular files can be restored");
+  await checkParents(paths.workDir, key);
+  const target = abs(paths.workDir, key);
+  if (!real) {
+    await unlink(target).catch((e) => { if (e.code !== "ENOENT") throw e; });
+    delete state.baseline[key];
+  } else {
+    await mkdir(dirname(target), { recursive: true });
+    await copyFile(abs(paths.realProject, key), target);
+    await chmod(target, real.mode);
+    state.baseline[key] = real;
+  }
+  audit({ type: "publish.discarded", path: key });
+}
+
+// Unified diff from the real project's version to the copy's, for a person to read. Uses git, which the
+// sandbox needs anyway; a missing side is /dev/null (new or deleted file).
+export async function diffPath(paths: SessionPaths, key: string): Promise<string> {
+  const side = async (root: string) => ((await entryAt(abs(root, key)))?.kind === "file" ? abs(root, key) : "/dev/null");
+  const [a, b] = [await side(paths.realProject), await side(paths.workDir)];
+  const out = await new Promise<string>((resolve, reject) =>
+    execFile("git", ["diff", "--no-index", "--no-color", "--", a, b], { maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+      // exit code 1 means "files differ", which is the normal case here
+      if (err && (err as { code?: unknown }).code !== 1) reject(new Error(`git diff failed: ${err.message}`));
+      else resolve(stdout);
+    }));
+  // Replace git's header with names a person understands.
+  const body = out.split("\n").filter((l) => !/^(diff --git|index |--- |\+\+\+ |new file mode|deleted file mode|old mode|new mode)/.test(l));
+  return [`--- your project/${key}`, `+++ agent's copy/${key}`, ...body].join("\n").trimEnd();
 }
 
 export async function publish(paths: SessionPaths, policy: Policy, state: PublishState, audit: AuditSink): Promise<PublishReport> {

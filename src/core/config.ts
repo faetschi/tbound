@@ -1,7 +1,7 @@
 // Loads and checks the policy. Later sources win, key by key: defaults < each file in order < overrides.
 // A config file inside the governed project is never read: the project must not loosen its own rules.
-import { existsSync, readFileSync } from "node:fs";
-import { isAbsolute } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute } from "node:path";
 import { DEFAULT_POLICY } from "./defaults.ts";
 import type { Policy } from "./types.ts";
 
@@ -51,4 +51,19 @@ export function loadPolicy(files: string[], overrides: Partial<Policy> = {}): { 
     loaded.push(file);
   }
   return { policy: checkPolicy({ ...policy, ...parsePolicy(overrides, "overrides") }), loaded };
+}
+
+const readJson = (file: string): Record<string, unknown> => (existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>) : {});
+
+// Sets one key in a config file, keeping its other keys. The result is checked before anything is written.
+export function writeSetting<K extends keyof Policy>(file: string, key: K, value: Policy[K]): void {
+  const next = { ...readJson(file), [key]: value };
+  checkPolicy({ ...DEFAULT_POLICY, ...parsePolicy(next, file) });
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify(next, null, 2) + "\n");
+}
+
+// The last of these files that sets the key, or undefined when the default applies.
+export function settingSource(key: keyof Policy, files: string[]): string | undefined {
+  return [...files].reverse().find((f) => { try { return key in readJson(f); } catch { return false; } });
 }

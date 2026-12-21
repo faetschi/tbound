@@ -142,7 +142,7 @@ tbound has no built-in choices you cannot change. Every default lives in `src/co
 1. `~/.pi/agent/tbound.json`, your personal settings
 2. `--tbound-config <files>` or `TBOUND_CONFIG=<files>`, comma-separated presets on top (for example a thesis condition, then a benchmark family). See `presets/`.
 
-Later sources win key by key. A setting replaces the default whole (copy a list to extend it; `/tbound config` prints the active settings). Unknown keys and wrong types stop tbound from starting, with the file and key named. A `tbound.json` inside the project is never read: the governed project must not loosen its own rules.
+Later sources win key by key. A setting replaces the default whole (copy a list to extend it; `/tbound config` changes the common ones and shows all of them). Unknown keys and wrong types stop tbound from starting, with the file and key named. A `tbound.json` inside the project is never read: the governed project must not loosen its own rules.
 
 ```json
 {
@@ -184,8 +184,8 @@ Pi starts as plain Pi. tbound is loaded but off, and the footer says `tbound off
 | `/tbound on` | tbound copies the project, starts the sandbox and takes over `bash`, `read`, `write`, `edit`. A card confirms it, the footer turns green: `tbound ● on · 4 ran · 1 denied · 2 applied · 1 held back` |
 | (chat as usual) | after every agent run, allowed changes are published to your project and a card lists them. Denied commands and held-back files get their own card |
 | `/tbound` | status: counts, held-back files, where the copy and log are |
-| `/tbound review` | pick a held-back change and apply it to your project |
-| `/tbound config` | the active settings and the files they came from |
+| `/tbound review` | go through held-back changes: each shows why it was held back and its diff, then *Apply to my project*, *Discard (keep my version)* or *Decide later* |
+| `/tbound config` | a menu of the common settings with their current values; a change is checked and saved to `~/.pi/agent/tbound.json` (path shown in the menu, for hand or scripted edits); *Show all settings (JSON)* lists everything |
 | `/tbound off` | final publish, summary card, Pi's own tools again |
 | `!command` | your own shell command is governed too while tbound is on: same text rules, runs in the copy, and its writes are published like any other. `!pwd` shows the copy's path |
 

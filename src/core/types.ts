@@ -119,6 +119,7 @@ export type AuditEvent =
   | { type: "publish.classified"; path: string; changeKind: Change["kind"]; verdict: Verdict }
   | { type: "publish.applying"; count: number }
   | { type: "publish.applied"; path: string; action: "write" | "delete" }
+  | { type: "publish.discarded"; path: string } // a person rejected a held-back change; the copy got the real file back
   | { type: "session.finished"; applied: number; heldBack: number; rejected: number; durationMs: number };
 
 export type AuditSink = (event: AuditEvent) => void; // adds seq, ts, sessionId, conditionId and appends

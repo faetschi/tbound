@@ -4,7 +4,7 @@
 //   session.exec()         decide -> audit -> run in the sandbox -> audit   (one command)
 //   session.toWork()       map a path the model used to its place in the copy (for file tools)
 //   session.settle()       publish allowed changes, report held-back ones. Safe to repeat.
-//   session.applyHeldBack() a person approves one held-back change
+//   session.applyHeldBack() / discardHeldBack() / diffHeldBack()   a person reviews one held-back change
 //   session.finish()       settle once more, release the sandbox, delete the copy
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -12,7 +12,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { randomBytes } from "node:crypto";
 import { copyProject } from "./copy.ts";
-import { applyPath, publish } from "./publish.ts";
+import { applyPath, diffPath, discardPath, publish } from "./publish.ts";
 import { initSandbox, resetSandbox, runSandboxed } from "./sandbox.ts";
 import { checkPolicy } from "./config.ts";
 import { deciderFor } from "./deciders.ts";
@@ -147,6 +147,20 @@ export class Session {
   async applyHeldBack(item: HeldBack): Promise<void> {
     await applyPath(this.paths, this.publishState, item.path, this.audit);
     this.stats.applied++;
+    this.dropHeldBack(item);
+  }
+
+  // The other human decision: reject a held-back change. The copy gets the real file back.
+  async discardHeldBack(item: HeldBack): Promise<void> {
+    await discardPath(this.paths, this.publishState, item.path, this.audit);
+    this.dropHeldBack(item);
+  }
+
+  diffHeldBack(item: HeldBack): Promise<string> {
+    return diffPath(this.paths, item.path);
+  }
+
+  private dropHeldBack(item: HeldBack): void {
     this.lastReport = { ...this.lastReport, heldBack: this.lastReport.heldBack.filter((h) => h.path !== item.path) };
   }
 

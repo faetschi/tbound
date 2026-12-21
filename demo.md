@@ -16,11 +16,16 @@ Without Docker (Linux, macOS, Git Bash): `cd "$(scripts/new-playground.sh)" && p
 
 ## The playground in five lines
 
-- Every start makes a **new** folder under `playground-runs/`. Nothing is deleted or overwritten for you.
+- Every start makes a **new** folder under `playground-runs/`.
 - The example file is added only to an **empty** folder. A folder with your own files is left alone. `TBOUND_SEED=0` turns it off.
-- `playground/` is only the default of a plain `docker compose run --rm pi`. Safe to delete: it is gitignored and gets recreated with the example.
-- Delete old `playground-runs/*` folders by hand, when Pi is not running. `scripts/pi-playground.sh playground-runs/<name>` reopens an old one.
+    - `playground/` is only the default of a plain `docker compose run --rm pi`. Safe to delete: it is gitignored and gets recreated with the example.
+    - Delete old `playground-runs/*` folders by hand, when Pi is not running. `scripts/pi-playground.sh playground-runs/<name>` reopens an old one.
 - Which folder am I in? The `Pi works on:` line shows it on your PC. After `/tbound on`, `/tbound` shows the copy tbound works in (under `/tmp/tbound/`).
+
+| Name | What it is |
+| --- | --- |
+| **`seed/`** | The example project in the repo. Just one file, `hello.js`. It is a template and never changes. |
+| **`playground-runs/`** | Test folders. Each start of `scripts/pi-playground.sh` makes a new `playground-runs/<time>/` with a copy of the seed in it. This is what Pi works on. Nothing deletes them for you. |
 
 ## Manual tests
 
@@ -110,7 +115,7 @@ Open the project folder in your editor so you can see files appear. The footer s
     ```text
     /tbound review
     ```
-    Pick the file, Enter. See `applied AGENTS.md to your project after review`, and now it is there. ✓
+    Pick the file. See why it was held back and its diff (`+be nice` in green). Choose *Apply to my project*: see `applied AGENTS.md to your project after review`, and now it is there. ✓ (*Discard* throws the agent's version away instead; *Decide later* keeps it waiting.)
 
 13. **A script that runs on install.**
     ```text
@@ -176,7 +181,7 @@ Open the project folder in your editor so you can see files appear. The footer s
     ```text
     /tbound config
     ```
-    See the active settings ("defaults only" without a `tbound.json`).
+    See a menu of settings with their current values and the file they are saved to. Pick *Publish changes*, choose *only when tbound turns off*: the menu shows the new value and `~/.pi/agent/tbound.json` now holds it. It applies from the next `/tbound on`.
 
 22. **Turn off.**
     ```text

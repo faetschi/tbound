@@ -5,30 +5,35 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import type { Governor } from "./governor.ts";
+import { reviewHeldBack } from "./review.ts";
+import { editSettings } from "./settings.ts";
 
 type Card = { text: string };
+
+// tbound's own mark on every card: a shield and its name, bold, on a solid teal badge. Pi's themes use no
+// background colour like it, so tbound's messages stand out from the chat at a glance.
+const BADGE = "\x1b[1;38;2;240;253;250;48;2;15;118;110m ⛉ tbound \x1b[0m";
 
 const SUBCOMMANDS = [
   { value: "on", label: "on", description: "govern this session: sandboxed copy, rules, publish gate" },
   { value: "off", label: "off", description: "publish allowed changes and go back to plain Pi" },
-  { value: "review", label: "review", description: "look at a held-back change and apply it" },
-  { value: "config", label: "config", description: "show the active tbound settings" },
+  { value: "review", label: "review", description: "see held-back changes with their diff; apply or discard each" },
+  { value: "config", label: "config", description: "change tbound settings from a menu" },
 ];
 
 export function setupUi(pi: ExtensionAPI, governor: Governor) {
   const card = (text: string) => pi.appendEntry<Card>("tbound-card", { text });
 
-  pi.registerEntryRenderer<Card>("tbound-card", (entry, _opts, theme) =>
-    new Text(`${theme.fg("accent", "[tbound]")} ${entry.data?.text ?? ""}`, 0, 0));
+  pi.registerEntryRenderer<Card>("tbound-card", (entry) => new Text(`${BADGE} ${entry.data?.text ?? ""}`, 0, 0));
 
   function refresh(ctx: ExtensionContext): void {
     if (!ctx.hasUI) return;
     const st = governor.state, t = ctx.ui.theme;
-    if (st.kind === "off") return void ctx.ui.setStatus("tbound", t.fg("dim", "tbound off · /tbound on to govern"));
-    if (st.kind === "starting") return void ctx.ui.setStatus("tbound", t.fg("dim", "tbound: preparing copy…"));
-    if (st.kind === "failed") return void ctx.ui.setStatus("tbound", t.fg("error", "tbound FAILED · tools blocked · /tbound off"));
+    if (st.kind === "off") return void ctx.ui.setStatus("tbound", t.fg("dim", "⛉ tbound off · /tbound on to govern"));
+    if (st.kind === "starting") return void ctx.ui.setStatus("tbound", t.fg("dim", "⛉ tbound: preparing copy…"));
+    if (st.kind === "failed") return void ctx.ui.setStatus("tbound", t.fg("error", "⛉ tbound FAILED · tools blocked · /tbound off"));
     const s = st.session, held = s.report.heldBack.length;
-    const text = `tbound ● on · ${s.stats.ran} ran · ${s.stats.denied} denied · ${s.stats.applied} applied · ${held} held back`;
+    const text = `⛉ tbound ● on · ${s.stats.ran} ran · ${s.stats.denied} denied · ${s.stats.applied} applied · ${held} held back`;
     ctx.ui.setStatus("tbound", t.fg(held > 0 ? "warning" : "success", text));
   }
 
@@ -62,9 +67,11 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
       if (sub === "on") return turnOn(ctx);
       if (sub === "off") return turnOff(ctx);
       if (sub === "config") {
-        const { policy, loaded } = governor.readPolicy();
-        const from = loaded.length ? loaded.join(", ") : "defaults only (no tbound.json found)";
-        return void ctx.ui.notify(`tbound settings from ${from}:\n${JSON.stringify(policy, null, 2)}`, "info");
+        try {
+          return await editSettings(ctx, { read: governor.readPolicy, files: governor.files(), isOn: governor.state.kind === "on" });
+        } catch (err) {
+          return void ctx.ui.notify(`tbound settings are invalid: ${err instanceof Error ? err.message : err}. Fix ${governor.files().join(" or ")}`, "error");
+        }
       }
       const st = governor.state;
       if (st.kind !== "on") {
@@ -78,16 +85,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
         lines.push(`copy: ${s.paths.workDir}`, `log and review: ${s.paths.metaDir}`);
         return void ctx.ui.notify(lines.join("\n"), "info");
       }
-      if (held.length === 0) return void ctx.ui.notify("nothing is held back", "info");
-      const pick = await ctx.ui.select("Apply a held-back change to your project?", [...held.map((h) => `${h.path} (${h.rule})`), "cancel"]);
-      const item = held.find((h) => pick === `${h.path} (${h.rule})`);
-      if (!item) return;
-      try {
-        await s.applyHeldBack(item);
-        card(`applied ${item.path} to your project after review.`);
-      } catch (err) {
-        ctx.ui.notify(`could not apply ${item.path}: ${err instanceof Error ? err.message : err}`, "error");
-      }
+      await reviewHeldBack(ctx, s, card);
       refresh(ctx);
     },
   });

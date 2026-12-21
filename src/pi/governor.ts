@@ -58,7 +58,7 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
     return was.session.finish().catch(() => was.session.report);
   }
 
-  return { start, stop, readPolicy, get state() { return state; } };
+  return { start, stop, readPolicy, files: () => configFiles(pi), get state() { return state; } };
 }
 
 export type Governor = ReturnType<typeof createGovernor>;

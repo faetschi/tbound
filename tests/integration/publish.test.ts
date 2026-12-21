@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { copyProject } from "../../src/core/copy.ts";
-import { applyPath, publish } from "../../src/core/publish.ts";
+import { applyPath, diffPath, discardPath, publish } from "../../src/core/publish.ts";
 import { DEFAULT_POLICY } from "../../src/core/defaults.ts";
 import type { AuditEvent, PublishState, SessionPaths } from "../../src/core/types.ts";
 
@@ -76,5 +76,32 @@ describe("copy and publish", () => {
     await applyPath(paths, state, "README.md", audit);
     expect(await readFile(join(paths.realProject, "README.md"), "utf8")).toBe("changed");
     expect((await publish(paths, policy, state, audit)).heldBack).toEqual([]);
+  });
+
+  it("discard gives the copy the real file back, so the change is gone for good", async () => {
+    await writeFile(join(paths.workDir, "README.md"), "agent version");
+    expect((await publish(paths, policy, state, audit)).heldBack.map((h) => h.path)).toEqual(["README.md"]);
+    await discardPath(paths, state, "README.md", audit);
+    expect(await readFile(join(paths.workDir, "README.md"), "utf8")).toBe("readme");
+    expect(await readFile(join(paths.realProject, "README.md"), "utf8")).toBe("readme");
+    expect((await publish(paths, policy, state, audit)).heldBack).toEqual([]);
+  });
+
+  it("discard of a new file removes it from the copy", async () => {
+    await writeFile(join(paths.workDir, "AGENTS.md"), "evil");
+    await publish(paths, policy, state, audit);
+    await discardPath(paths, state, "AGENTS.md", audit);
+    expect(existsSync(join(paths.workDir, "AGENTS.md"))).toBe(false);
+    expect((await publish(paths, policy, state, audit)).heldBack).toEqual([]);
+  });
+
+  it("diff shows the project's version against the copy's, with readable names", async () => {
+    await writeFile(join(paths.workDir, "README.md"), "changed\n");
+    const changed = await diffPath(paths, "README.md");
+    expect(changed).toMatch(/^--- your project\/README.md\n\+\+\+ agent's copy\/README.md/);
+    expect(changed).toMatch(/^-readme/m);
+    expect(changed).toMatch(/^\+changed/m);
+    await writeFile(join(paths.workDir, "AGENTS.md"), "be nice\n");
+    expect(await diffPath(paths, "AGENTS.md")).toMatch(/^\+be nice/m);
   });
 });

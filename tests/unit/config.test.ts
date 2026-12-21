@@ -62,3 +62,32 @@ describe("deciders", () => {
     expect((await rulesDecider.decide("curl x", { cwd: "/w", policy })).allow).toBe(true);
   });
 });
+
+describe("writeSetting and settingSource", () => {
+  it("sets one key, keeps the others, and refuses an invalid value without writing", async () => {
+    const { writeSetting } = await import("../../src/core/config.ts");
+    fresh();
+    const f = file("user.json", { tools: ["bash"] });
+    writeSetting(f, "publish", "end");
+    expect(loadPolicy([f]).policy).toMatchObject({ tools: ["bash"], publish: "end" });
+    const before = (await import("node:fs")).readFileSync(f, "utf8");
+    expect(() => writeSetting(f, "commandTimeoutMs", -1)).toThrow(/positive/);
+    expect((await import("node:fs")).readFileSync(f, "utf8")).toBe(before);
+  });
+
+  it("creates the file and its folder when missing", async () => {
+    const { writeSetting } = await import("../../src/core/config.ts");
+    fresh();
+    const f = join(dir, "agent", "tbound.json");
+    writeSetting(f, "autoStart", true);
+    expect(loadPolicy([f]).policy.autoStart).toBe(true);
+  });
+
+  it("names the last file that sets a key", async () => {
+    const { settingSource } = await import("../../src/core/config.ts");
+    fresh();
+    const a = file("a.json", { publish: "end" }), b = file("b.json", { publish: "each-run", tools: ["bash"] });
+    expect(settingSource("publish", [a, b])).toBe(b);
+    expect(settingSource("decider", [a, b])).toBeUndefined();
+  });
+});
