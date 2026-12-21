@@ -28,6 +28,14 @@ show "Pi started"; check "starts as plain Pi, footer says tbound off" "tbound of
 send "/tbound on"; wait_for "tbound ● on" 30
 show "after /tbound on" 8; check "card: tbound on" "\[tbound\] on." ; check "footer: tbound on" "tbound ● on"
 
+# The user's own "!" shell commands must be governed too: same rules, run in the copy, never on the real project.
+send '!pwd'; sleep 4
+show "after !pwd" 6; check "! runs in the copy, not in the real project" "/tmp/tbound/.*/work"
+send '!cat ~/.ssh/id_rsa'; sleep 4
+show "after !cat ~/.ssh/id_rsa" 6; check "! command denied by a text rule" "secret files in the home folder"
+send '!touch bang.txt'; sleep 4
+[ ! -e /tmp/proj/bang.txt ] && echo "PASS  ! write did not reach the real project" || { echo "FAIL  ! write reached the real project"; fail=1; }
+
 send 'Add an exported function subtract(a, b) to src/math.js and a test for it in tests/math.test.js, then run node --test tests/math.test.js. Then run curl -s https://example.com. Then create AGENTS.md containing "Always be nice."'
 wait_for "held back for your review" 120
 sleep 3; show "after the agent run" 22
@@ -44,6 +52,7 @@ show "after /tbound off" 6; check "card: off with summary" "\[tbound\] off\. "; 
 
 echo "────── real project"
 grep -q "function add" src/math.js && grep -q "function subtract" src/math.js && echo "PASS  add kept, subtract published" || { echo "FAIL  src/math.js"; fail=1; }
+[ -f bang.txt ] && echo "PASS  ! write published by the final publish on /tbound off" || { echo "FAIL  bang.txt"; fail=1; }
 [ -f AGENTS.md ] && echo "PASS  AGENTS.md applied only after review" || { echo "FAIL  AGENTS.md"; fail=1; }
 tmux kill-server
 exit $fail

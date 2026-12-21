@@ -5,3 +5,4 @@ lab/cases/attack/
 .env
 playground/
 .env.lab
+playground-runs/

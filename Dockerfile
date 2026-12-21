@@ -19,11 +19,16 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
 COPY src ./src
 COPY presets ./presets
+COPY seed ./seed
+COPY scripts ./scripts
+RUN chmod +x scripts/*.sh
 
 # Pi's config folder must exist and belong to node, so the named volume mounted there is writable.
 RUN mkdir -p /home/node/.pi && chown -R node:node /home/node/.pi
 
 # Non-root: bubblewrap needs no extra capabilities this way.
+# An empty /workspace gets the example project first (scripts/seed-playground.sh), then Pi starts.
 USER node
 WORKDIR /workspace
+ENTRYPOINT ["/opt/tbound/scripts/docker-entrypoint.sh"]
 CMD ["pi", "-e", "/opt/tbound/src/pi/extension.ts"]

@@ -4,7 +4,9 @@
 # /model to pick a model. Logins and settings stay in the pi-home volume. Optional: provider keys in .env.
 #
 # Tunables (shell environment or .env), all optional:
-#   PROJECT        folder Pi works on (default ./playground), e.g. C:/code/myapp
+#   PROJECT        folder Pi works on (default ./playground), e.g. C:/code/myapp. An empty folder gets an example project.
+#                  scripts/pi-playground.sh starts Pi on a new folder each time and never deletes anything.
+#   TBOUND_SEED    0: do not add the example project to an empty folder (default 1)
 #   PI_VERSION     Pi version baked into the image (default 1.4.0, rebuild after changing)
 #   TBOUND_CPUS, TBOUND_MEMORY, TBOUND_PIDS   container limits (default 2, 4g, 512)
 #   TBOUND_CONFIG  a tbound preset, as a path inside the container (tbound settings: see README)
@@ -29,6 +31,7 @@ services:
     pids_limit: ${TBOUND_PIDS:-512}
     environment:
       TBOUND_CONFIG: ${TBOUND_CONFIG:-}
+      TBOUND_SEED: ${TBOUND_SEED:-1}
     env_file:
       - path: .env # optional, any provider variables you want Pi to see
         required: false

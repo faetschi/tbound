@@ -11,3 +11,5 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # The seeding scripts are plain shell and must work natively on Linux, with no Docker.
+      - run: TBOUND_SCRIPTS="$PWD/scripts" sh tests/container/seed.sh

@@ -1,6 +1,7 @@
 node_modules
 .git
 playground
+playground-runs
 tests
 .env
 .env.lab

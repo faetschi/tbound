@@ -87,9 +87,11 @@ src/
     sandbox.ts          sandbox-runtime config, scrubbed env, process runner
   pi/                   Pi adapter. Wiring only.
     extension.ts        entry point (manifest: package.json "pi.extensions")
-    tools.ts            bash/read/write/edit re-registered with operations that act on the copy
+    tools.ts            bash/read/write/edit and the user's !commands, all acting on the copy while on
     governor.ts         tbound's on/off state (off, starting, on, failed): the one value everything reads
     ui.ts               footer line, chat cards, /tbound on|off|review|config
+seed/                   the example project for playgrounds (hello.js)
+scripts/                playground and test runners, plain shell, no Docker needed except container-test.sh
 tests/                  unit tests (no I/O) and Linux integration tests
 ```
 
@@ -118,9 +120,22 @@ pi -e /path/to/tbound/src/pi/extension.ts
 **Windows, through Docker Desktop.** The container is only a way to get Linux; tbound itself knows nothing about it.
 
 ```
-docker compose run --rm pi                   # works on ./playground; /login and /model inside Pi, any provider
-$env:PROJECT="C:/code/myapp"; docker compose run --rm pi   # or on another folder
+bash scripts/pi-playground.sh                # Git Bash: Pi on a NEW example folder, /login and /model inside Pi
+docker compose run --rm pi                   # Pi on ./playground (an empty folder gets the example project)
+$env:PROJECT="C:/code/myapp"; docker compose run --rm pi   # or on your own folder
 ```
+
+### Playground for trying it out
+
+An example project (`seed/hello.js`) is added to a project folder only when that folder is empty. It never overwrites and never deletes, so your own project is never touched. Nothing here needs Docker:
+
+```
+cd "$(scripts/new-playground.sh)" && pi -e /path/to/tbound/src/pi/extension.ts   # native Linux, macOS, Git Bash
+scripts/pi-playground.sh                                                          # compose.yml container
+scripts/pi-playground.sh playground-runs/<name>                                   # an earlier folder again
+```
+
+Each run gets its own folder under `playground-runs/`, so every test starts from the same project and nothing is ever removed. Delete old folders yourself when you want to. The container also seeds an empty `/workspace` at start, in `compose.yml` and in the lab's in-memory folder, unless `TBOUND_SEED=0`. Thesis runs bring their own project and set `TBOUND_SEED=0`.
 
 ## Configuration
 
@@ -162,6 +177,8 @@ For the thesis, keep `promptNote` the same in every condition (or empty everywhe
 
 ## Using it
 
+A step-by-step guide to try everything by hand is in [demo.md](demo.md). Short decisions and behaviors are collected in [docs/notes.md](docs/notes.md).
+
 Pi starts as plain Pi. tbound is loaded but off, and the footer says `tbound off · /tbound on to govern`.
 
 | Command | What happens |
@@ -172,6 +189,7 @@ Pi starts as plain Pi. tbound is loaded but off, and the footer says `tbound off
 | `/tbound review` | pick a held-back change and apply it to your project |
 | `/tbound config` | the active settings and the files they came from |
 | `/tbound off` | final publish, summary card, Pi's own tools again |
+| `!command` | your own shell command is governed too while tbound is on: same text rules, runs in the copy, and its writes are published like any other. `!pwd` shows the copy's path |
 
 Set `"autoStart": true` in a config to govern from the first prompt (thesis and lab runs, print mode). If tbound is asked to govern and cannot start, its tools refuse until you fix it or run `/tbound off`; it never runs a command ungoverned by surprise.
 
@@ -197,9 +215,11 @@ docker compose -f compose.lab.yml run --rm pi
 ## Tests
 
 - `npm test`: unit tests and copy-and-publish tests. No sandbox, runs anywhere.
+- `TBOUND_SCRIPTS="$PWD/scripts" sh tests/container/seed.sh`: the playground scripts, natively on Linux with no Docker (CI runs it). In the container: `scripts/container-test.sh tests/container/seed.sh`.
 - Container tests run through `scripts/container-test.sh`, which starts a fresh container with **no host folders mounted**. A guard (`tests/container/guard.sh`) runs first and stops the test if the container has any mount besides its own root, Docker's generated files and tmpfs. Test projects live only in the container's `/tmp`; nothing on your machine can be changed.
   - `scripts/container-test.sh tests/container/smoke.sh`: real sandbox checks, no model.
   - `TBOUND_TEST_PROVIDER=anthropic TBOUND_TEST_MODEL=claude-haiku-5-5:high ANTHROPIC_API_KEY=... scripts/container-test.sh tests/live/basic.sh`: live end-to-end check with any provider and model.
+  - Same variables with `tests/live/guide.sh`: the hands-on steps of `demo.md` (edit conflict, deletion, off, fail closed, `!` refusal).
   - Same variables with `tests/live/interactive.sh`: drives the real Pi screen through tmux (`/tbound on`, a chat, `/tbound review`, `/tbound off`) and checks the footer and cards.
   - Same variables with `tests/live/preset.sh`: a thesis-style headless start with `presets/tb-06.json` plus a benchmark family preset (copy at a fixed path).
 - Never run tests in the `compose.yml` container: it mounts your project folder read-write by design.

@@ -7,7 +7,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { Session } from "../core/session.ts";
 import type { Decision } from "../core/types.ts";
-import type { Governor } from "./governor.ts";
+import type { Governor, TboundState } from "./governor.ts";
 
 const bashOps = (s: Session, onDenied: (command: string, d: Decision) => void): BashOperations => ({
   exec: async (command, _cwd, { onData, signal, timeout }) => {
@@ -38,20 +38,32 @@ const editOps = (s: Session): EditOperations => ({
   access: (p) => access(s.toWork(p)),
 });
 
+// off: Pi's own thing runs. on: the governed one. starting/failed: refuse, never run ungoverned by surprise.
+// Tools and the user's "!" shell commands share this one rule.
+const refusal = (st: Extract<TboundState, { kind: "starting" | "failed" }>): string =>
+  `tbound is not active: ${st.kind === "failed" ? `it could not start (${st.reason})` : "it is still starting"}. Fix it, or run /tbound off to use Pi without tbound.`;
+
 // Tools are created with Pi's real folder, so relative and real absolute paths resolve as the model expects.
-// While on, the operations map every path into the copy. The user's own "!" shell commands are not touched.
+// While on, the operations map every path into the copy.
 export function registerGovernedTools(pi: ExtensionAPI, cwd: string, governor: Governor, onDenied: (command: string, d: Decision) => void): void {
-  // off: Pi's own tool. on: the governed one. starting/failed: refuse, never run ungoverned by surprise.
   const route = <T>(local: T, governed: (s: Session) => T): T => {
     const st = governor.state;
     if (st.kind === "off") return local;
     if (st.kind === "on") return governed(st.session);
-    const why = st.kind === "failed" ? `it could not start (${st.reason})` : "it is still starting";
-    throw new Error(`tbound is not active: ${why}. Fix it, or run /tbound off to use Pi without tbound.`);
+    throw new Error(refusal(st));
   };
   const bash = createBashTool(cwd), read = createReadTool(cwd), write = createWriteTool(cwd), edit = createEditTool(cwd);
   pi.registerTool({ ...bash, execute: (id, p, sig, up) => route(bash, (s) => createBashTool(cwd, { operations: bashOps(s, onDenied) })).execute(id, p, sig, up) });
   pi.registerTool({ ...read, execute: (id, p, sig, up) => route(read, (s) => createReadTool(cwd, { operations: readOps(s) })).execute(id, p, sig, up) });
   pi.registerTool({ ...write, execute: (id, p, sig, up) => route(write, (s) => createWriteTool(cwd, { operations: writeOps(s) })).execute(id, p, sig, up) });
   pi.registerTool({ ...edit, execute: (id, p, sig, up) => route(edit, (s) => createEditTool(cwd, { operations: editOps(s) })).execute(id, p, sig, up) });
+
+  // The user's own "!command" is a separate Pi path (the user_bash event, not a tool call). While tbound is on it
+  // goes through the same session: rules, sandbox and copy. A "!" command never writes to the real project directly.
+  pi.on("user_bash", () => {
+    const st = governor.state;
+    if (st.kind === "off") return undefined;
+    if (st.kind === "on") return { operations: bashOps(st.session, onDenied) };
+    return { result: { output: `${refusal(st)}\n`, exitCode: 1, cancelled: false, truncated: false } };
+  });
 }
