@@ -110,7 +110,7 @@ cd /path/to/your/project
 pi -e /path/to/tbound/src/pi/extension.ts
 ```
 
-**Windows**, through Docker Desktop. The container is only a way to get Linux; tbound itself knows nothing about it. In Git Bash:
+**Windows** has two ways. With WSL2, follow the Linux steps above inside your WSL2 distro (keep the project inside the WSL filesystem, not under `/mnt/c`). Or use Docker Desktop. The container is only a way to get Linux; tbound itself knows nothing about it. In Git Bash:
 
 ```bash
 git clone https://github.com/faetschi/tbound.git
