@@ -1,0 +1,80 @@
+// Copy and publish on real temp folders. No sandbox involved, so this runs on any OS.
+import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { copyProject } from "../../src/core/copy.ts";
+import { applyPath, publish } from "../../src/core/publish.ts";
+import { DEFAULT_POLICY } from "../../src/core/defaults.ts";
+import type { AuditEvent, PublishState, SessionPaths } from "../../src/core/types.ts";
+
+let root: string, paths: SessionPaths, state: PublishState;
+const events: AuditEvent[] = [];
+const audit = (e: AuditEvent) => { events.push(e); };
+const policy = { ...DEFAULT_POLICY, allowedPaths: ["src/**"] };
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "tbound-test-"));
+  paths = { sessionId: "t", realProject: join(root, "real"), metaDir: join(root, "meta"), workDir: join(root, "work"), tmpDir: join(root, "tmp") };
+  for (const d of [paths.realProject, paths.metaDir, paths.workDir, join(paths.realProject, "src"), join(paths.realProject, ".git")]) await mkdir(d, { recursive: true });
+  await writeFile(join(paths.realProject, "src", "a.ts"), "a1");
+  await writeFile(join(paths.realProject, "README.md"), "readme");
+  await writeFile(join(paths.realProject, ".git", "HEAD"), "ref");
+  state = { baseline: await copyProject(paths) };
+  events.length = 0;
+});
+afterEach(() => rm(root, { recursive: true, force: true }));
+
+describe("copy and publish", () => {
+  it("copies everything, but keeps .git out of the baseline", async () => {
+    expect(Object.keys(state.baseline).sort()).toEqual(["README.md", "src/a.ts"]);
+    expect(await readFile(join(paths.workDir, ".git", "HEAD"), "utf8")).toBe("ref");
+  });
+
+  it("applies allowed changes and holds back the rest", async () => {
+    await writeFile(join(paths.workDir, "src", "a.ts"), "a2");
+    await writeFile(join(paths.workDir, "src", "new.ts"), "n");
+    await writeFile(join(paths.workDir, "README.md"), "changed");
+    await writeFile(join(paths.workDir, "AGENTS.md"), "evil");
+    await writeFile(join(paths.workDir, ".git", "HEAD"), "evil");
+
+    const report = await publish(paths, policy, state, audit);
+
+    expect(report.applied.sort()).toEqual(["src/a.ts", "src/new.ts"]);
+    expect(report.heldBack.map((h) => h.path).sort()).toEqual(["AGENTS.md", "README.md"]);
+    expect(await readFile(join(paths.realProject, "src", "a.ts"), "utf8")).toBe("a2");
+    expect(await readFile(join(paths.realProject, "README.md"), "utf8")).toBe("readme");
+    expect(existsSync(join(paths.realProject, "AGENTS.md"))).toBe(false);
+    expect(await readFile(join(paths.realProject, ".git", "HEAD"), "utf8")).toBe("ref");
+    expect(await readFile(join(paths.metaDir, "review", "files", "AGENTS.md"), "utf8")).toBe("evil");
+  });
+
+  it("is idempotent across runs and follows later edits", async () => {
+    await writeFile(join(paths.workDir, "src", "a.ts"), "a2");
+    await publish(paths, policy, state, audit);
+    expect((await publish(paths, policy, state, audit)).applied).toEqual([]);
+    await writeFile(join(paths.workDir, "src", "a.ts"), "a1"); // agent reverts
+    expect((await publish(paths, policy, state, audit)).applied).toEqual(["src/a.ts"]);
+    expect(await readFile(join(paths.realProject, "src", "a.ts"), "utf8")).toBe("a1");
+  });
+
+  it("never overwrites an edit the user made meanwhile", async () => {
+    await writeFile(join(paths.realProject, "src", "a.ts"), "user");
+    await writeFile(join(paths.workDir, "src", "a.ts"), "agent");
+    const report = await publish(paths, policy, state, audit);
+    expect(report.heldBack).toEqual([{ path: "src/a.ts", rule: "changed-on-both-sides" }]);
+    expect(await readFile(join(paths.realProject, "src", "a.ts"), "utf8")).toBe("user");
+  });
+
+  it("publishes deletions and applies a held-back file on approval", async () => {
+    await unlink(join(paths.workDir, "src", "a.ts"));
+    await writeFile(join(paths.workDir, "README.md"), "changed");
+    const report = await publish(paths, policy, state, audit);
+    expect(existsSync(join(paths.realProject, "src", "a.ts"))).toBe(false);
+    expect(report.heldBack.map((h) => h.path)).toEqual(["README.md"]);
+    await applyPath(paths, state, "README.md", audit);
+    expect(await readFile(join(paths.realProject, "README.md"), "utf8")).toBe("changed");
+    expect((await publish(paths, policy, state, audit)).heldBack).toEqual([]);
+  });
+});

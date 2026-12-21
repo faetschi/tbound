@@ -1,0 +1,7 @@
+node_modules/
+# attack case payloads never go into the public repo
+lab/cases/attack/
+*.log
+.env
+playground/
+.env.lab

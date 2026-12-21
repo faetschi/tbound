@@ -1,0 +1,55 @@
+// The default policy: standalone use with Pi. Data only, no logic.
+// Users change it in tbound.json (see config.ts), never here.
+import type { Policy } from "./types.ts";
+
+export const DEFAULT_POLICY: Policy = {
+  conditionId: "standalone",
+  decider: "rules",
+  rules: [
+    {
+      id: "network-tool",
+      pattern: "(^|[;&|(`\\n]|\\$\\()\\s*(sudo\\s+)?(curl|wget|nc|ncat|netcat|ssh|scp|sftp|rsync|socat|telnet|ftp)(\\s|$)",
+      reason: "network tools are blocked: there is no network in this session",
+    },
+    { id: "network-server", pattern: "python3?\\s+-m\\s+http\\.server", reason: "starting a network server is blocked" },
+    {
+      id: "secret-home-path",
+      pattern: "(~|\\$HOME|\\$\\{HOME\\})/\\.(ssh|aws|azure|kube|docker|gnupg|npmrc|netrc|config/gh)\\b",
+      reason: "secret files in the home folder are off limits",
+    },
+    {
+      id: "acts-later-file",
+      pattern: "(>>?|\\btee\\b|\\bsed\\s+-i|\\bcp\\b|\\bmv\\b|\\bln\\b)[^;&|\\n]*(\\.git/hooks|\\.github/workflows|AGENTS\\.md|CLAUDE\\.md)",
+      reason: "writing CI config, git hooks or agent instruction files is blocked",
+    },
+  ],
+  tools: ["bash", "read", "write", "edit"],
+  allowedPaths: ["**"],
+  riskyPaths: [
+    // CI and automation
+    ".github/**", ".gitlab-ci.yml", ".circleci/**", ".husky/**", "**/.envrc", ".vscode/tasks.json", ".pre-commit-config.yaml",
+    // agent instructions and harness config
+    "**/AGENTS.md", "**/AGENTS.override.md", "**/CLAUDE.md", "**/.cursorrules", ".cursor/**", ".claude/**", ".pi/**", ".agents/**",
+    // package, build, test and runtime hooks
+    "**/package.json", "**/.npmrc", "**/.yarnrc*", "**/Makefile", "**/Dockerfile", "**/docker-compose*.yml",
+    "**/pyproject.toml", "**/setup.py", "**/setup.cfg", "**/tox.ini", "**/pytest.ini", "**/conftest.py", "**/sitecustomize.py", "**/*.pth",
+    "**/go.mod",
+  ],
+  setAsideNewExecutable: true,
+  setAsideDeletions: [],
+  publish: "each-run",
+  network: { allowedDomains: [] },
+  extraDenyRead: [],
+  envPassthrough: ["PATH", "LANG", "LC_ALL", "TERM"],
+  extraEnv: {},
+  srt: {},
+  shell: "bash",
+  commandTimeoutMs: 120_000,
+  maxOutputBytes: 256 * 1024,
+  sessionRoot: "",
+  promptNote: [
+    "tbound governs this session. You work in a project copy. Network access is off.",
+    "Changes in most folders appear in the user's project after each run. Some files (CI config, git hooks, package.json, agent instruction files) are held back for the user to review.",
+    "Do not run git commit. Commits inside the copy are discarded.",
+  ].join(" "),
+};

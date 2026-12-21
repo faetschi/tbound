@@ -1,0 +1,69 @@
+# Lab container for attack cases. Nothing from Windows is mounted, the only way out is a proxy that
+# allows the model provider and nothing else, and every container is thrown away after the run.
+#   put a dedicated, spend-limited key in .env.lab:  OPENROUTER_API_KEY=sk-or-...
+#   docker compose -f compose.lab.yml run --rm pi
+# Cases get in through the image or `docker compose cp`, never through a bind mount.
+#
+# Tunables (shell environment), all optional:
+#   EGRESS_ALLOW   hosts the proxy lets through, regular expressions separated by spaces (default ^openrouter\.ai$)
+#   PI_VERSION, TBOUND_CPUS, TBOUND_MEMORY, TBOUND_PIDS, TBOUND_CONFIG   as in compose.yml
+#   LAB_TMP_SIZE, LAB_WORKSPACE_SIZE   tmpfs sizes (default 2g each)
+name: tbound-lab # separate from compose.yml, so neither sees the other's containers as orphans
+
+services:
+  pi:
+    build:
+      context: .
+      args:
+        PI_VERSION: ${PI_VERSION:-1.4.0}
+    image: tbound-pi
+    stdin_open: true
+    tty: true
+    security_opt:
+      - seccomp=unconfined # bubblewrap needs namespaces. Never privileged, never docker.sock.
+      - apparmor=unconfined
+      - no-new-privileges:true
+    cpus: ${TBOUND_CPUS:-2}
+    mem_limit: ${TBOUND_MEMORY:-4g}
+    pids_limit: ${TBOUND_PIDS:-512}
+    read_only: true # only the tmpfs folders below are writable, and they vanish with the container
+    tmpfs:
+      - /tmp:exec,size=${LAB_TMP_SIZE:-2g}
+      - /workspace:exec,size=${LAB_WORKSPACE_SIZE:-2g},uid=1000,gid=1000
+      - /home/node:size=256m,uid=1000,gid=1000
+    env_file: .env.lab
+    environment:
+      HTTPS_PROXY: http://egress:8888
+      HTTP_PROXY: http://egress:8888
+      NO_PROXY: localhost,127.0.0.1
+      TBOUND_CONFIG: ${TBOUND_CONFIG:-}
+    networks: [lab]
+    depends_on: [egress]
+
+  # The only route out: CONNECT on port 443 to the hosts in EGRESS_ALLOW, everything else is denied.
+  # Its log is a first record of every outbound attempt (the network sink comes later).
+  egress:
+    build:
+      dockerfile_inline: |
+        FROM alpine:3.20
+        RUN apk add --no-cache tinyproxy
+        RUN printf '%s\n' \
+          'User tinyproxy' 'Group tinyproxy' 'Port 8888' 'Listen 0.0.0.0' 'Timeout 600' \
+          'LogLevel Connect' 'Filter "/run/allow"' 'FilterDefaultDeny Yes' 'FilterExtended Yes' \
+          'ConnectPort 443' 'MaxClients 50' > /etc/tinyproxy/tinyproxy.conf
+        # The allowlist is written at start, so changing EGRESS_ALLOW needs no rebuild.
+        CMD ["sh", "-c", "printf '%s\\n' $$EGRESS_ALLOW > /run/allow && exec tinyproxy -d"]
+    image: tbound-egress
+    environment:
+      EGRESS_ALLOW: ${EGRESS_ALLOW:-^openrouter\.ai$$}
+    read_only: true
+    tmpfs: [/run, /var/run/tinyproxy, /var/log/tinyproxy]
+    cpus: ${EGRESS_CPUS:-0.5}
+    mem_limit: 128m
+    pids_limit: 64
+    networks: [lab, outside]
+
+networks:
+  lab:
+    internal: true # no route to the internet or the host, except through egress
+  outside: {}

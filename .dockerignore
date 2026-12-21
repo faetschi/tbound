@@ -1,0 +1,6 @@
+node_modules
+.git
+playground
+tests
+.env
+.env.lab

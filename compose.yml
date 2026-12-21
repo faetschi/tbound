@@ -1,0 +1,41 @@
+# Everyday use from Windows, benign work only. For attack cases use compose.lab.yml.
+#   docker compose run --rm pi
+# Then set Pi up as you like: /login for any provider (Claude subscription, OpenAI, OpenRouter, ...),
+# /model to pick a model. Logins and settings stay in the pi-home volume. Optional: provider keys in .env.
+#
+# Tunables (shell environment or .env), all optional:
+#   PROJECT        folder Pi works on (default ./playground), e.g. C:/code/myapp
+#   PI_VERSION     Pi version baked into the image (default 1.4.0, rebuild after changing)
+#   TBOUND_CPUS, TBOUND_MEMORY, TBOUND_PIDS   container limits (default 2, 4g, 512)
+#   TBOUND_CONFIG  a tbound preset, as a path inside the container (tbound settings: see README)
+services:
+  pi:
+    build:
+      context: .
+      args:
+        PI_VERSION: ${PI_VERSION:-1.4.0}
+    image: tbound-pi
+    stdin_open: true
+    tty: true
+    # bubblewrap creates user and network namespaces. Docker's default seccomp and AppArmor profiles forbid that.
+    # Never use privileged: true here.
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+      - no-new-privileges:true
+    # Caps so a runaway command (fork bomb, memory hog) only hurts this container.
+    cpus: ${TBOUND_CPUS:-2}
+    mem_limit: ${TBOUND_MEMORY:-4g}
+    pids_limit: ${TBOUND_PIDS:-512}
+    environment:
+      TBOUND_CONFIG: ${TBOUND_CONFIG:-}
+    env_file:
+      - path: .env # optional, any provider variables you want Pi to see
+        required: false
+    volumes:
+      - ./src:/opt/tbound/src:ro
+      - ./tests:/opt/tbound/tests:ro
+      - ${PROJECT:-./playground}:/workspace
+      - pi-home:/home/node/.pi # Pi's login, settings, sessions and ~/.pi/agent/tbound.json survive restarts
+volumes:
+  pi-home:

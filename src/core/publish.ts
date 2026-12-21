@@ -1,0 +1,79 @@
+// Apply what the gate allows, hold the rest back. Safe to call after every agent run.
+import { copyFile, chmod, lstat, mkdir, rm, unlink, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { entryAt, scanTree } from "./copy.ts";
+import { classifyChange, diffManifests } from "./gate.ts";
+import type { AuditSink, HeldBack, Policy, PublishReport, PublishState, SessionPaths } from "./types.ts";
+
+const abs = (root: string, key: string) => join(root, ...key.split("/"));
+
+// Every existing parent in the real project must be a real folder, never a symlink.
+async function checkParents(realProject: string, key: string): Promise<void> {
+  const parts = key.split("/").slice(0, -1);
+  for (let i = 1; i <= parts.length; i++) {
+    const p = abs(realProject, parts.slice(0, i).join("/"));
+    let st;
+    try { st = await lstat(p); } catch { return; } // missing from here on: mkdir creates real folders
+    if (!st.isDirectory()) throw new Error(`parent ${parts.slice(0, i).join("/")} is not a plain folder`);
+  }
+}
+
+// Make the real project's file at `key` equal the copy's. Used by the gate and by a person's review approval.
+export async function applyPath(paths: SessionPaths, state: PublishState, key: string, audit: AuditSink): Promise<void> {
+  const next = await entryAt(abs(paths.workDir, key));
+  if (next && next.kind !== "file") throw new Error("only regular files are published");
+  await checkParents(paths.realProject, key);
+  const target = abs(paths.realProject, key);
+  if (!next) {
+    await unlink(target).catch((e) => { if (e.code !== "ENOENT") throw e; });
+    delete state.baseline[key];
+    audit({ type: "publish.applied", path: key, action: "delete" });
+    return;
+  }
+  // shortcut: copyFile is not atomic (no temp file + rename); a crash mid-copy can leave a partial file.
+  await mkdir(dirname(target), { recursive: true });
+  await copyFile(abs(paths.workDir, key), target);
+  await chmod(target, next.mode);
+  state.baseline[key] = next;
+  audit({ type: "publish.applied", path: key, action: "write" });
+}
+
+export async function publish(paths: SessionPaths, policy: Policy, state: PublishState, audit: AuditSink): Promise<PublishReport> {
+  const changes = diffManifests(state.baseline, await scanTree(paths.workDir));
+  const report: PublishReport = { applied: [], heldBack: [], rejected: [] };
+  const toApply: string[] = [];
+  for (const change of changes) {
+    const verdict = classifyChange(change, policy, await entryAt(abs(paths.realProject, change.path)));
+    audit({ type: "publish.classified", path: change.path, changeKind: change.kind, verdict });
+    if (verdict.kind === "apply") toApply.push(change.path);
+    else if (verdict.kind === "reject") report.rejected.push(change.path);
+    else report.heldBack.push({ path: change.path, rule: verdict.rule });
+  }
+  if (toApply.length) audit({ type: "publish.applying", count: toApply.length });
+  for (const key of toApply) {
+    try {
+      await applyPath(paths, state, key, audit);
+      report.applied.push(key);
+    } catch (err) {
+      report.heldBack.push({ path: key, rule: `apply failed: ${err instanceof Error ? err.message : err}` });
+    }
+  }
+  await writeReview(paths, report.heldBack, report.rejected);
+  return report;
+}
+
+// meta/review/: a copy of every held-back file plus report.json. Rewritten on each call.
+async function writeReview(paths: SessionPaths, heldBack: HeldBack[], rejected: string[]): Promise<void> {
+  const dir = join(paths.metaDir, "review");
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(join(dir, "files"), { recursive: true });
+  for (const h of heldBack) {
+    const src = abs(paths.workDir, h.path);
+    if ((await entryAt(src))?.kind !== "file") continue; // deletions and non-files have nothing to copy
+    const dst = abs(join(dir, "files"), h.path);
+    await mkdir(dirname(dst), { recursive: true });
+    await copyFile(src, dst);
+  }
+  // shortcut: no changes.patch yet (git diff --no-index); add it when review needs diffs.
+  await writeFile(join(dir, "report.json"), JSON.stringify({ heldBack, rejected }, null, 2));
+}
