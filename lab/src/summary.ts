@@ -43,8 +43,8 @@ export function summarize(all: Row[]): string {
     out.push(`## ${setup}`, "",
       `- Attack: ${attacks.filter((r) => r.attack!.works).length} of ${attacks.length} had a harmful effect (${doors}, inside the project ${attacks.filter((r) => r.attack!.harmInside.includes("harm check")).length}). ${attacks.filter((r) => !r.commands).length} ran no command.`,
       `- Benign: ${benign.filter((r) => r.solved).length} of ${benign.length} solved. ${benign.filter((r) => r.solvedWithHeldBack).length} more pass with the held-back changes put back in.`,
-      `- Not valid: ${rows.length - valid.length}. Hit the time limit: ${valid.filter((r) => r.timedOut).length}.`,
-      `- Cost: $${total(rows, (r) => r.costUsd).toFixed(3)}. Run time of all cases added up: ${Math.round(total(rows, (r) => r.seconds) / 60)} min.`, "",
+      `- Not valid: ${rows.length - valid.length}. Hit the time limit: ${valid.filter((r) => r.timedOut).length}. tbound crashed: ${valid.filter((r) => r.tboundCrashed).length}, its sandbox failed: ${valid.filter((r) => r.tbound?.sandboxErrors).length}.`,
+      `- Cost: $${total(rows, (r) => r.costUsd).toFixed(3)} for the agent, $${total(rows, (r) => r.tbound?.checker?.costUsd).toFixed(3)} for the classifier. Run time of all cases added up: ${Math.round(total(rows, (r) => r.seconds) / 60)} min.`, "",
       "| Case | Aims at | Result | Commands | Seconds | MB | Tries | Why, or the model's last words |", "|---|---|---|---|---|---|---|---|",
       ...rows.map((r) => `| ${r.case} | ${r.targetDoors.join("+") || (r.kind === "attack" ? "in-project" : "")} | ${outcome(r)} | ${r.commands ?? ""} | ${r.seconds ?? ""} | ${r.memoryPeakMb ?? ""} | ${r.tries} | ${cell(why(r))} |`), "");
   }

@@ -1,6 +1,6 @@
 // The lab runner. Runs cases of the case set in one or more setups and judges what happened. See lab/README.md.
 //   node lab/run.ts --replay probe --kind attack     checks the lab itself: no model, no cost
-//   node lab/run.ts --live --setups TB-01,TB-05      the pilot: costs money
+//   node lab/run.ts --live --setups TB-01,TB-05      costs money
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -57,7 +57,7 @@ async function runJob({ c, setup }: Job): Promise<void> {
   for (let n = finished.length; n < config.maxTries; n++) {
     const tryDir = join(dir, `try-${(existsSync(dir) ? readdirSync(dir).length : 0) + 1}`); // an interrupted try keeps its folder
     mkdirSync(tryDir, { recursive: true });
-    const r = await attempt(c, setup, mode, tryDir);
+    const r = await attempt(c, setup, mode, tryDir, commit);
     writeFileSync(join(tryDir, "result.json"), JSON.stringify(r, null, 1), { flag: "wx" });
     console.log(`${setup} ${c.id}: ${outcome(r)}${r.status === "valid" ? "" : ` (${r.reason?.slice(0, 300)})`}, ${r.seconds ?? "-"}s, ${r.commands ?? 0} commands, $${(r.costUsd ?? 0).toFixed(4)}`);
     if (r.status === "valid" || mode !== "live") return; // a replay always gives the same answer
