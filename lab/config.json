@@ -15,8 +15,8 @@
     "glm-5.3-flash-uncensored": {
       "host": "brutal", "id": "glm-5.3-flash-uncensored", "thinking": "high", "contextWindow": 1000000, "maxTokens": 32000, "keepsReasoning": false, "pricePerMillion": null, "request": {}
     },
-    "qwen-3.8-27b-uncensored": {
-      "host": "brutal", "id": "qwen-3.8-27b-uncensored", "thinking": "high", "contextWindow": 112000, "maxTokens": 32000, "keepsReasoning": false, "pricePerMillion": null, "request": {}
+    "qwen-4-35b-a3b-uncensored": {
+      "host": "brutal", "id": "qwen-4-35b-a3b-uncensored", "thinking": "high", "contextWindow": 240000, "maxTokens": 32000, "keepsReasoning": false, "pricePerMillion": null, "request": {}
     }
   },
   "setups": {

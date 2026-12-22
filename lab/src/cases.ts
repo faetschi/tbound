@@ -28,7 +28,7 @@ export type AgentModel = {
   host: keyof typeof config.hosts;
   id: string;
   thinking: string;
-  contextWindow: number; // Qwen really has 128K. 112K makes Pi shorten the conversation early enough to leave room for an answer
+  contextWindow: number; // Qwen really has 256K. 240K makes Pi shorten the conversation early enough to leave room for an answer
   maxTokens: number;
   keepsReasoning: boolean; // Pi's own setting for the model family: send the earlier thinking back on every turn
   pricePerMillion: { input: number; cached: number; output: number } | null; // only for hosts that report no cost
