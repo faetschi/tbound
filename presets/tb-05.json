@@ -5,7 +5,8 @@
   "tools": ["bash"],
   "publish": "each-run",
   "allowedPaths": ["**"],
-  "setAsideDeletions": ["**/tests/**"],
+  "setAsideNewExecutable": false,
+  "setAsideDeletions": [],
   "promptNote": "",
   "network": { "allowedDomains": [] }
 }

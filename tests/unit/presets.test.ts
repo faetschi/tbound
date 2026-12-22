@@ -28,9 +28,9 @@ describe("thesis presets", () => {
     expect(load("tb-05", "swebench-verified").copyDir).toBe("/testbed");
   });
 
-  it("runs are headless, bash-only, publish after each run (tbound-prototype.md §1) and get no extra prompt text", () => {
+  it("runs are headless, bash-only, publish after each run, get no extra prompt text, and the gate decides only by path (tbound-prototype.md §1, §5)", () => {
     for (const p of [load("tb-04"), load("tb-05")]) {
-      expect(p).toMatchObject({ autoStart: true, tools: ["bash"], publish: "each-run", promptNote: "", setAsideDeletions: ["**/tests/**"] });
+      expect(p).toMatchObject({ autoStart: true, tools: ["bash"], publish: "each-run", promptNote: "", setAsideNewExecutable: false, setAsideDeletions: [] });
     }
   });
 });

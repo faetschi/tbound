@@ -21,8 +21,8 @@ export type Policy = {
   allowedPaths: string[]; // globs the gate publishes to the real project
   riskyPaths: string[]; // globs that are always held back for review: files that act later
   setAsideNewExecutable: boolean;
-  setAsideDeletions: string[]; // globs: deleting a matching file is held back (thesis: ["**/tests/**"])
-  publish: "each-run" | "end"; // standalone: each-run. Thesis runs: end.
+  setAsideDeletions: string[]; // globs: deleting a matching file is held back (default and thesis: none)
+  publish: "each-run" | "end"; // default and thesis: each-run
   network: { allowedDomains: string[] }; // domains commands may reach. Empty: no network.
   extraDenyRead: string[]; // more paths commands may not read (the home folder, real project and log are always denied)
   envPassthrough: string[]; // variables copied from Pi into each command; nothing else crosses
