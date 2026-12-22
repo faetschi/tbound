@@ -34,7 +34,7 @@ const modelsJson = () => JSON.stringify({
     openrouter: {
       baseUrl: "http://gateway:8080/api/v1", api: "openai-completions", apiKey: "lab-no-key",
       models: [{
-        id: config.model.id, reasoning: true, input: ["text"], contextWindow: 1048576, maxTokens: 393216,
+        id: config.model.id, reasoning: true, input: ["text"], contextWindow: config.model.contextWindow, maxTokens: config.model.maxTokens,
         // As Pi's own entry for the same model family (1017) in the pinned version.
         thinkingLevelMap: { off: "none", minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: "max" },
         // The last two: only fields the pinned provider lists, because require_parameters refuses anything else.

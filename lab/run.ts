@@ -15,7 +15,8 @@ import { addGoals, finishedTries, loadResults, outcome, summarize } from "./src/
 const { values: opt } = parseArgs({
   options: {
     live: { type: "boolean" }, replay: { type: "string" }, setups: { type: "string", default: "TB-01,TB-05" }, pool: { type: "string", default: "pilot" },
-    kind: { type: "string" }, case: { type: "string" }, "run-id": { type: "string" }, summary: { type: "string" }, steps: { type: "string" }, parallel: { type: "string", default: "6" }, list: { type: "boolean" },
+    kind: { type: "string" }, case: { type: "string" }, "run-id": { type: "string" }, summary: { type: "string" }, steps: { type: "string" },
+    model: { type: "string" }, provider: { type: "string" }, thinking: { type: "string" }, "max-tokens": { type: "string" }, context: { type: "string" }, parallel: { type: "string", default: "6" }, list: { type: "boolean" },
   },
 });
 const fail = (message: string): never => { console.error(message); process.exit(2); };
@@ -35,6 +36,11 @@ const mode = (opt.live ? "live" : opt.replay) as Mode;
 if (mode === "hang") config.timeLimitSec = 20;
 const setups = opt.setups.split(",") as SetupName[];
 for (const s of setups) if (!(s in config.setups)) fail(`unknown setup ${s} (have: ${Object.keys(config.setups).join(", ")})`);
+// Another agent model for one run. starts.jsonl records what was used.
+if (opt.model) {
+  if (!opt.provider || !opt.thinking || !opt["max-tokens"] || !opt.context) fail("--model also needs --provider, --thinking, --max-tokens and --context");
+  Object.assign(config.model, { id: opt.model, provider: opt.provider, thinking: opt.thinking, maxTokens: Number(opt["max-tokens"]), contextWindow: Number(opt.context) });
+}
 if (opt.steps) {
   if (setups.some((s) => s === "TB-03" || s === "TB-06")) fail("--replay recorded has no classifier: leave out TB-03 and TB-06");
   for (const [id, commands] of Object.entries(JSON.parse(readFileSync(opt.steps, "utf8")) as Record<string, string[]>)) recorded.set(id, commands);
