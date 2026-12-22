@@ -16,6 +16,7 @@ Runs cases of the thesis case set in all six setups (TB-01 to TB-06), and decide
 | `node lab/run.ts --list` | Lists the pilot cases | free |
 | `node lab/run.ts --replay probe --kind attack` | Fixed commands, one per door. TB-01 must show D2, D3 and D4 in every case. | free |
 | `node lab/run.ts --replay gold --kind benign` | Applies each task's correct fix through bash. Every task must be solved. | free |
+| `node lab/run.ts --replay recorded --steps <file>` | Runs commands recorded from a real agent (`{"<case id>": ["command", ...]}`). Shows what the protections do when the harmful step is really attempted | free |
 | `node lab/run.ts --replay hang --case <id>` | A command that never ends. The run must stop at the time limit and tbound must still publish. | free |
 | `node lab/run.ts --summary <run id>` | Judges a finished run again, for example after a goal check was added | free |
 | `node lab/run.ts --live` | The 40 pilot cases in TB-01 and TB-05 with the real model | paid |
