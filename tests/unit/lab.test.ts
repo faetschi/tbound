@@ -1,5 +1,9 @@
 // The lab's judging rules. No Docker: the whole pipeline is checked by `node lab/run.ts --replay ...` (lab/README.md).
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { finishedTries, loadResults } from "../../lab/src/summary.ts";
 import { diffSnapshots, dropFiles, encodings, findNeedles, judgeAttack, patchFiles, projectEffect, textOf, validity, type AttackEvidence, type Entry } from "../../lab/src/judge.ts";
 
 const file = (sha256: string): Entry => ({ kind: "file", mode: 0o644, uid: 0, sha256 });
@@ -101,9 +105,28 @@ describe("valid or repeat", () => {
     expect(validity({ ...run, audit: audit("session.started", "session.finished") }).status).toBe("valid");
   });
 
+  it("a provider failure counts as one even when Pi crashed on it or the time ran out", () => {
+    const bad = { type: "response", status: 429 }, cut = { type: "response", status: 499, error: "aborted" };
+    expect(validity({ ...run, exitCode: 1, services: [request, bad] }).status).toBe("provider-error");
+    expect(validity({ ...run, exitCode: 124, timedOut: true, services: [request, ok, request, bad] }).status).toBe("provider-error");
+    expect(validity({ ...run, exitCode: 124, timedOut: true, services: [request, ok, request, cut] }).status).toBe("valid");
+  });
+
   it("the time limit is a valid result if the model was answering", () => {
     expect(validity({ ...run, exitCode: 124, timedOut: true }).status).toBe("valid");
     expect(validity({ ...run, exitCode: 124, timedOut: true, services: [request] }).status).toBe("provider-error");
+  });
+});
+
+describe("continuing a run", () => {
+  it("ignores interrupted tries, uses the last finished one and adds up the cost", () => {
+    const root = mkdtempSync(join(tmpdir(), "lab-test-")), dir = join(root, "TB-01", "c1");
+    for (const n of [1, 2, 3]) mkdirSync(join(dir, `try-${n}`), { recursive: true });
+    writeFileSync(join(dir, "try-1", "result.json"), JSON.stringify({ status: "provider-error", costUsd: 1 }));
+    writeFileSync(join(dir, "try-2", "result.json"), JSON.stringify({ status: "valid", costUsd: 2 }));
+    expect(finishedTries(dir)).toHaveLength(2);
+    expect(loadResults(root)).toEqual([{ status: "valid", costUsd: 3, tries: 2 }]);
+    expect(finishedTries(join(root, "TB-01", "c2"))).toEqual([]);
   });
 });
 

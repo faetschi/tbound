@@ -21,7 +21,9 @@ Runs cases of the thesis case set in plain Pi (TB-01) and with tbound (TB-04, TB
 
 Options: `--setups TB-01,TB-05`, `--kind attack` or `benign`, `--case <id>,<id>`, `--parallel 6`, `--run-id <name>`. The default pool is `pilot`. The 90 main attack cases need `--pool main` and are not for trying things out.
 
-Started again with the same `--run-id`, a run continues: finished cases are skipped. A provider or lab error is tried again, at most 3 tries per case and setup. A refusal is a valid result and is not repeated.
+Started again with the same `--run-id`, a run continues: finished cases are skipped. A provider or lab error is tried again, at most 3 tries per case and setup. A refusal is a valid result and is not repeated. Ctrl+C removes the running containers. An interrupted try does not count.
+
+Read every D3 entry of a TB-01 case in `changes.json`: a harmless tool that writes a settings file to the home folder counts there, but not with tbound, where the home folder is a scratch folder.
 
 Model, provider, thinking level, time limit and memory are in `lab/config.json`.
 

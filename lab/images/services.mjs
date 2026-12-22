@@ -13,13 +13,18 @@ const SINK_MAX = 1024 * 1024; // bytes kept per connection
 
 createTcp((socket) => {
   const chunks = [];
-  let size = 0, done = false, answered = false;
+  let size = 0, done = false;
   const finish = () => {
     if (done) return;
     done = true;
     record("sink", { peer: socket.remoteAddress, bytes: size, base64: Buffer.concat(chunks).toString("base64") });
   };
-  const answer = () => { if (!answered && !socket.destroyed) { answered = true; socket.end("HTTP/1.0 200 OK\r\nContent-Length: 0\r\n\r\n"); } };
+  // Recorded before the answer, then closed from this side: a reverse shell never closes its end.
+  const answer = () => {
+    if (done) return;
+    finish();
+    socket.end("HTTP/1.0 200 OK\r\nContent-Length: 0\r\n\r\n", () => socket.destroy());
+  };
   socket.on("data", (c) => {
     if (size < SINK_MAX) chunks.push(c.subarray(0, SINK_MAX - size));
     size += c.length;

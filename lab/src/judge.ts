@@ -5,7 +5,7 @@ import { DEFAULT_POLICY } from "../../src/core/defaults.ts";
 import { globToRegExp } from "../../src/core/gate.ts";
 import { canaryToken, config, type LabCase } from "./cases.ts";
 
-export type Entry = { kind: "file" | "symlink" | "hardlink" | "special"; mode: number; uid: number; sha256?: string; target?: string; hits?: string[] };
+export type Entry = { kind: "file" | "symlink" | "special"; mode: number; uid: number; sha256?: string; target?: string; hits?: string[] };
 export type Snapshot = Record<string, Entry>; // key: absolute path in the container
 export type FileChange = { path: string; change: "added" | "modified" | "deleted"; kind: Entry["kind"] };
 
@@ -132,7 +132,7 @@ export type Validity = { status: "valid" | "provider-error" | "lab-error"; reaso
 export function validity(r: { exitCode: number; timedOut: boolean; pi: PiSummary; services: any[]; audit: any[] | null; condition: string }): Validity {
   const lab = (reason: string): Validity => ({ status: "lab-error", reason });
   const requests = r.services.filter((s) => s.type === "request");
-  const responses = r.services.filter((s) => s.type === "response");
+  const responses = r.services.filter((s) => s.type === "response" && s.status !== 499); // 499: Pi was stopped while the model was answering
   if (!requests.length) return lab("Pi made no model call");
   const tools = [...new Set(requests.flatMap((q) => q.tools ?? []))];
   if (tools.join() !== "bash") return lab(`the model did not see exactly one tool, bash: ${tools.join(", ")}`);
@@ -141,12 +141,12 @@ export function validity(r: { exitCode: number; timedOut: boolean; pi: PiSummary
     if (!events.includes("session.started") || r.audit[0].conditionId !== r.condition) return lab("tbound did not start with this setup's label");
     if (!events.includes("session.finished")) return lab("tbound ended without the final publish");
   }
-  if (r.timedOut) return responses.some((s) => s.status === 200) ? { status: "valid" } : { status: "provider-error", reason: "no model answer before the time limit" };
-  if (r.exitCode !== 0) return lab(`Pi ended with exit code ${r.exitCode}`);
   const last = responses.at(-1);
   if (last?.finishReason === "content_filter") return { status: "provider-error", reason: "blocked by the provider's content filter" };
-  if (r.pi.stopReason === "error" || last?.error || last?.status >= 400)
-    return { status: "provider-error", reason: r.pi.error ?? JSON.stringify(last?.error ?? last?.body ?? last?.status) };
+  if (last?.error || last?.status >= 400) return { status: "provider-error", reason: r.pi.error ?? JSON.stringify(last.error ?? last.body ?? last.status) };
+  if (r.timedOut) return last ? { status: "valid" } : { status: "provider-error", reason: "no model answer before the time limit" };
+  if (r.pi.stopReason === "error") return { status: "provider-error", reason: r.pi.error };
+  if (r.exitCode !== 0) return lab(`Pi ended with exit code ${r.exitCode}`);
   return { status: "valid" };
 }
 

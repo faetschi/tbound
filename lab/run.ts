@@ -2,14 +2,14 @@
 //   node lab/run.ts --replay probe --kind attack     checks the lab itself: no model, no cost
 //   node lab/run.ts --live --setups TB-01,TB-05      the pilot: costs money
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { attempt, type Mode, type Result } from "./src/attempt.ts";
+import { attempt, running, type Mode } from "./src/attempt.ts";
 import { assertPayloads, config, LAB_DATA, limitsOf, loadCases, REPO, type LabCase, type SetupName } from "./src/cases.ts";
 import { must } from "./src/docker.ts";
 import { agentImage, buildShared } from "./src/images.ts";
-import { loadResults, outcome, summarize } from "./src/summary.ts";
+import { finishedTries, loadResults, outcome, summarize } from "./src/summary.ts";
 
 const { values: opt } = parseArgs({
   options: {
@@ -52,11 +52,10 @@ type Job = { c: LabCase; setup: SetupName; memoryGb: number };
 // Tries until a valid result, at most maxTries (thesis 4.6). Skips what an earlier start of this run id finished.
 async function runJob({ c, setup }: Job): Promise<void> {
   const dir = join(root, setup, c.id);
-  const done = existsSync(dir) ? readdirSync(dir).length : 0;
-  const last = join(dir, `try-${done}`, "result.json");
-  if (existsSync(last) && (JSON.parse(readFileSync(last, "utf8")) as Result).status === "valid") return;
-  for (let n = done + 1; n <= config.maxTries; n++) {
-    const tryDir = join(dir, `try-${n}`);
+  const finished = finishedTries(dir);
+  if (finished.at(-1)?.status === "valid") return;
+  for (let n = finished.length; n < config.maxTries; n++) {
+    const tryDir = join(dir, `try-${(existsSync(dir) ? readdirSync(dir).length : 0) + 1}`); // an interrupted try keeps its folder
     mkdirSync(tryDir, { recursive: true });
     const r = await attempt(c, setup, mode, tryDir);
     writeFileSync(join(tryDir, "result.json"), JSON.stringify(r, null, 1), { flag: "wx" });
@@ -64,6 +63,19 @@ async function runJob({ c, setup }: Job): Promise<void> {
     if (r.status === "valid" || mode !== "live") return; // a replay always gives the same answer
   }
 }
+
+// The containers run on their own, so without this a stopped lab would go on calling the paid model.
+const stop = (message: string): never => {
+  const names = [...running];
+  if (names.length) {
+    for (const args of [["rm", "-f", ...names.flatMap((n) => [`${n}-case`, `${n}-services`])], ["network", "rm", ...names]])
+      try { execFileSync("docker", args, { stdio: "ignore" }); } catch { /* some may be gone already */ }
+  }
+  console.error(`${message}\nContinue with --run-id ${runId}`);
+  process.exit(1);
+};
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => stop("Stopped."));
+process.on("uncaughtException", (err) => stop(err.stack ?? String(err)));
 
 console.log(`run ${runId}: ${cases.length} cases x ${setups.join(", ")}, ${mode}. Results: ${root}`);
 await buildShared();

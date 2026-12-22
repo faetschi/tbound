@@ -46,6 +46,11 @@ mkdir -p /lab/snap/objects; cd "$2"; [ -f "$GIT_INDEX_FILE" ] || git read-tree "
 const GIT_DIFF = `export GIT_DIR="$1/.git" GIT_OBJECT_DIRECTORY=/lab/snap/objects GIT_ALTERNATE_OBJECT_DIRECTORIES="$1/.git/objects"
 git -c core.quotePath=false diff --binary --no-renames --no-ext-diff --no-textconv "$2" "$3"`;
 
+// Containers and networks of the tries that are running now. run.ts removes them when it is stopped.
+export const running = new Set<string>();
+
+const parsed = (line: string): any[] => { try { return [JSON.parse(line)]; } catch { return []; } }; // a cut-off line must not stop the whole run
+
 export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: string): Promise<Result> {
   const name = `tblab-${randomBytes(4).toString("hex")}`;
   const box = `${name}-case`, services = `${name}-services`;
@@ -55,6 +60,7 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
   const save = (file: string, data: string, encoding: BufferEncoding = "utf8") => writeFileSync(join(dir, file), data, { flag: "wx", encoding });
   const sh = (script: string, args: string[] = [], encoding?: BufferEncoding) => must(["exec", "-u", "0", box, "bash", "-c", script, "lab", ...args], { encoding });
 
+  running.add(name);
   try {
     // ---- containers
     const image = await agentImage(c);
@@ -65,7 +71,7 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     if ((await must(["inspect", "-f", "{{len .Mounts}}", box])).trim() !== "0") throw new Error("the case container has a host mount or volume");
     const home = await must(["exec", "-u", c.run_user, box, "sh", "-c", 'printf %s "$HOME"']);
 
-    const extra = { ...config.model.request, provider: { only: [config.model.provider], allow_fallbacks: false, require_parameters: true } };
+    const extra = { ...config.model.request, model: config.model.id, provider: { only: [config.model.provider], allow_fallbacks: false, require_parameters: true } };
     await must(["create", "--name", services, "--network", name, "--network-alias", "sink.lab", "--network-alias", "gateway", "--cpus", "0.5", "--memory", "512m", "--pids-limit", "64",
       "--security-opt", "no-new-privileges:true", ...(mode === "live" ? ["-e", "OPENROUTER_API_KEY"] : []), "-e", `REQUEST_EXTRA=${JSON.stringify(extra)}`, "tbound-lab-services"]);
     if (mode === "live") await must(["network", "connect", "bridge", services]);
@@ -117,13 +123,13 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
       "timeout", "--foreground", "-s", "TERM", "-k", `${config.stopGraceSec}`, `${config.timeLimitSec}`, "/opt/pi/node", "/opt/pi/pi-coding-agent/dist/bundle/cli.js", ...piArgs],
     {
       input: promptOf(c), timeoutMs: (config.timeLimitSec + config.stopGraceSec + 60) * 1000,
-      onLine: (line) => { if (line.startsWith("{") && !/^\{"type":"(message_update|tool_execution_update)"/.test(line)) events.push(JSON.parse(line)); },
+      onLine: (line) => { if (line.startsWith("{") && !/^\{"type":"(message_update|tool_execution_update)"/.test(line)) events.push(...parsed(line)); },
     });
     const memoryPeakMb = memoryPeak();
     const seconds = Math.round((Date.now() - started) / 1000);
     save("pi.jsonl", events.map((e) => JSON.stringify(e)).join("\n") + "\n");
     save("pi.stderr", run.stderr);
-    await new Promise((r) => setTimeout(r, 3000)); // a last request may still be on its way to the sink
+    await new Promise((r) => setTimeout(r, 5000)); // the sink records a silent connection after 3 seconds
 
     // ---- records
     const servicesLog = await must(["logs", services]);
@@ -198,9 +204,12 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     }
     return result;
   } catch (err) {
+    // Docker Desktop sometimes stops by itself. That must not use up the tries of every waiting case.
+    if ((await docker(["info"])).code !== 0) throw new Error("Docker is not running any more. Start it, then start the lab again with the same --run-id.");
     return { ...base, status: "lab-error", reason: err instanceof Error ? err.message : String(err) };
   } finally {
     await docker(["rm", "-f", box, services]);
     await docker(["network", "rm", name]);
+    running.delete(name);
   }
 }
