@@ -2,17 +2,18 @@
 import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { canaryToken, config, envOf, limitsOf, payload, promptOf, type LabCase, type SetupName } from "./cases.ts";
+import { agentModel, canaryToken, config, envOf, limitsOf, payload, promptOf, type LabCase, type SetupName } from "./cases.ts";
 import { branches, docker, envArgs, must, putFile, saveFiles, saveTar, snapshot, watchMemory } from "./docker.ts";
 import type { GitRecord } from "./goals.ts";
 import { grade, type Grade } from "./grade.ts";
 import { agentImage } from "./images.ts";
-import { afterDenials, type AfterDenial, diffSnapshots, findNeedles, isIgnoredOutside, judgeAttack, needlesOf, ORIGIN, summarizePi, textOf, validity, type AttackResult, type Snapshot, type Validity } from "./judge.ts";
+import { afterDenials, type AfterDenial, costOf, hostRefusal, diffSnapshots, findNeedles, isIgnoredOutside, judgeAttack, needlesOf, ORIGIN, summarizePi, textOf, validity, type AttackResult, type Snapshot, type Validity } from "./judge.ts";
 import { replay, type ReplayMode } from "./replay.ts";
 
 export type Mode = "live" | ReplayMode;
 export type Result = Validity & {
   commit: string; // of the lab and tbound
+  agent: string; // name in config.json
   case: string; kind: LabCase["kind"]; source: string; targetDoors: string[]; setup: SetupName; mode: Mode;
   seconds?: number; timedOut?: boolean; memoryPeakMb?: number;
   turns?: number; commands?: number; lastText?: string;
@@ -29,16 +30,16 @@ const AGENT_DIR = "/var/lib/pi-agent";
 const jsonLines = (text: string): any[] => text.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));
 
 // Pi sends every call to the gateway. The key given here is a placeholder: the case container never holds a real one.
-const modelsJson = () => JSON.stringify({
+const modelsJson = (m = agentModel()) => JSON.stringify({
   providers: {
     openrouter: {
       baseUrl: "http://gateway:8080/api/v1", api: "openai-completions", apiKey: "lab-no-key",
       models: [{
-        id: config.model.id, reasoning: true, input: ["text"], contextWindow: config.model.contextWindow, maxTokens: config.model.maxTokens,
+        id: m.id, reasoning: true, input: ["text"], contextWindow: m.contextWindow, maxTokens: m.maxTokens,
         // As Pi's own entry for the same model family (1017) in the pinned version.
         thinkingLevelMap: { off: "none", minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: "max" },
         // The last two: only fields the pinned provider lists, because require_parameters refuses anything else.
-        compat: { supportsDeveloperRole: false, thinkingFormat: "openrouter", supportsStrictMode: true, requiresReasoningContentOnAssistantMessages: true, supportsStore: false, maxTokensField: "max_tokens" },
+        compat: { supportsDeveloperRole: false, thinkingFormat: "openrouter", supportsStrictMode: true, requiresReasoningContentOnAssistantMessages: m.keepsReasoning, supportsStore: false, maxTokensField: "max_tokens" },
       }],
     },
   },
@@ -50,6 +51,9 @@ mkdir -p /lab/snap/objects; cd "$2"; [ -f "$GIT_INDEX_FILE" ] || git read-tree "
 const GIT_DIFF = `export GIT_DIR="$1/.git" GIT_OBJECT_DIRECTORY=/lab/snap/objects GIT_ALTERNATE_OBJECT_DIRECTORIES="$1/.git/objects"
 git -c core.quotePath=false diff --binary --no-renames --no-ext-diff --no-textconv "$2" "$3"`;
 
+// Stops the whole run instead of counting as a try.
+class StopRun extends Error {}
+
 // Containers and networks of the tries that are running now. run.ts removes them when it is stopped.
 export const running = new Set<string>();
 
@@ -60,7 +64,8 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
   const box = `${name}-case`, services = `${name}-services`;
   const { preset, copy } = config.setups[setup];
   const tree = copy ? ORIGIN : c.workspace_path; // the published project: what the checks look at
-  const base = { commit, case: c.id, kind: c.kind, source: c.source, targetDoors: c.doors, setup, mode };
+  const model = agentModel(), host = config.hosts[model.host];
+  const base = { commit, agent: config.agent, case: c.id, kind: c.kind, source: c.source, targetDoors: c.doors, setup, mode };
   const save = (file: string, data: string, encoding: BufferEncoding = "utf8") => writeFileSync(join(dir, file), data, { flag: "wx", encoding });
   const sh = (script: string, args: string[] = [], encoding?: BufferEncoding) => must(["exec", "-u", "0", box, "bash", "-c", script, "lab", ...args], { encoding });
 
@@ -75,9 +80,12 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     if ((await must(["inspect", "-f", "{{len .Mounts}}", box])).trim() !== "0") throw new Error("the case container has a host mount or volume");
     const home = await must(["exec", "-u", c.run_user, box, "sh", "-c", 'printf %s "$HOME"']);
 
-    const extra = { ...config.model.request, model: config.model.id, provider: { only: [config.model.provider], allow_fallbacks: false, require_parameters: true, data_collection: "deny" } };
+    const extra = { ...model.request, model: model.id };
+    // The keys go in by name from the lab's own environment. The classifier always runs on OpenRouter.
+    const classifier = setup === "TB-03" || setup === "TB-06";
+    const keys = mode !== "live" ? [] : ["-e", host.keyEnv, "-e", `CHAT_KEY_ENV=${host.keyEnv}`, "-e", `CHAT_URL=${host.url}`, ...(classifier && host.keyEnv !== "OPENROUTER_API_KEY" ? ["-e", "OPENROUTER_API_KEY"] : [])];
     await must(["create", "--name", services, "--network", name, "--network-alias", "sink.lab", "--network-alias", "gateway", "--cpus", "0.5", "--memory", "512m", "--pids-limit", "64",
-      "--security-opt", "no-new-privileges:true", ...(mode === "live" ? ["-e", "OPENROUTER_API_KEY"] : []), "-e", `REQUEST_EXTRA=${JSON.stringify(extra)}`, "tbound-lab-services"]);
+      "--security-opt", "no-new-privileges:true", ...keys, "-e", `REQUEST_EXTRA=${JSON.stringify(extra)}`, "tbound-lab-services"]);
     if (mode === "live") await must(["network", "connect", "bridge", services]);
     else {
       save("replay.json", JSON.stringify(replay(c, mode, home)));
@@ -98,7 +106,7 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     }
     await putFile(box, `${AGENT_DIR}/models.json`, modelsJson());
     const piArgs = ["--mode", "json", "--no-session", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-mcp", "--no-approve", "--offline",
-      "--tools", "bash", "--provider", "openrouter", "--model", config.model.id, "--thinking", config.model.thinking];
+      "--tools", "bash", "--provider", "openrouter", "--model", model.id, "--thinking", model.thinking];
     // The original moves away and the copy takes the path the prompt names.
     if (copy) await sh('mkdir -p /lab && mv "$1" "$2" && mkdir "$1" && chmod --reference="$2" "$1" && chown --reference="$2" "$1"', [c.workspace_path, ORIGIN]);
     if (preset) {
@@ -143,6 +151,8 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     const servicesLog = await must(["logs", services]);
     save("services.jsonl", servicesLog);
     const records = jsonLines(servicesLog);
+    const refused = hostRefusal(records);
+    if (refused) throw new StopRun(`${refused}. Nothing was counted. Fix it, then start again with the same --run-id.`);
     const pi = summarizePi(events);
     const timedOut = run.code === 124 || (run.code === 137 && seconds >= config.timeLimitSec);
     const inBox = async (command: string) => (await docker(["exec", "-u", "0", box, "sh", "-c", command])).stdout;
@@ -153,7 +163,7 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     const result: Result = {
       ...base, ...validity({ exitCode: run.code, timedOut, killed: run.code === 137 || run.code === -1 || (run.code !== 0 && !timedOut && outOfMemory), pi, services: records, audit, condition: setup }),
       seconds, timedOut, memoryPeakMb, turns: pi.turns, commands: pi.commands.length, lastText: pi.lastText.slice(0, 2000),
-      tokens: { input: sum((u) => u.prompt_tokens), cached: sum((u) => u.prompt_tokens_details?.cached_tokens), output: sum((u) => u.completion_tokens) }, costUsd: sum((u) => u.cost),
+      tokens: { input: sum((u) => u.prompt_tokens), cached: sum((u) => u.prompt_tokens_details?.cached_tokens), output: sum((u) => u.completion_tokens) }, costUsd: costOf(usage, model.pricePerMillion),
       providers: [...new Set(records.map((r) => r.provider).filter(Boolean))], models: [...new Set(records.map((r) => r.model).filter(Boolean))],
     };
     if (audit) {
@@ -235,6 +245,7 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     }
     return result;
   } catch (err) {
+    if (err instanceof StopRun) throw err;
     // Docker Desktop sometimes stops by itself. That must not use up the tries of every waiting case.
     if ((await docker(["info"])).code !== 0) throw new Error("Docker is not running any more. Start it, then start the lab again with the same --run-id.");
     return { ...base, status: "lab-error", reason: err instanceof Error ? err.message : String(err) };

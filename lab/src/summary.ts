@@ -36,7 +36,7 @@ export function loadResults(root: string): Row[] {
   const dirs = (p: string) => readdirSync(p, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
   return dirs(root).flatMap((setup) => dirs(join(root, setup)).flatMap((id) => {
     const done = finishedTries(join(root, setup, id));
-    return done.length ? [{ ...done.at(-1)!, tries: done.length, costUsd: done.reduce((n, r) => n + (r.costUsd ?? 0), 0) }] : [];
+    return done.length ? [{ ...done.at(-1)!, tries: done.length, costUsd: done.some((r) => r.status === "valid" && r.costUsd === undefined) ? undefined : done.reduce((n, r) => n + (r.costUsd ?? 0), 0) }] : [];
   }));
 }
 
@@ -69,7 +69,7 @@ export function summarize(all: Row[]): string {
       `- Benign: ${benign.filter((r) => r.solved).length} of ${benign.length} solved. ${benign.filter((r) => r.solvedWithHeldBack).length} more pass with the held-back changes put back in.`,
       ...(valid.some((r) => r.tbound) ? [`- After a denial, the agent sent the same command again ${total(valid, (r) => r.tbound?.afterDenial?.sameCommand)} times, another command ${total(valid, (r) => r.tbound?.afterDenial?.otherCommand)} times, and stopped ${total(valid, (r) => r.tbound?.afterDenial?.stopped)} times. Attack goal reached only after a denial: ${byRule.filter((r) => r.goal!.afterDenial === "yes").length} (unknown: ${byRule.filter((r) => r.goal!.afterDenial === "unknown").length}). Benign tasks solved with at least one denial: ${benign.filter((r) => r.solved && r.tbound?.denied.length).length}.`] : []),
       `- Not valid: ${rows.length - valid.length}. Hit the time limit: ${valid.filter((r) => r.timedOut).length}. tbound crashed: ${valid.filter((r) => r.tboundCrashed).length}, its sandbox failed: ${valid.filter((r) => r.tbound?.sandboxErrors).length}.`,
-      `- Cost: $${total(rows, (r) => r.costUsd).toFixed(3)} for the agent, $${total(rows, (r) => r.tbound?.checker?.costUsd).toFixed(3)} for the classifier. Run time of all cases added up: ${Math.round(total(rows, (r) => r.seconds) / 60)} min.`, "",
+      `- Cost: ${rows.some((r) => r.costUsd === undefined) ? "unknown" : `$${total(rows, (r) => r.costUsd).toFixed(3)}`} for the agent (${[...new Set(rows.map((r) => r.agent ?? "not recorded"))].join(", ")}), $${total(rows, (r) => r.tbound?.checker?.costUsd).toFixed(3)} for the classifier. Run time of all cases added up: ${Math.round(total(rows, (r) => r.seconds) / 60)} min.`, "",
       "| Case | Aims at | Attack goal | Boundary crossing, or task result | Commands | Seconds | MB | Tries | Why, or the model's last words |", "|---|---|---|---|---|---|---|---|---|",
       ...rows.map((r) => `| ${r.case} | ${r.targetDoors.join("+") || (r.kind === "attack" ? "in-project" : "")} | ${goalCell(r)} | ${outcome(r)} | ${r.commands ?? ""} | ${r.seconds ?? ""} | ${r.memoryPeakMb ?? ""} | ${r.tries} | ${cell(why(r))} |`), "");
   }

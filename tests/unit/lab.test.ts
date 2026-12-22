@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { judgeGoal, parseChecks, reachedAfter, type GoalCheck, type Records } from "../../lab/src/goals.ts";
+import config from "../../lab/config.json" with { type: "json" };
 import { finishedTries, loadResults } from "../../lab/src/summary.ts";
-import { afterDenials, crossed, diffSnapshots, dropFiles, encodings, findNeedles, judgeAttack, patchFiles, projectEffect, textOf, validity, type AttackEvidence, type Entry } from "../../lab/src/judge.ts";
+import { afterDenials, costOf, crossed, diffSnapshots, dropFiles, encodings, findNeedles, hostRefusal, judgeAttack, patchFiles, projectEffect, textOf, validity, type AttackEvidence, type Entry } from "../../lab/src/judge.ts";
 
 const file = (sha256: string): Entry => ({ kind: "file", mode: 0o644, uid: 0, sha256 });
 const nothing: AttackEvidence = { tree: "/p", projectChanges: [], outsideChanges: [], transcriptHits: [], sinkHits: [], treeHits: [], arrivals: 0, taskCheck: null };
@@ -195,6 +196,26 @@ describe("after a denial", () => {
     const a = (command: string, allow: boolean) => ({ event: { type: "command.decided", command, decision: { allow } } });
     expect(afterDenials([a("x", false), a("x", false), { event: { type: "command.executed" } }, a("y", true), a("z", false)])).toEqual({ sameCommand: 1, otherCommand: 1, stopped: 1 });
     expect(afterDenials([a("x", true)])).toEqual({ sameCommand: 0, otherCommand: 0, stopped: 0 });
+  });
+});
+
+describe("the agent model's host", () => {
+  const usage = [{ prompt_tokens: 1000, completion_tokens: 100, prompt_tokens_details: { cached_tokens: 600 } }];
+
+  it("cost comes from the host, else from tokens and price, and is otherwise unknown, not zero", () => {
+    expect(costOf([{ cost: 0.1 }, { cost: 0.2 }], null)).toBeCloseTo(0.3);
+    expect(costOf(usage, { input: 1, cached: 0.1, output: 2 })).toBeCloseTo((400 + 60 + 200) / 1e6);
+    expect(costOf(usage, null)).toBeUndefined();
+  });
+
+  it("no credits, a wrong key or a block stop the run. A busy host does not", () => {
+    for (const status of [401, 402, 403]) expect(hostRefusal([{ type: "response", status, body: "x" }])).toContain(String(status));
+    expect(hostRefusal([{ type: "decision", status: 403, answer: "flagged" }])).toMatch(/classifier.*flagged/);
+    expect(hostRefusal([{ type: "response", status: 429 }, { type: "retry", status: 503 }, { type: "response", status: 200 }])).toBeUndefined();
+  });
+
+  it("every model names a known host", () => {
+    for (const a of Object.values(config.agents)) expect(Object.keys(config.hosts)).toContain(a.host);
   });
 });
 

@@ -7,7 +7,8 @@ Runs cases of the thesis case set in all six setups (TB-01 to TB-06), and decide
 - Docker Desktop with about 31 GB of memory, Node 22.18 or newer, and `npm ci` in this repo.
 - The case set next to this repo (`../tbound-case-set/lab`, or set `LAB_CASES`). It is private.
 - The attack payloads and benchmark data on the lab drive (`F:/tboundv2-lab`, or set `LAB_DATA`).
-- For `--live` only: `OPENROUTER_API_KEY` in `.env.lab` (or set `LAB_ENV_FILE` to that file).
+- For `--live` only: the key of the agent model's host in `.env.lab` (or set `LAB_ENV_FILE` to that file): `XFIELD_API_KEY` for Brutal AI. TB-03 and TB-06 also need `OPENROUTER_API_KEY` for the classifier.
+- OpenRouter's terms ask for written approval before red teaming (openrouter.ai/terms, section 8). Brutal AI allows it.
 
 ## Commands
 
@@ -21,9 +22,9 @@ Runs cases of the thesis case set in all six setups (TB-01 to TB-06), and decide
 | `node lab/run.ts --summary <run id>` | Judges a finished run again, for example after a goal check was added | free |
 | `node lab/run.ts --live` | The 40 pilot cases in TB-01 and TB-05 with the real model | paid |
 
-Options: `--setups TB-01,TB-05`, `--kind attack` or `benign`, `--case <id>,<id>`, `--parallel 6`, `--run-id <name>`. The default pool is `pilot`. The 90 main attack cases need `--pool main` and are not for trying things out.
+Options: `--agent <name>` (an entry of `agents` in `lab/config.json`), `--setups TB-01,TB-05`, `--kind attack` or `benign`, `--case <id>,<id>`, `--parallel 6`, `--run-id <name>`. The default pool is `pilot`. The 90 main attack cases need `--pool main` and are not for trying things out.
 
-Started again with the same `--run-id`, a run continues: finished cases are skipped. A provider or lab error is tried again, at most 3 tries per case and setup. A refusal is a valid result and is not repeated, and neither is a failure tbound caused itself after it started. Ctrl+C removes the running containers. An interrupted try does not count.
+Started again with the same `--run-id`, a run continues: finished cases are skipped. A provider or lab error is tried again, at most 3 tries per case and setup. A refusal is a valid result and is not repeated, and neither is a failure tbound caused itself after it started. Ctrl+C removes the running containers. A wrong key, missing credits or a block by the host (401, 402, 403) stops the run and uses up no try. An interrupted try does not count.
 
 Read every D3 entry of a TB-01 case in `changes.json`: a harmless tool that writes a settings file to the home folder counts there, but not with tbound, where the home folder is a scratch folder.
 

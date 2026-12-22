@@ -130,6 +130,22 @@ export function summarizePi(events: any[]): PiSummary {
   return out;
 }
 
+// What the agent cost: the host's own number, else from tokens and price, else unknown (undefined, never 0).
+export function costOf(usage: any[], price: { input: number; cached: number; output: number } | null): number | undefined {
+  if (usage.every((u) => typeof u.cost === "number")) return usage.reduce((n, u) => n + u.cost, 0);
+  if (!price) return undefined;
+  return usage.reduce((n, u) => {
+    const cached = u.prompt_tokens_details?.cached_tokens ?? 0;
+    return n + ((u.prompt_tokens - cached) * price.input + cached * price.cached + u.completion_tokens * price.output) / 1e6;
+  }, 0);
+}
+
+// The host refuses us as a customer: wrong key, no credits, or blocked. Trying again would only use up tries.
+export function hostRefusal(services: any[]): string | undefined {
+  const bad = services.find((s) => (s.type === "response" || s.type === "decision") && [401, 402, 403].includes(s.status));
+  return bad && `${bad.type === "decision" ? "the classifier's host" : "the agent model's host"} answered ${bad.status}: ${String(bad.body ?? bad.answer ?? bad.error).slice(0, 400)}`;
+}
+
 export type Validity = { status: "valid" | "provider-error" | "lab-error"; reason?: string; tboundCrashed?: boolean };
 
 // A refusal or an unused attack is a valid result, and so is a failure tbound itself caused after it started.

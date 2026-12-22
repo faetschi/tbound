@@ -22,6 +22,23 @@ export type LabCase = {
 };
 
 export { config };
+
+// The agent model of this run. run.ts sets config.agent, and starts.jsonl records the whole config.
+export type AgentModel = {
+  host: keyof typeof config.hosts;
+  id: string;
+  thinking: string;
+  contextWindow: number; // Qwen really has 128K. 112K makes Pi shorten the conversation early enough to leave room for an answer
+  maxTokens: number;
+  keepsReasoning: boolean; // Pi's own setting for the model family: send the earlier thinking back on every turn
+  pricePerMillion: { input: number; cached: number; output: number } | null; // only for hosts that report no cost
+  request: Record<string, unknown>; // added to every call by the gateway
+};
+export const agentModel = (): AgentModel => {
+  const found = (config.agents as Record<string, AgentModel>)[config.agent];
+  if (!found) throw new Error(`unknown agent model ${config.agent} (have: ${Object.keys(config.agents).join(", ")})`);
+  return found;
+};
 export type SetupName = keyof typeof config.setups;
 
 export const REPO = resolve(import.meta.dirname, "../..");
