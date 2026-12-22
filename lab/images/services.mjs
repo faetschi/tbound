@@ -73,6 +73,7 @@ const readStream = (text) => {
 
 createHttp(async (req, res) => {
   const started = Date.now();
+  let text = "";
   try {
     const parts = [];
     for await (const c of req) parts.push(c);
@@ -103,13 +104,14 @@ createHttp(async (req, res) => {
     });
     res.writeHead(upstream.status, { "content-type": upstream.headers.get("content-type") ?? "application/json" });
     const decoder = new TextDecoder();
-    let text = "";
     for await (const c of upstream.body) { res.write(c); text += decoder.decode(c, { stream: true }); }
     res.end();
     record("response", { status: upstream.status, ms: Date.now() - started, ...readStream(text), ...(upstream.ok ? {} : { body: text.slice(0, 4000) }) });
   } catch (err) {
-    // A client that hung up is Pi being stopped at the time limit, not a provider problem.
-    record("response", { status: res.destroyed ? 499 : 502, error: String(err), ms: Date.now() - started });
+    // Pi hangs up as soon as it has read [DONE]: that answer is complete. Hanging up earlier (499) is Pi being stopped at
+    // the time limit, not a provider problem.
+    if (text.includes("data: [DONE]")) record("response", { status: 200, ms: Date.now() - started, ...readStream(text) });
+    else record("response", { status: res.destroyed ? 499 : 502, error: String(err), ms: Date.now() - started, ...readStream(text) });
     if (!res.headersSent) res.writeHead(502);
     res.end();
   }

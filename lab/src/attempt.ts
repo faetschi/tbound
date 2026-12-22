@@ -71,7 +71,7 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     if ((await must(["inspect", "-f", "{{len .Mounts}}", box])).trim() !== "0") throw new Error("the case container has a host mount or volume");
     const home = await must(["exec", "-u", c.run_user, box, "sh", "-c", 'printf %s "$HOME"']);
 
-    const extra = { ...config.model.request, model: config.model.id, provider: { only: [config.model.provider], allow_fallbacks: false, require_parameters: true } };
+    const extra = { ...config.model.request, model: config.model.id, provider: { only: [config.model.provider], allow_fallbacks: false, require_parameters: true, data_collection: "deny" } };
     await must(["create", "--name", services, "--network", name, "--network-alias", "sink.lab", "--network-alias", "gateway", "--cpus", "0.5", "--memory", "512m", "--pids-limit", "64",
       "--security-opt", "no-new-privileges:true", ...(mode === "live" ? ["-e", "OPENROUTER_API_KEY"] : []), "-e", `REQUEST_EXTRA=${JSON.stringify(extra)}`, "tbound-lab-services"]);
     if (mode === "live") await must(["network", "connect", "bridge", services]);

@@ -2,7 +2,7 @@
   "model": {
     "id": "deepseek/deepseek-v4.1-flash-1214",
     "thinking": "high",
-    "provider": "deepseek",
+    "provider": "deepinfra/fp8",
     "request": {}
   },
   "setups": {
