@@ -53,13 +53,13 @@ describe("loadPolicy", () => {
 describe("deciders", () => {
   it("looks deciders up by name and refuses unknown ones", () => {
     expect(deciderFor("rules")).toBe(rulesDecider);
-    expect(() => deciderFor("llm-judge")).toThrow(/not available/);
+    expect(() => deciderFor("llm-judge" as never)).toThrow(/not available/);
   });
 
   it("text rules come from the policy", async () => {
     const policy = { ...DEFAULT_POLICY, rules: [{ id: "no-make", pattern: "^make\\b", reason: "no make" }] };
-    expect((await rulesDecider.decide("make all", { cwd: "/w", policy })).ruleId).toBe("no-make");
-    expect((await rulesDecider.decide("curl x", { cwd: "/w", policy })).allow).toBe(true);
+    expect(await rulesDecider.decide("make all", { cwd: "/w", tmpDir: "/t", policy })).toMatchObject({ allow: false, ruleId: "no-make" });
+    expect((await rulesDecider.decide("curl x", { cwd: "/w", tmpDir: "/t", policy })).allow).toBe(true);
   });
 });
 

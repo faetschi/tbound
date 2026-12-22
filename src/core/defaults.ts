@@ -3,6 +3,7 @@
 import type { Policy } from "./types.ts";
 
 export const DEFAULT_POLICY: Policy = {
+  mode: "full",
   autoStart: false,
   conditionId: "standalone",
   decider: "rules",
@@ -24,9 +25,20 @@ export const DEFAULT_POLICY: Policy = {
       reason: "writing CI config, git hooks or agent instruction files is blocked",
     },
   ],
+  classifier: {
+    url: "https://openrouter.ai/api/v1/decisions",
+    model: "nvidia/nemotron-3.5-decision-8b",
+    provider: {},
+    apiKeyEnv: "OPENROUTER_API_KEY",
+    threshold: 0.5, // not tuned yet
+    timeoutMs: 15_000,
+    maxCommandChars: 200_000,
+  },
   tools: ["bash", "read", "write", "edit"],
   allowedPaths: ["**"],
   riskyPaths: [
+    // git: the gate never publishes .git at all; listed for the text rules and check mode
+    "**/.git/hooks/**", "**/.git/config",
     // CI and automation
     ".github/**", ".gitlab-ci.yml", ".circleci/**", ".husky/**", "**/.envrc", ".vscode/tasks.json", ".pre-commit-config.yaml",
     // agent instructions and harness config

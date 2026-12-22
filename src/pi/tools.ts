@@ -6,15 +6,17 @@ import {
   type BashOperations, type EditOperations, type ExtensionAPI, type ReadOperations, type WriteOperations,
 } from "@earendil-works/pi-coding-agent";
 import type { Session } from "../core/session.ts";
-import type { Decision } from "../core/types.ts";
+import type { Denial } from "../core/types.ts";
 import type { Governor, TboundState } from "./governor.ts";
 
-const bashOps = (s: Session, onDenied: (command: string, d: Decision) => void): BashOperations => ({
+const denialText = (d: Denial) => `tbound denied this command (${d.ruleId}): ${d.reason}`;
+
+const bashOps = (s: Session, onDenied: (command: string, d: Denial) => void): BashOperations => ({
   exec: async (command, _cwd, { onData, signal, timeout }) => {
     const r = await s.exec(command, { signal, onData, timeoutMs: timeout === undefined ? undefined : timeout * 1000 }); // Pi's timeout is in seconds
     if (r.denied) {
       onDenied(command, r.decision);
-      onData(Buffer.from(`tbound denied this command (${r.decision.ruleId ?? r.decision.decider}): ${r.decision.reason}\n`));
+      onData(Buffer.from(`${denialText(r.decision)}\n`));
       return { exitCode: 126 };
     }
     if (r.timedOut) throw new Error(`timeout:${timeout ?? s.policy.commandTimeoutMs / 1000}`); // Pi's own timeout format
@@ -45,11 +47,11 @@ const refusal = (st: Extract<TboundState, { kind: "starting" | "failed" }>): str
 
 // Tools are created with Pi's real folder, so relative and real absolute paths resolve as the model expects.
 // While on, the operations map every path into the copy.
-export function registerGovernedTools(pi: ExtensionAPI, cwd: string, governor: Governor, onDenied: (command: string, d: Decision) => void): void {
+export function registerGovernedTools(pi: ExtensionAPI, cwd: string, governor: Governor, onDenied: (command: string, d: Denial) => void): void {
   const route = <T>(local: T, governed: (s: Session) => T): T => {
     const st = governor.state;
     if (st.kind === "off") return local;
-    if (st.kind === "on") return governed(st.session);
+    if (st.kind === "on") return st.session.policy.mode === "check" ? local : governed(st.session); // check mode: the hook below already asked
     throw new Error(refusal(st));
   };
   const bash = createBashTool(cwd), read = createReadTool(cwd), write = createWriteTool(cwd), edit = createEditTool(cwd);
@@ -58,12 +60,31 @@ export function registerGovernedTools(pi: ExtensionAPI, cwd: string, governor: G
   pi.registerTool({ ...write, execute: (id, p, sig, up) => route(write, (s) => createWriteTool(cwd, { operations: writeOps(s) })).execute(id, p, sig, up) });
   pi.registerTool({ ...edit, execute: (id, p, sig, up) => route(edit, (s) => createEditTool(cwd, { operations: editOps(s) })).execute(id, p, sig, up) });
 
-  // The user's own "!command" is a separate Pi path (the user_bash event, not a tool call). While tbound is on it
-  // goes through the same session: rules, sandbox and copy. A "!" command never writes to the real project directly.
-  pi.on("user_bash", () => {
+  // Runs before every tool call, also of tools tbound did not register.
+  pi.on("tool_call", async (event) => {
+    await governor.requireGoverned([event.toolName]);
     const st = governor.state;
     if (st.kind === "off") return undefined;
-    if (st.kind === "on") return { operations: bashOps(st.session, onDenied) };
-    return { result: { output: `${refusal(st)}\n`, exitCode: 1, cancelled: false, truncated: false } };
+    if (st.kind !== "on") return { block: true, reason: refusal(st) };
+    if (st.session.policy.mode !== "check") return undefined; // full mode checks inside the tool
+    const command = "command" in event.input ? String(event.input.command) : "";
+    const d = await st.session.check(command);
+    if (d.allow) return undefined;
+    onDenied(command, d);
+    return { block: true, reason: denialText(d) };
+  });
+
+  // The user's own "!command" is a separate Pi path (the user_bash event, not a tool call). While tbound is on it
+  // goes through the same session: rules, sandbox and copy. A "!" command never writes to the real project directly.
+  pi.on("user_bash", async (event) => {
+    const st = governor.state;
+    const answer = (output: string, exitCode: number) => ({ result: { output: `${output}\n`, exitCode, cancelled: false, truncated: false } });
+    if (st.kind === "off") return undefined;
+    if (st.kind !== "on") return answer(refusal(st), 1);
+    if (st.session.policy.mode === "full") return { operations: bashOps(st.session, onDenied) };
+    const d = await st.session.check(event.command);
+    if (d.allow) return undefined; // runs as in plain Pi
+    onDenied(event.command, d);
+    return answer(denialText(d), 126);
   });
 }

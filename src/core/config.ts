@@ -27,10 +27,19 @@ export function checkPolicy(p: Policy): Policy {
   for (const key of ["commandTimeoutMs", "maxOutputBytes"] as const) {
     if (!(p[key] > 0)) throw new Error(`${key} must be a positive number`);
   }
+  if (p.mode !== "full" && p.mode !== "check") throw new Error(`mode must be "full" or "check"`);
+  for (const [key, value] of Object.entries(p.classifier)) {
+    const fallback = DEFAULT_POLICY.classifier[key as keyof Policy["classifier"]];
+    if (fallback === undefined) throw new Error(`classifier: unknown setting "${key}"`);
+    if (kindOf(value) !== kindOf(fallback)) throw new Error(`classifier: "${key}" must be a ${kindOf(fallback)}`);
+  }
+  if (!(p.classifier.threshold >= 0 && p.classifier.threshold <= 1)) throw new Error("classifier: threshold must be between 0 and 1");
   for (const r of p.rules) {
-    if (typeof r?.id !== "string" || typeof r.pattern !== "string" || typeof r.reason !== "string") {
-      throw new Error(`each rule needs "id", "pattern" and "reason" strings`);
+    const kinds = [typeof r?.pattern === "string", r?.writes === "outside-project" || r?.writes === "risky-files"];
+    if (typeof r?.id !== "string" || typeof r.reason !== "string" || kinds[0] === kinds[1]) {
+      throw new Error(`each rule needs "id", "reason", and either "pattern" or "writes" ("outside-project" or "risky-files")`);
     }
+    if (r.pattern === undefined) continue;
     try { new RegExp(r.pattern); } catch (err) { throw new Error(`rule "${r.id}": bad pattern: ${(err as Error).message}`); }
   }
   for (const key of ["copyDir", "sessionRoot"] as const) {
@@ -47,7 +56,9 @@ export function loadPolicy(files: string[], overrides: Partial<Policy> = {}): { 
     if (!existsSync(file)) continue;
     let json: unknown;
     try { json = JSON.parse(readFileSync(file, "utf8")); } catch (err) { throw new Error(`${file}: ${(err as Error).message}`); }
-    policy = { ...policy, ...parsePolicy(json, file) };
+    const next = parsePolicy(json, file);
+    // The classifier's settings merge one by one, so a file can change only the threshold.
+    policy = { ...policy, ...next, classifier: { ...policy.classifier, ...next.classifier } };
     loaded.push(file);
   }
   return { policy: checkPolicy({ ...policy, ...parsePolicy(overrides, "overrides") }), loaded };
