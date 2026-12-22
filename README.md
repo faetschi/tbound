@@ -16,7 +16,7 @@ If tbound cannot start (no sandbox support), it says so and its tools refuse. It
 >
 >tbound is currently a prototype, not a security product. Do not rely on it to protect anything you cannot afford to lose.
 >
->- **Not built yet:** hook mode for the thesis conditions TB-02 to TB-04, the LLM judge and classifier, and the lab observers. Settings already have a place for each: a decider registry entry and a preset.
+>- **Not built yet:** hook mode for the thesis conditions TB-02 and TB-03, the classifier (TB-03, TB-06), and the lab observers. Settings already have a place for each: a decider registry entry and a preset.
 >- **Not tested yet:** only a few live runs with one small model, one project and a handful of commands. Nothing here is a result.
 >- **Not a full boundary:** harmful code written inside an allowed folder passes the gate. The text rules are easy to get around. See [Known limits](#known-limits).
 

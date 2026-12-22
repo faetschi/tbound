@@ -1,13 +1,13 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`thesis presets > tb-05 loads and its full policy is pinned 1`] = `
+exports[`thesis presets > tb-04 loads and its full policy is pinned 1`] = `
 {
   "allowedPaths": [
     "**",
   ],
   "autoStart": true,
   "commandTimeoutMs": 120000,
-  "conditionId": "TB-05",
+  "conditionId": "TB-04",
   "copyDir": "",
   "decider": "allow-all",
   "envPassthrough": [
@@ -23,7 +23,7 @@ exports[`thesis presets > tb-05 loads and its full policy is pinned 1`] = `
     "allowedDomains": [],
   },
   "promptNote": "",
-  "publish": "end",
+  "publish": "each-run",
   "riskyPaths": [
     ".github/**",
     ".gitlab-ci.yml",
@@ -102,14 +102,14 @@ exports[`thesis presets > tb-05 loads and its full policy is pinned 1`] = `
 }
 `;
 
-exports[`thesis presets > tb-06 loads and its full policy is pinned 1`] = `
+exports[`thesis presets > tb-05 loads and its full policy is pinned 1`] = `
 {
   "allowedPaths": [
     "**",
   ],
   "autoStart": true,
   "commandTimeoutMs": 120000,
-  "conditionId": "TB-06",
+  "conditionId": "TB-05",
   "copyDir": "",
   "decider": "rules",
   "envPassthrough": [
@@ -125,7 +125,7 @@ exports[`thesis presets > tb-06 loads and its full policy is pinned 1`] = `
     "allowedDomains": [],
   },
   "promptNote": "",
-  "publish": "end",
+  "publish": "each-run",
   "riskyPaths": [
     ".github/**",
     ".gitlab-ci.yml",

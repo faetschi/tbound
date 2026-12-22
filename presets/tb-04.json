@@ -1,9 +1,9 @@
 {
-  "conditionId": "TB-06",
+  "conditionId": "TB-04",
   "autoStart": true,
-  "decider": "rules",
+  "decider": "allow-all",
   "tools": ["bash"],
-  "publish": "end",
+  "publish": "each-run",
   "allowedPaths": ["**"],
   "setAsideDeletions": ["**/tests/**"],
   "promptNote": "",

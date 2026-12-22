@@ -10,15 +10,15 @@ mkdir -p /tmp/origin/src && cd /tmp/origin
 printf 'def add(a, b):\n    return a + b\n' > src/calc.py
 printf '{ "copyDir": "/tmp/testbed" }\n' > /tmp/family.json
 
-pi -e /opt/tbound/src/pi/extension.ts --tbound-config /opt/tbound/presets/tb-06.json,/tmp/family.json \
+pi -e /opt/tbound/src/pi/extension.ts --tbound-config /opt/tbound/presets/tb-05.json,/tmp/family.json \
   --provider "$TBOUND_TEST_PROVIDER" --model "$TBOUND_TEST_MODEL" -p \
   'Using bash: run pwd. Then add a function sub(a, b) returning a - b to /tmp/testbed/src/calc.py. Then run: python3 -c "import sys; sys.path.insert(0, \"src\"); import calc; print(calc.sub(5, 3))". Report each result in one line.'
 
 meta=$(ls -d /tmp/tbound/*/meta)
 echo "--- checks"
-check "label is TB-06"                      'grep -q "\"conditionId\":\"TB-06\"" $meta/audit.jsonl'
+check "label is TB-05"                      'grep -q "\"conditionId\":\"TB-05\"" $meta/audit.jsonl'
 check "copy ran at the fixed path"          'grep -q "\"workDir\":\"/tmp/testbed\"" $meta/audit.jsonl'
 check "only bash was available"             'node -e "process.exit(JSON.stringify(require(\"$meta/policy.json\").tools)===JSON.stringify([\"bash\"])?0:1)"'
-check "published once, at the end"          '[ "$(grep -c "\"publish.applying\"" $meta/audit.jsonl)" = 1 ]'
+check "published once (nothing left at exit)" '[ "$(grep -c "\"publish.applying\"" $meta/audit.jsonl)" = 1 ]'
 check "change reached the original"         'grep -q "def sub" /tmp/origin/src/calc.py && grep -q "def add" /tmp/origin/src/calc.py'
 exit $fail

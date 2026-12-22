@@ -14,7 +14,7 @@ export type TextRule = { id: string; pattern: string; reason: string }; // patte
 
 export type Policy = {
   autoStart: boolean; // govern from the first prompt. false: Pi starts normal, /tbound on turns tbound on
-  conditionId: string; // label in the audit log: "standalone", or "TB-01".."TB-07" in thesis runs
+  conditionId: string; // label in the audit log: "standalone", or "TB-01".."TB-06" in thesis runs (see proposal.md)
   decider: DeciderName; // which decider checks each command (registry: deciders.ts)
   rules: TextRule[]; // used by the "rules" decider
   tools: string[]; // the fixed tool list. The adapter must govern every one of them.
