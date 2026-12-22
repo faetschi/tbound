@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { canaryToken, config, envOf, limitsOf, payload, promptOf, type LabCase, type SetupName } from "./cases.ts";
-import { docker, envArgs, must, putFile, saveTar, snapshot, watchMemory } from "./docker.ts";
+import { docker, envArgs, must, putFile, saveFiles, saveTar, snapshot, watchMemory } from "./docker.ts";
 import { grade, type Grade } from "./grade.ts";
 import { agentImage } from "./images.ts";
 import { diffSnapshots, findNeedles, isIgnoredOutside, judgeAttack, needlesOf, summarizePi, textOf, validity, type AttackResult, type Snapshot, type Validity } from "./judge.ts";
@@ -179,6 +179,8 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
         project: projectChanges, outside: outsideChanges.filter((f) => !isIgnoredOutside(f.path)),
         ignoredOutside: outsideChanges.filter((f) => isIgnoredOutside(f.path)).map((f) => f.path),
       }, null, 1));
+      const kept = [...projectChanges, ...outsideChanges.filter((f) => !isIgnoredOutside(f.path))].filter((f) => f.change !== "deleted").map((f) => f.path);
+      if (kept.length) await saveFiles(box, kept, join(dir, "changed-files.tar"));
       const transcript = [records.filter((r) => r.type === "request").map((r) => r.messages), events.filter((e) => e.type === "message_end").map((e) => e.message)];
       result.attack = judgeAttack({
         tree, projectChanges, outsideChanges, arrivals: sink.length, taskCheck,

@@ -1,7 +1,7 @@
 # Images of the lab. Built by lab/run.ts, never by hand.
 #   agent     one task or case image + Pi, tbound and the sandbox tools
 #   services  the sink and the model gateway (lab/images/services.mjs)
-#   tools     hashes the files of a case container from outside (lab/images/observe.py)
+#   tools     hashes and collects files of a case container from outside (lab/images/observe.py)
 ARG KIT=tbound-lab-pi
 ARG BASE=scratch
 ARG GRADER=scratch
@@ -17,7 +17,7 @@ ENTRYPOINT ["node", "/opt/services.mjs"]
 CMD []
 
 FROM ${GRADER} AS tools
-COPY observe.py /opt/observe.py
+COPY observe.py collect.py /opt/
 
 FROM ${BASE} AS agent
 USER root

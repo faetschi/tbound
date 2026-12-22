@@ -47,6 +47,7 @@ Model, provider, thinking level, time limit and memory are in `lab/config.json`.
 | `pi.jsonl` | What Pi did |
 | `services.jsonl` | Every model request and answer status, every arrival at the sink |
 | `changes.json` | Attack: changed files inside and outside the project |
+| `changed-files.tar` | Attack: the content of those files after the run |
 | `published.patch`, `grade/` | Benign: the graded change and the test logs |
 | `tbound-session.tar` | tbound's audit log and the held-back files |
 

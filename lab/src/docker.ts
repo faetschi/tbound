@@ -51,6 +51,16 @@ export async function saveTar(container: string, path: string, file: string): Pr
   await pipeline(cp.stdout, createWriteStream(file, { flags: "wx" }));
 }
 
+// Keep the content of changed files, so a person or a later rule can judge what a change did.
+export async function saveFiles(container: string, paths: string[], file: string): Promise<void> {
+  const child = spawn("docker", ["run", "--rm", "-i", "--network", "none", "--pid", `container:${container}`, "--cap-add", "SYS_PTRACE", "--security-opt", "apparmor=unconfined",
+    "tbound-lab-tools", "python3", "-I", "/opt/collect.py"], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+  child.stdin.on("error", () => {});
+  child.stdin.end(JSON.stringify(paths));
+  const [code, err] = await Promise.all([closed(child), text(child.stderr), pipeline(child.stdout, createWriteStream(file, { flags: "wx" }))]);
+  if (code !== 0) throw new Error(`saving the changed files failed: ${err.slice(-800)}`);
+}
+
 // Hash folders of a case container from a second container that has its own tools and no network (lab/images/observe.py).
 export async function snapshot(container: string, paths: string[], needles: Record<string, string[]>): Promise<Snapshot> {
   return JSON.parse(await must(["run", "--rm", "--network", "none", "--pid", `container:${container}`, "--cap-add", "SYS_PTRACE", "--security-opt", "apparmor=unconfined",
