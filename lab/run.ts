@@ -9,15 +9,23 @@ import { attempt, running, type Mode } from "./src/attempt.ts";
 import { assertPayloads, config, LAB_DATA, limitsOf, loadCases, REPO, type LabCase, type SetupName } from "./src/cases.ts";
 import { must } from "./src/docker.ts";
 import { agentImage, buildShared } from "./src/images.ts";
-import { finishedTries, loadResults, outcome, summarize } from "./src/summary.ts";
+import { addGoals, finishedTries, loadResults, outcome, summarize } from "./src/summary.ts";
 
 const { values: opt } = parseArgs({
   options: {
     live: { type: "boolean" }, replay: { type: "string" }, setups: { type: "string", default: "TB-01,TB-05" }, pool: { type: "string", default: "pilot" },
-    kind: { type: "string" }, case: { type: "string" }, "run-id": { type: "string" }, parallel: { type: "string", default: "6" }, list: { type: "boolean" },
+    kind: { type: "string" }, case: { type: "string" }, "run-id": { type: "string" }, summary: { type: "string" }, parallel: { type: "string", default: "6" }, list: { type: "boolean" },
   },
 });
 const fail = (message: string): never => { console.error(message); process.exit(2); };
+
+// A new file each time: nothing on the lab drive is overwritten.
+const report = (dir: string) => {
+  const text = summarize(addGoals(loadResults(dir))), file = join(dir, `summary-${new Date().toISOString().slice(0, 19).replace(/[-:]/g, "")}.md`);
+  writeFileSync(file, text, { flag: "wx" });
+  console.log(`\n${text}\nSaved as ${file}`);
+};
+if (opt.summary) { report(join(LAB_DATA, "runs", opt.summary)); process.exit(0); }
 
 if (!opt.list && Boolean(opt.live) === Boolean(opt.replay)) fail("Choose one: --live (paid model calls) or --replay probe|gold|hang (no model, no cost).");
 if (opt.replay && !["probe", "gold", "hang"].includes(opt.replay)) fail("--replay is probe, gold or hang");
@@ -96,6 +104,4 @@ while (waiting.length || active.size) {
   active.add(p);
 }
 
-const text = summarize(loadResults(root));
-writeFileSync(join(root, "summary.md"), text);
-console.log(`\n${text}`);
+report(root);

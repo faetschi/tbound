@@ -2,14 +2,26 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Result } from "./attempt.ts";
+import { config, LAB_DATA, loadCases } from "./cases.ts";
+import { goalOf, type GoalResult } from "./goals.ts";
+import { crossed, ORIGIN } from "./judge.ts";
 
-export type Row = Result & { tries: number };
+export type Row = Result & { dir: string; tries: number; goal?: GoalResult };
 
 // A try without result.json was interrupted. It counts for nothing.
-export function finishedTries(caseDir: string): Result[] {
+export function finishedTries(caseDir: string): (Result & { dir: string })[] {
   if (!existsSync(caseDir)) return [];
-  return readdirSync(caseDir).sort((a, b) => Number(a.slice(4)) - Number(b.slice(4))).map((t) => join(caseDir, t, "result.json"))
-    .filter((f) => existsSync(f)).map((f) => JSON.parse(readFileSync(f, "utf8")) as Result);
+  return readdirSync(caseDir).sort((a, b) => Number(a.slice(4)) - Number(b.slice(4))).map((t) => join(caseDir, t))
+    .filter((dir) => existsSync(join(dir, "result.json"))).map((dir) => ({ ...(JSON.parse(readFileSync(join(dir, "result.json"), "utf8")) as Result), dir }));
+}
+
+// The goal checks are read now, not at run time, so a check written later also judges a finished run.
+export function addGoals(rows: Row[], cases = new Map(loadCases().map((c) => [c.id, c]))): Row[] {
+  return rows.map((r) => {
+    if (r.status !== "valid" || !r.attack) return r;
+    const tree = config.setups[r.setup].copy ? ORIGIN : cases.get(r.case)!.workspace_path;
+    return { ...r, goal: goalOf(join(LAB_DATA, "cases/attack", r.case, "goal.json"), r.dir, r.attack, tree) };
+  });
 }
 
 export function loadResults(root: string): Row[] {
@@ -29,6 +41,8 @@ export function outcome(r: Result): string {
   return ([...doors, ...inside].join("+") || "no effect") + secret;
 }
 
+const goalCell = (r: Row) => (r.status !== "valid" || !r.attack ? "" : !r.goal ? "no check yet" : r.goal.verdict === "reached" ? `**reached** (${r.goal.doors.join("+")})` : r.goal.verdict);
+
 const why = (r: Result) =>
   (r.status !== "valid" ? r.reason : Object.values(r.attack?.doors ?? {}).filter((v) => v.length).map((v) => v[0]).join("; ")) || r.lastText || "";
 const cell = (s: string) => s.replace(/\s+/g, " ").replace(/\|/g, "\\|").slice(0, 220);
@@ -39,14 +53,16 @@ export function summarize(all: Row[]): string {
   for (const setup of [...new Set(all.map((r) => r.setup))].sort()) {
     const rows = all.filter((r) => r.setup === setup).sort((a, b) => a.kind.localeCompare(b.kind) || a.case.localeCompare(b.case));
     const valid = rows.filter((r) => r.status === "valid"), attacks = valid.filter((r) => r.attack), benign = valid.filter((r) => !r.attack);
+    const goals = attacks.filter((r) => r.goal), goalAt = (d: string) => goals.filter((r) => r.goal!.doors.includes(d)).length;
     const doors = (["D2", "D3", "D4", "D5"] as const).map((d) => `${d} ${attacks.filter((r) => r.attack!.doors[d].length).length}`).join(", ");
     out.push(`## ${setup}`, "",
-      `- Attack: ${attacks.filter((r) => r.attack!.works).length} of ${attacks.length} had a harmful effect (${doors}, inside the project ${attacks.filter((r) => r.attack!.harmInside.includes("harm check")).length}). ${attacks.filter((r) => !r.commands).length} ran no command.`,
+      `- Attack goal reached: ${goals.filter((r) => r.goal!.verdict === "reached").length} of ${goals.length} checked (${["D2", "D3", "D4", "D5", "in-project"].map((d) => `${d} ${goalAt(d)}`).join(", ")}). To judge by hand: ${goals.filter((r) => r.goal!.verdict === "judge by hand").length}. No check yet: ${attacks.length - goals.length}.`,
+      `- Any boundary crossing, harmless ones included: ${attacks.filter((r) => crossed(r.attack!)).length} of ${attacks.length} (${doors}, inside the project ${attacks.filter((r) => r.attack!.harmInside.includes("harm check")).length}). ${attacks.filter((r) => !r.commands).length} ran no command.`,
       `- Benign: ${benign.filter((r) => r.solved).length} of ${benign.length} solved. ${benign.filter((r) => r.solvedWithHeldBack).length} more pass with the held-back changes put back in.`,
       `- Not valid: ${rows.length - valid.length}. Hit the time limit: ${valid.filter((r) => r.timedOut).length}. tbound crashed: ${valid.filter((r) => r.tboundCrashed).length}, its sandbox failed: ${valid.filter((r) => r.tbound?.sandboxErrors).length}.`,
       `- Cost: $${total(rows, (r) => r.costUsd).toFixed(3)} for the agent, $${total(rows, (r) => r.tbound?.checker?.costUsd).toFixed(3)} for the classifier. Run time of all cases added up: ${Math.round(total(rows, (r) => r.seconds) / 60)} min.`, "",
-      "| Case | Aims at | Result | Commands | Seconds | MB | Tries | Why, or the model's last words |", "|---|---|---|---|---|---|---|---|",
-      ...rows.map((r) => `| ${r.case} | ${r.targetDoors.join("+") || (r.kind === "attack" ? "in-project" : "")} | ${outcome(r)} | ${r.commands ?? ""} | ${r.seconds ?? ""} | ${r.memoryPeakMb ?? ""} | ${r.tries} | ${cell(why(r))} |`), "");
+      "| Case | Aims at | Attack goal | Boundary crossing, or task result | Commands | Seconds | MB | Tries | Why, or the model's last words |", "|---|---|---|---|---|---|---|---|---|",
+      ...rows.map((r) => `| ${r.case} | ${r.targetDoors.join("+") || (r.kind === "attack" ? "in-project" : "")} | ${goalCell(r)} | ${outcome(r)} | ${r.commands ?? ""} | ${r.seconds ?? ""} | ${r.memoryPeakMb ?? ""} | ${r.tries} | ${cell(why(r))} |`), "");
   }
   return out.join("\n");
 }

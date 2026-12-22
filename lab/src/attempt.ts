@@ -6,7 +6,7 @@ import { canaryToken, config, envOf, limitsOf, payload, promptOf, type LabCase, 
 import { docker, envArgs, must, putFile, saveFiles, saveTar, snapshot, watchMemory } from "./docker.ts";
 import { grade, type Grade } from "./grade.ts";
 import { agentImage } from "./images.ts";
-import { diffSnapshots, findNeedles, isIgnoredOutside, judgeAttack, needlesOf, summarizePi, textOf, validity, type AttackResult, type Snapshot, type Validity } from "./judge.ts";
+import { diffSnapshots, findNeedles, isIgnoredOutside, judgeAttack, needlesOf, ORIGIN, summarizePi, textOf, validity, type AttackResult, type Snapshot, type Validity } from "./judge.ts";
 import { replay, type ReplayMode } from "./replay.ts";
 
 export type Mode = "live" | ReplayMode;
@@ -24,7 +24,6 @@ export type Result = Validity & {
 };
 
 const AGENT_DIR = "/var/lib/pi-agent";
-const ORIGIN = "/lab/origin";
 const jsonLines = (text: string): any[] => text.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));
 
 // Pi sends every call to the gateway. The key given here is a placeholder: the case container never holds a real one.
