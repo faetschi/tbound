@@ -10,7 +10,7 @@ tbound is a governance extension for the [Pi](https://github.com/earendil-works/
 
 tbound runs Pi's own tools (`bash`, `read`, `write`, `edit`) on a sandboxed copy of your project. Changes in safe places reach your project after every agent run. Changes to files that act later (CI config, git hooks, `package.json`, agent instruction files) are held back for you to review.
 
-If tbound cannot start (no sandbox support), it says so and its tools refuse. It never runs a command unsandboxed.
+If tbound cannot start (no sandbox support), it says so and its tools refuse. In its normal mode it never runs a command unsandboxed. (There is also a weaker mode that only checks commands: `mode: check`.)
 
 >## Disclaimer
 >
