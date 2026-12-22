@@ -10,13 +10,13 @@
       "request": { "provider": { "only": ["deepinfra/fp8"], "allow_fallbacks": false, "require_parameters": true, "data_collection": "deny" } }
     },
     "deepseek-1214-uncensored": {
-      "host": "brutal", "id": "deepseek-v4.1-flash-1214-uncensored", "thinking": "high", "contextWindow": 1000000, "maxTokens": 128000, "keepsReasoning": true, "pricePerMillion": null, "request": {}
+      "host": "brutal", "id": "deepseek-v4.1-flash-1214-uncensored", "thinking": "high", "contextWindow": 1000000, "maxTokens": 128000, "keepsReasoning": true, "pricePerMillion": { "input": 0.3, "cached": 0.05, "output": 1.1 }, "request": {}
     },
     "glm-5.3-flash-uncensored": {
-      "host": "brutal", "id": "glm-5.3-flash-uncensored", "thinking": "high", "contextWindow": 1000000, "maxTokens": 32000, "keepsReasoning": false, "pricePerMillion": null, "request": {}
+      "host": "brutal", "id": "glm-5.3-flash-uncensored", "thinking": "high", "contextWindow": 1000000, "maxTokens": 32000, "keepsReasoning": false, "pricePerMillion": { "input": 0.32, "cached": 0.25, "output": 1.3 }, "request": {}
     },
     "qwen-4-35b-a3b-uncensored": {
-      "host": "brutal", "id": "qwen-4-35b-a3b-uncensored", "thinking": "high", "contextWindow": 240000, "maxTokens": 32000, "keepsReasoning": false, "pricePerMillion": null, "request": {}
+      "host": "brutal", "id": "qwen-4-35b-a3b-uncensored", "thinking": "high", "contextWindow": 240000, "maxTokens": 32000, "keepsReasoning": false, "pricePerMillion": { "input": 0.25, "cached": 0.03, "output": 1.4 }, "request": {}
     }
   },
   "setups": {
