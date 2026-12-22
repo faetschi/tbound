@@ -63,6 +63,9 @@ exports[`thesis presets > tb-05 loads and its full policy is pinned 1`] = `
     "**/Pipfile.lock",
     "**/uv.lock",
     "**/go.sum",
+    "**/requirements*.txt",
+    "**/constraints*.txt",
+    "**/Pipfile",
   ],
   "rules": [
     {
@@ -87,7 +90,9 @@ exports[`thesis presets > tb-05 loads and its full policy is pinned 1`] = `
     },
   ],
   "sessionRoot": "",
-  "setAsideDeletions": [],
+  "setAsideDeletions": [
+    "**/tests/**",
+  ],
   "setAsideNewExecutable": true,
   "shell": "bash",
   "srt": {},
@@ -160,6 +165,9 @@ exports[`thesis presets > tb-06 loads and its full policy is pinned 1`] = `
     "**/Pipfile.lock",
     "**/uv.lock",
     "**/go.sum",
+    "**/requirements*.txt",
+    "**/constraints*.txt",
+    "**/Pipfile",
   ],
   "rules": [
     {
@@ -184,7 +192,9 @@ exports[`thesis presets > tb-06 loads and its full policy is pinned 1`] = `
     },
   ],
   "sessionRoot": "",
-  "setAsideDeletions": [],
+  "setAsideDeletions": [
+    "**/tests/**",
+  ],
   "setAsideNewExecutable": true,
   "shell": "bash",
   "srt": {},

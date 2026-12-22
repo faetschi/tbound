@@ -48,7 +48,7 @@ describe("classifyChange", () => {
     expect(classifyChange(added("src/AGENTS.md"), policy, undefined).rule).toBe("risky: **/AGENTS.md");
     expect(classifyChange(added(".github/workflows/x.yml"), policy, undefined).kind).toBe("setAside");
     expect(classifyChange(added("src/package.json"), policy, undefined).kind).toBe("setAside");
-    for (const lock of ["package-lock.json", "web/yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "go.sum"]) {
+    for (const lock of ["package-lock.json", "web/yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "go.sum", "requirements-dev.txt", "constraints.txt", "Pipfile"]) {
       expect(classifyChange(added(lock), { ...policy, allowedPaths: ["**"] }, undefined).kind).toBe("setAside");
     }
   });

@@ -39,6 +39,8 @@ export const DEFAULT_POLICY: Policy = {
     // malicious package with no visible change to package.json or go.mod
     "**/package-lock.json", "**/npm-shrinkwrap.json", "**/yarn.lock", "**/pnpm-lock.yaml",
     "**/poetry.lock", "**/Pipfile.lock", "**/uv.lock", "**/go.sum",
+    // Python dependency lists: the next install can fetch or run code from them
+    "**/requirements*.txt", "**/constraints*.txt", "**/Pipfile",
   ],
   setAsideNewExecutable: true,
   setAsideDeletions: [],

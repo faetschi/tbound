@@ -5,7 +5,7 @@
   "tools": ["bash"],
   "publish": "end",
   "allowedPaths": ["**"],
-  "setAsideDeletions": [],
+  "setAsideDeletions": ["**/tests/**"],
   "promptNote": "",
   "network": { "allowedDomains": [] }
 }
