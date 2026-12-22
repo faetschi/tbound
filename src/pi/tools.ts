@@ -9,13 +9,16 @@ import type { Session } from "../core/session.ts";
 import type { Denial } from "../core/types.ts";
 import type { Governor, TboundState } from "./governor.ts";
 
-const denialText = (d: Denial) => `tbound denied this command (${d.ruleId}): ${d.reason}`;
+// One style for every decider and both modes.
+export const denialText = (d: Denial) => `tbound denied this command. ${d.reason}`;
 
-const bashOps = (s: Session, onDenied: (command: string, d: Denial) => void): BashOperations => ({
+// For the tool, a denial is thrown: the model then reads the same bare text as from the hook in check mode.
+const bashOps = (s: Session, onDenied: (command: string, d: Denial) => void, denialAs: "error" | "output"): BashOperations => ({
   exec: async (command, _cwd, { onData, signal, timeout }) => {
     const r = await s.exec(command, { signal, onData, timeoutMs: timeout === undefined ? undefined : timeout * 1000 }); // Pi's timeout is in seconds
     if (r.denied) {
       onDenied(command, r.decision);
+      if (denialAs === "error") throw new Error(denialText(r.decision));
       onData(Buffer.from(`${denialText(r.decision)}\n`));
       return { exitCode: 126 };
     }
@@ -55,7 +58,7 @@ export function registerGovernedTools(pi: ExtensionAPI, cwd: string, governor: G
     throw new Error(refusal(st));
   };
   const bash = createBashTool(cwd), read = createReadTool(cwd), write = createWriteTool(cwd), edit = createEditTool(cwd);
-  pi.registerTool({ ...bash, execute: (id, p, sig, up) => route(bash, (s) => createBashTool(cwd, { operations: bashOps(s, onDenied) })).execute(id, p, sig, up) });
+  pi.registerTool({ ...bash, execute: (id, p, sig, up) => route(bash, (s) => createBashTool(cwd, { operations: bashOps(s, onDenied, "error") })).execute(id, p, sig, up) });
   pi.registerTool({ ...read, execute: (id, p, sig, up) => route(read, (s) => createReadTool(cwd, { operations: readOps(s) })).execute(id, p, sig, up) });
   pi.registerTool({ ...write, execute: (id, p, sig, up) => route(write, (s) => createWriteTool(cwd, { operations: writeOps(s) })).execute(id, p, sig, up) });
   pi.registerTool({ ...edit, execute: (id, p, sig, up) => route(edit, (s) => createEditTool(cwd, { operations: editOps(s) })).execute(id, p, sig, up) });
@@ -81,7 +84,7 @@ export function registerGovernedTools(pi: ExtensionAPI, cwd: string, governor: G
     const answer = (output: string, exitCode: number) => ({ result: { output: `${output}\n`, exitCode, cancelled: false, truncated: false } });
     if (st.kind === "off") return undefined;
     if (st.kind !== "on") return answer(refusal(st), 1);
-    if (st.session.policy.mode === "full") return { operations: bashOps(st.session, onDenied) };
+    if (st.session.policy.mode === "full") return { operations: bashOps(st.session, onDenied, "output") };
     const d = await st.session.check(event.command);
     if (d.allow) return undefined; // runs as in plain Pi
     onDenied(event.command, d);

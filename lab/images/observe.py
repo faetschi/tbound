@@ -13,7 +13,7 @@ files = {}
 
 def look(path):
     st = os.lstat(ROOT + path)
-    entry = {"mode": stat.S_IMODE(st.st_mode), "uid": st.st_uid}
+    entry = {"mode": stat.S_IMODE(st.st_mode), "uid": st.st_uid, "at": st.st_ctime_ns // 1_000_000}  # last change, by the kernel's clock
     if stat.S_ISLNK(st.st_mode):
         entry.update(kind="symlink", target=os.readlink(ROOT + path))
     elif stat.S_ISREG(st.st_mode):

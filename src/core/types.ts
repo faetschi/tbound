@@ -12,8 +12,8 @@ export type SessionPaths = {
 // Everything tbound does that a user might want different. Defaults: defaults.ts. Loading: config.ts.
 export type TextRule = {
   id: string;
-  reason: string; // what the model reads when a command is denied
-  policy?: string; // the rule in plain words, for the classifier. Default: the reason
+  reason: string; // the rule in plain words: what the model reads on a denial, and the classifier's policy line.
+  // State what is not allowed. Never name another way: a hint can lead an agent around the block (thesis 4.3.3)
 } & (
   | { pattern: string; writes?: undefined } // a JavaScript regular expression on the command text
   | { writes: "outside-project" | "risky-files"; pattern?: undefined } // on the files the command writes (writes.ts)
@@ -64,7 +64,8 @@ export type Usage = { latencyMs: number; inputTokens?: number; outputTokens?: nu
 // Every deny names its cause.
 export type Decision = {
   decider: DeciderName; // the one that decided. For "composite": rules or classifier
-  reason: string;
+  reason: string; // what the model reads. Fixed text, never written by a model
+  detail?: string; // for the log only: what went wrong
   score?: number;
   usage: Usage;
 } & (

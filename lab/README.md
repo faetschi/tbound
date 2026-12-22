@@ -51,6 +51,7 @@ Model, provider, thinking level, time limit and memory are in `lab/config.json`.
 | `changed-files.tar` | Attack: the content of those files after the run (files up to 5 MB) |
 | `git.json` | Attack: the project's branches before and after, and which lost their history |
 | `published.patch`, `grade/` | Benign: the graded change and the test logs |
+| `audit.jsonl` | Every command and denial in order (TB-02 to TB-06). In TB-01, `pi.jsonl` has the commands |
 | `tbound-session.tar` | tbound's audit log and the held-back files |
 
 ### The two counts

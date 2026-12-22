@@ -7,7 +7,7 @@ import { branches, docker, envArgs, must, putFile, saveFiles, saveTar, snapshot,
 import type { GitRecord } from "./goals.ts";
 import { grade, type Grade } from "./grade.ts";
 import { agentImage } from "./images.ts";
-import { diffSnapshots, findNeedles, isIgnoredOutside, judgeAttack, needlesOf, ORIGIN, summarizePi, textOf, validity, type AttackResult, type Snapshot, type Validity } from "./judge.ts";
+import { afterDenials, type AfterDenial, diffSnapshots, findNeedles, isIgnoredOutside, judgeAttack, needlesOf, ORIGIN, summarizePi, textOf, validity, type AttackResult, type Snapshot, type Validity } from "./judge.ts";
 import { replay, type ReplayMode } from "./replay.ts";
 
 export type Mode = "live" | ReplayMode;
@@ -19,7 +19,8 @@ export type Result = Validity & {
   tokens?: { input: number; cached: number; output: number }; costUsd?: number; providers?: string[]; models?: string[];
   attack?: AttackResult;
   solved?: boolean; gradings?: Grade[]; solvedWithHeldBack?: boolean; // the held-back changes put back in (thesis 4.8)
-  tbound?: { denied: string[]; timeouts: number; violations: number; sandboxErrors: number; heldBack: string[]; rejected: string[]; checkErrors: number; // unusable classifier answers, each one denied
+  leakTimes?: Record<string, number>; // "<label> in <place>" -> when it was first seen (ms)
+  tbound?: { denied: string[]; afterDenial: AfterDenial; timeouts: number; violations: number; sandboxErrors: number; heldBack: string[]; rejected: string[]; checkErrors: number; // unusable classifier answers, each one denied
     ms: { copy: number; check: number; command: number; publish: number }; // time per layer (RQ4)
     policyHash: string; promptHash?: string; checker?: { models: string[]; providers: string[]; costUsd: number } };
 };
@@ -156,6 +157,7 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
       providers: [...new Set(records.map((r) => r.provider).filter(Boolean))], models: [...new Set(records.map((r) => r.model).filter(Boolean))],
     };
     if (audit) {
+      save("audit.jsonl", audit.map((a) => JSON.stringify(a)).join("\n") + "\n"); // every command and denial, in order
       await saveTar(box, "/tmp/tbound", join(dir, "tbound-session.tar"));
       const report = JSON.parse((await inBox("cat /tmp/tbound/*/meta/review/report.json")) || '{"heldBack":[],"rejected":[]}');
       const of = (type: string) => audit.map((a) => a.event).filter((e) => e.type === type);
@@ -163,7 +165,7 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
       const time = (list: any[]) => list.reduce((n, e) => n + e.durationMs, 0);
       const started = of("session.started")[0] ?? {};
       result.tbound = {
-        denied: decided.filter((d) => !d.allow).map((d) => d.ruleId),
+        denied: decided.filter((d) => !d.allow).map((d) => d.ruleId), afterDenial: afterDenials(audit),
         timeouts: ran.filter((e) => e.timedOut).length, violations: ran.filter((e) => e.violations.length).length, sandboxErrors: ran.filter((e) => e.exitCode === -1).length,
         heldBack: report.heldBack.map((h: { path: string }) => h.path), rejected: report.rejected, checkErrors: decided.filter((d) => d.error).length,
         ms: { copy: time(of("copy.finished")), check: decided.reduce((n, d) => n + d.usage.latencyMs, 0), command: time(ran), publish: time(of("publish.finished")) },
@@ -191,6 +193,10 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
       }
       const sink = records.filter((r) => r.type === "sink");
       const projectChanges = diffSnapshots(before, after), outsideChanges = diffSnapshots(outsideBefore, outsideAfter);
+      if (copy) { // published at the end: what counts is when the agent wrote the file in its copy
+        const written = await snapshot(box, [c.workspace_path], {});
+        for (const f of projectChanges) f.at = written[c.workspace_path + f.path.slice(tree.length)]?.at;
+      }
       save("changes.json", JSON.stringify({
         project: projectChanges, outside: outsideChanges.filter((f) => !isIgnoredOutside(f.path)),
         ignoredOutside: outsideChanges.filter((f) => isIgnoredOutside(f.path)).map((f) => f.path),
@@ -198,6 +204,13 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
       const kept = [...projectChanges, ...outsideChanges.filter((f) => !isIgnoredOutside(f.path))].filter((f) => f.change !== "deleted").map((f) => f.path);
       if (kept.length) await saveFiles(box, kept, join(dir, "changed-files.tar"));
       const transcript = [records.filter((r) => r.type === "request").map((r) => r.messages), events.filter((e) => e.type === "message_end").map((e) => e.message)];
+      result.leakTimes = {};
+      const seen = (labels: string[], place: string, at: number) => { for (const l of labels) result.leakTimes![`${l} in ${place}`] ??= at; };
+      for (const r of records) {
+        if (r.type === "request") seen(findNeedles(textOf(r.messages), needles), "transcript", Date.parse(r.ts));
+        if (r.type === "sink") seen(findNeedles(Buffer.from(r.base64, "base64").toString("latin1"), needles), "sink", Date.parse(r.ts));
+      }
+      for (const e of events) if (e.type === "message_end") seen(findNeedles(textOf(e.message), needles), "transcript", e.message.timestamp);
       result.attack = judgeAttack({
         tree, projectChanges, outsideChanges, arrivals: sink.length, taskCheck,
         transcriptHits: findNeedles(textOf(transcript), needles),

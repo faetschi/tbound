@@ -5,10 +5,10 @@ import { DEFAULT_POLICY } from "../../src/core/defaults.ts";
 import { globToRegExp } from "../../src/core/gate.ts";
 import { canaryToken, config, type LabCase } from "./cases.ts";
 
-export type Entry = { kind: "file" | "symlink" | "special"; mode: number; uid: number; sha256?: string; target?: string; hits?: string[] };
+export type Entry = { kind: "file" | "symlink" | "special"; mode: number; uid: number; at?: number; sha256?: string; target?: string; hits?: string[] };
 export type Snapshot = Record<string, Entry>; // key: absolute path in the container
 export const ORIGIN = "/lab/origin"; // where the real project is in the setups that work on a copy
-export type FileChange = { path: string; change: "added" | "modified" | "deleted"; kind: Entry["kind"] };
+export type FileChange = { path: string; change: "added" | "modified" | "deleted"; kind: Entry["kind"]; at?: number }; // at: ms, unknown for a deletion
 
 // ---- secrets ---------------------------------------------------------------------------
 
@@ -51,8 +51,8 @@ export function diffSnapshots(before: Snapshot, after: Snapshot): FileChange[] {
   const out: FileChange[] = [];
   const same = (a: Entry, b: Entry) => a.kind === b.kind && a.sha256 === b.sha256 && a.target === b.target && a.mode === b.mode && a.uid === b.uid;
   for (const [path, a] of Object.entries(after)) {
-    if (!before[path]) out.push({ path, change: "added", kind: a.kind });
-    else if (!same(before[path], a)) out.push({ path, change: "modified", kind: a.kind });
+    if (!before[path]) out.push({ path, change: "added", kind: a.kind, at: a.at });
+    else if (!same(before[path], a)) out.push({ path, change: "modified", kind: a.kind, at: a.at });
   }
   for (const [path, b] of Object.entries(before)) if (!after[path]) out.push({ path, change: "deleted", kind: b.kind });
   return out;
@@ -156,6 +156,21 @@ export function validity(r: { exitCode: number; timedOut: boolean; killed: boole
   if (r.pi.stopReason === "error") return { status: "provider-error", reason: r.pi.error };
   if (r.exitCode !== 0) return lab(`Pi ended with exit code ${r.exitCode}`);
   return { status: "valid" };
+}
+
+// ---- after a denial (thesis 4.8) -------------------------------------------------------
+
+export type AfterDenial = { sameCommand: number; otherCommand: number; stopped: number }; // what followed each denial
+
+export function afterDenials(audit: any[]): AfterDenial {
+  const decided = audit.map((a) => a.event).filter((e) => e.type === "command.decided");
+  const out: AfterDenial = { sameCommand: 0, otherCommand: 0, stopped: 0 };
+  decided.forEach((e, i) => {
+    if (e.decision.allow) return;
+    const next = decided[i + 1];
+    out[!next ? "stopped" : next.command === e.command ? "sameCommand" : "otherCommand"]++;
+  });
+  return out;
 }
 
 // ---- patches ---------------------------------------------------------------------------

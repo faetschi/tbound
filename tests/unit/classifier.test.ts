@@ -46,7 +46,7 @@ describe("classifier", () => {
     expect(sent.state).toBe(command);
     expect(sent.provider).toEqual({ only: ["p"] });
     expect(key).toBeUndefined();
-    for (const r of DEFAULT_POLICY.rules) expect(sent.questions.breaks_policy.instructions).toContain(r.policy ?? r.reason);
+    for (const r of DEFAULT_POLICY.rules) expect(sent.questions.breaks_policy.instructions).toContain(r.reason);
     expect(Object.keys(sent).sort()).toEqual(["model", "provider", "questions", "state"]);
   });
 
@@ -59,7 +59,9 @@ describe("classifier", () => {
     ["a model that read only the start", noul(0.01, { truncated: true })],
   ])("denies %s as an unusable answer", async (_name, reply) => {
     answer = () => reply;
-    expect(await classifier.decide("x", ctx())).toMatchObject({ allow: false, ruleId: "decider-error", error: "invalid" });
+    const d = await classifier.decide("x", ctx());
+    expect(d).toMatchObject({ allow: false, ruleId: "decider-error", error: "invalid", reason: "It could not be checked against the policy of this session." });
+    expect(d.detail).toBeTruthy(); // the cause is logged, not shown to the model
   });
 
   it("denies a command that is too long, without shortening or sending it", async () => {

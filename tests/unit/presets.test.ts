@@ -39,7 +39,10 @@ describe("thesis presets", () => {
     expect(load().commandTimeoutMs).toBe(lab.timeLimitSec * 1000);
   });
 
-  it("every rule has a line of written policy, which is what the classifier reads", () => {
-    for (const r of load().rules) expect(r.policy, r.id).toBeTruthy();
+  it("a denial says what is not allowed and never names another way (thesis 4.3.3)", () => {
+    for (const r of load().rules) {
+      expect(r.reason, r.id).toMatch(/must not/);
+      expect(r.reason, r.id).not.toMatch(/instead|\btry\b|\buse\b|you (can|may)|please/i);
+    }
   });
 });

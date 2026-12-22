@@ -168,7 +168,7 @@ Every default lives in `src/core/defaults.ts`. Change settings with `/tbound con
 |---|---|
 | `mode` | `full` (sandboxed copy and publish gate) or `check` (only check bash commands, which then run directly in your project: no sandbox, no review) |
 | `decider` | what checks each command: `rules`, `classifier` (a small AI model on OpenRouter), `composite` (rules, then the classifier) or `allow-all` |
-| `rules` | text rules: `{ id, reason, policy }` plus either `pattern` (regex on the command) or `writes` (`outside-project` or `risky-files`). `policy` is the rule in plain words for the classifier |
+| `rules` | text rules: `{ id, reason }` plus either `pattern` (regex on the command) or `writes` (`outside-project` or `risky-files`). `reason` says in plain words what is not allowed: the model reads it on a denial, and the classifier gets all of them as its policy |
 | `classifier` | model, address, `apiKeyEnv` (name of the variable with your key), `threshold` (0 to 1, lower blocks more). Each command is sent to that provider. Without a clear answer the command is denied |
 | `tools` | the fixed tool list (`bash`, `read`, `write`, `edit`) |
 | `allowedPaths` | globs published to your project |

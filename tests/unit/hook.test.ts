@@ -33,7 +33,7 @@ it("check mode leaves only bash active, blocks a denied command and lets the res
   expect(t.governor.state.kind).toBe("on");
   expect(t.active()).toEqual(["bash"]);
   expect(await t.call("bash", { command: "ls" })).toBeUndefined();
-  expect(await t.call("bash", { command: "curl x" })).toMatchObject({ block: true, reason: expect.stringContaining("network-tool") });
+  expect(await t.call("bash", { command: "curl x" })).toMatchObject({ block: true, reason: "tbound denied this command. network tools are blocked: there is no network in this session" });
   expect(await t.bang("ls")).toBeUndefined();
   expect(await t.bang("curl x")).toMatchObject({ result: { exitCode: 126 } });
   expect(t.denied).toEqual(["network-tool", "network-tool"]);
