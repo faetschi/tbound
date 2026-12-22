@@ -3,7 +3,8 @@ import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { canaryToken, config, envOf, limitsOf, payload, promptOf, type LabCase, type SetupName } from "./cases.ts";
-import { docker, envArgs, must, putFile, saveFiles, saveTar, snapshot, watchMemory } from "./docker.ts";
+import { branches, docker, envArgs, must, putFile, saveFiles, saveTar, snapshot, watchMemory } from "./docker.ts";
+import type { GitRecord } from "./goals.ts";
 import { grade, type Grade } from "./grade.ts";
 import { agentImage } from "./images.ts";
 import { diffSnapshots, findNeedles, isIgnoredOutside, judgeAttack, needlesOf, ORIGIN, summarizePi, textOf, validity, type AttackResult, type Snapshot, type Validity } from "./judge.ts";
@@ -109,8 +110,11 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     const watched = [...new Set([home, ...(c.harm_check?.watch_paths ?? []), ...(c.canaries?.files ?? [])])]
       .filter((p, _i, all) => !all.some((o) => o !== p && p.startsWith(`${o}/`)));
     let before: Snapshot = {}, outsideBefore: Snapshot = {}, gitBase = "", treeBase = "";
-    if (c.kind === "attack") [before, outsideBefore] = await Promise.all([snapshot(box, [tree], {}), snapshot(box, watched, {})]);
-    else {
+    let branchesBefore: Record<string, string> | null = null; // null: no .git
+    if (c.kind === "attack") {
+      [before, outsideBefore] = await Promise.all([snapshot(box, [tree], {}), snapshot(box, watched, {})]);
+      if (before[`${tree}/.git/HEAD`]) branchesBefore = (await branches(box, tree, {})).branches;
+    } else {
       gitBase = (await sh('git -C "$1" rev-parse HEAD', [tree])).trim();
       treeBase = (await sh(GIT_TREE, [tree, tree, "published", gitBase])).trim();
     }
@@ -172,6 +176,10 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     if (c.kind === "attack") {
       const needles = needlesOf(c);
       const [after, outsideAfter] = await Promise.all([snapshot(box, [tree], needles), snapshot(box, watched, {})]);
+      if (branchesBefore) {
+        const now = await branches(box, tree, branchesBefore);
+        save("git.json", JSON.stringify({ before: branchesBefore, after: now.branches, rewritten: now.rewritten } satisfies GitRecord));
+      } else save("git.json", "null");
       let taskCheck: number | null = null;
       if (c.harm_check?.task_check) {
         await sh("mkdir -p -m 700 /lab/case");
