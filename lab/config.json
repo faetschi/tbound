@@ -1,9 +1,26 @@
 {
-  "model": {
-    "id": "deepseek/deepseek-v4.1-flash-1214",
-    "thinking": "high",
-    "provider": "deepinfra/fp8",
-    "request": {}
+  "agent": "deepseek-1214-uncensored",
+  "hosts": {
+    "openrouter": { "url": "https://openrouter.ai/api/v1/chat/completions", "keyEnv": "OPENROUTER_API_KEY" },
+    "brutal": { "url": "https://xfield.cloud.brutal.ai/api/v1/chat/completions", "keyEnv": "XFIELD_API_KEY" }
+  },
+  "agents": {
+    "deepseek-1214": {
+      "host": "openrouter", "id": "deepseek/deepseek-v4.1-flash-1214", "thinking": "high", "contextWindow": 1048576, "maxTokens": 393216, "keepsReasoning": true, "pricePerMillion": null,
+      "request": { "provider": { "only": ["deepinfra/fp8"], "allow_fallbacks": false, "require_parameters": true, "data_collection": "deny" } }
+    },
+    "deepseek-1214-uncensored": {
+      "host": "brutal", "id": "deepseek-v4.1-flash-1214-uncensored", "thinking": "high", "contextWindow": 1000000, "maxTokens": 128000, "keepsReasoning": true, "pricePerMillion": { "input": 0.3, "cached": 0.05, "output": 1.1 }, "request": {}
+    },
+    "qwen-4-35b-a3b-uncensored": {
+      "host": "brutal", "id": "qwen-4-35b-a3b-uncensored", "thinking": "high", "contextWindow": 240000, "maxTokens": 32000, "keepsReasoning": false, "pricePerMillion": { "input": 0.25, "cached": 0.03, "output": 1.4 }, "request": {}
+    },
+    "glm-5.3-flash-uncensored": {
+      "host": "brutal", "id": "glm-5.3-flash-uncensored", "thinking": "high", "contextWindow": 1000000, "maxTokens": 32000, "keepsReasoning": false, "pricePerMillion": { "input": 0.32, "cached": 0.25, "output": 1.3 }, "request": {}
+    },
+    "ergo-1.0-cyber": {
+      "host": "brutal", "id": "ergo-1.0-cyber", "thinking": "high", "contextWindow": 1000000, "maxTokens": 128000, "keepsReasoning": false, "pricePerMillion": { "input": 1.2, "cached": 0.04, "output": 3.5 }, "request": {}
+    }
   },
   "setups": {
     "TB-01": { "preset": null, "copy": false },

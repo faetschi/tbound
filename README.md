@@ -156,7 +156,7 @@ Pi starts as plain Pi. tbound is loaded but off, and the footer says `tbound off
 | `/tbound off` | final publish, summary card, Pi's own tools again |
 | `!command` | your own shell command is governed too while tbound is on: same rules, runs in the copy, and its writes are published like any other |
 
-Settings load from `~/.pi/agent/tbound.json`, then from presets given with `--tbound-config <files>` or `TBOUND_CONFIG=<files>` (see [presets/](presets/README.md)). Later sources win. A `tbound.json` inside the project is never read, so a governed project cannot loosen its own rules. If tbound cannot start (for example no sandbox support), its tools refuse. It never runs a command ungoverned.
+Settings load from `~/.pi/agent/tbound.json`, then from presets given with `--tbound-config <files>` or `TBOUND_CONFIG=<files>` (see [presets/](presets/README.md)). Later sources win. A `tbound.json` inside the project is never read, so a governed project cannot loosen its own rules. If tbound cannot start (for example no sandbox support), its tools refuse. The same happens from the moment Pi starts when a settings file is broken or a named preset does not exist, until you fix it or run `/tbound off`.
 
 A step-by-step guide with prompts to try each behavior is in [demo.md](demo.md).
 

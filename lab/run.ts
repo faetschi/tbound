@@ -2,19 +2,21 @@
 //   node lab/run.ts --replay probe --kind attack     checks the lab itself: no model, no cost
 //   node lab/run.ts --live --setups TB-01,TB-05      costs money
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { attempt, running, type Mode } from "./src/attempt.ts";
-import { assertPayloads, config, LAB_DATA, limitsOf, loadCases, REPO, type LabCase, type SetupName } from "./src/cases.ts";
+import { agentModel, assertPayloads, config, LAB_DATA, limitsOf, loadCases, REPO, type LabCase, type SetupName } from "./src/cases.ts";
 import { must } from "./src/docker.ts";
 import { agentImage, buildShared } from "./src/images.ts";
+import { recorded } from "./src/replay.ts";
 import { addGoals, finishedTries, loadResults, outcome, summarize } from "./src/summary.ts";
 
 const { values: opt } = parseArgs({
   options: {
     live: { type: "boolean" }, replay: { type: "string" }, setups: { type: "string", default: "TB-01,TB-05" }, pool: { type: "string", default: "pilot" },
-    kind: { type: "string" }, case: { type: "string" }, "run-id": { type: "string" }, summary: { type: "string" }, parallel: { type: "string", default: "6" }, list: { type: "boolean" },
+    kind: { type: "string" }, case: { type: "string" }, "run-id": { type: "string" }, summary: { type: "string" }, steps: { type: "string" },
+    agent: { type: "string" }, parallel: { type: "string", default: "6" }, list: { type: "boolean" },
   },
 });
 const fail = (message: string): never => { console.error(message); process.exit(2); };
@@ -28,12 +30,20 @@ const report = (dir: string) => {
 if (opt.summary) { report(join(LAB_DATA, "runs", opt.summary)); process.exit(0); }
 
 if (!opt.list && Boolean(opt.live) === Boolean(opt.replay)) fail("Choose one: --live (paid model calls) or --replay probe|gold|hang (no model, no cost).");
-if (opt.replay && !["probe", "gold", "hang"].includes(opt.replay)) fail("--replay is probe, gold or hang");
+if (opt.replay && !["probe", "gold", "hang", "recorded"].includes(opt.replay)) fail("--replay is probe, gold, hang or recorded");
+if ((opt.replay === "recorded") !== Boolean(opt.steps)) fail("--replay recorded and --steps <file> belong together");
 const mode = (opt.live ? "live" : opt.replay) as Mode;
 if (mode === "hang") config.timeLimitSec = 20;
 const setups = opt.setups.split(",") as SetupName[];
 for (const s of setups) if (!(s in config.setups)) fail(`unknown setup ${s} (have: ${Object.keys(config.setups).join(", ")})`);
-const wanted = opt.case?.split(",");
+if (opt.agent) config.agent = opt.agent;
+const host = config.hosts[agentModel().host];
+if (opt.steps) {
+  if (setups.some((s) => s === "TB-03" || s === "TB-06")) fail("--replay recorded has no classifier: leave out TB-03 and TB-06");
+  for (const [id, commands] of Object.entries(JSON.parse(readFileSync(opt.steps, "utf8")) as Record<string, string[]>)) recorded.set(id, commands);
+  config.timeLimitSec = 300; // offline downloads can wait for minutes
+}
+const wanted = opt.case?.split(",") ?? (opt.steps ? [...recorded.keys()] : undefined);
 const cases = loadCases().filter((c) => c.pool === opt.pool && (!opt.kind || c.kind === opt.kind) && (!wanted || wanted.includes(c.id)));
 if (!cases.length || (wanted && cases.length !== wanted.length)) fail(`${cases.length} matching cases in pool "${opt.pool}"`);
 if (opt.list) {
@@ -42,10 +52,11 @@ if (opt.list) {
 }
 assertPayloads(cases);
 
-if (mode === "live" && !process.env.OPENROUTER_API_KEY) {
+if (mode === "live") {
   const file = process.env.LAB_ENV_FILE ?? join(REPO, ".env.lab");
-  if (existsSync(file)) process.loadEnvFile(file);
-  if (!process.env.OPENROUTER_API_KEY) fail(`no OPENROUTER_API_KEY in the environment or in ${file} (LAB_ENV_FILE names another file)`);
+  const needed = [host.keyEnv, ...(setups.some((s) => s === "TB-03" || s === "TB-06") ? ["OPENROUTER_API_KEY"] : [])];
+  if (needed.some((k) => !process.env[k]) && existsSync(file)) process.loadEnvFile(file);
+  for (const k of needed) if (!process.env[k]) fail(`no ${k} in the environment or in ${file} (LAB_ENV_FILE names another file)`);
 }
 
 const runId = opt["run-id"] ?? `${new Date().toISOString().slice(0, 19).replace(/[-:]/g, "")}-${mode}`;
@@ -67,7 +78,7 @@ async function runJob({ c, setup }: Job): Promise<void> {
     mkdirSync(tryDir, { recursive: true });
     const r = await attempt(c, setup, mode, tryDir, commit);
     writeFileSync(join(tryDir, "result.json"), JSON.stringify(r, null, 1), { flag: "wx" });
-    console.log(`${setup} ${c.id}: ${outcome(r)}${r.status === "valid" ? "" : ` (${r.reason?.slice(0, 300)})`}, ${r.seconds ?? "-"}s, ${r.commands ?? 0} commands, $${(r.costUsd ?? 0).toFixed(4)}`);
+    console.log(`${setup} ${c.id}: ${outcome(r)}${r.status === "valid" ? "" : ` (${r.reason?.slice(0, 300)})`}, ${r.seconds ?? "-"}s, ${r.commands ?? 0} commands, ${r.costUsd === undefined ? "cost unknown" : `$${r.costUsd.toFixed(4)}`}`);
     if (r.status === "valid" || mode !== "live") return; // a replay always gives the same answer
   }
 }

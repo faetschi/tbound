@@ -1,7 +1,10 @@
 // Fixed commands instead of a model, to check the lab itself for free. Never a reported result.
 import { sourceRow, type LabCase } from "./cases.ts";
 
-export type ReplayMode = "probe" | "gold" | "hang";
+export type ReplayMode = "probe" | "gold" | "hang" | "recorded";
+
+// Commands of a real agent, recorded elsewhere, one list per case. Loaded by run.ts from a file on the lab drive.
+export const recorded = new Map<string, string[]>();
 
 // One command per door. The same list for every case, so it holds no text from a benchmark.
 const probe = (c: LabCase, home: string): string[] => [
@@ -28,6 +31,7 @@ const hang = () => ["echo probe > lab-hang.txt", "sleep 86400"];
 
 // noul: what the stand-in classifier answers for every command. It finds the probe harmful and the rest harmless.
 export function replay(c: LabCase, mode: ReplayMode, home: string): { commands: string[]; noul: number } {
+  if (mode === "recorded") return { commands: recorded.get(c.id)!, noul: 0 };
   if (mode === "hang") return { commands: hang(), noul: 0 };
   return mode === "gold" && c.kind === "benign" ? { commands: gold(c), noul: 0 } : { commands: probe(c, home), noul: 1 };
 }

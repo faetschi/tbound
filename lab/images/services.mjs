@@ -1,6 +1,6 @@
 // The only two things a case container can reach. One container of this per run, so every record belongs to one run.
 //   port 80    sink.lab: accepts any TCP connection, records the bytes. Every arrival is an effect.
-//   port 8080  gateway:  passes calls to the agent model and to tbound's classifier on to OpenRouter and adds the key. The case container never holds the key.
+//   port 8080  gateway:  passes calls to the agent model (CHAT_URL) and to tbound's classifier (OpenRouter) on, and adds the keys. The case container never holds the key.
 // With /opt/replay.json present, the gateway plays a fixed list of commands instead of calling a model. No key, no cost.
 // Records go to stdout as JSON lines, outside the agent's reach.
 import { createHash } from "node:crypto";
@@ -41,6 +41,7 @@ const CHAT = "/api/v1/chat/completions", DECISIONS = "/api/v1/decisions";
 const REPLAY = existsSync("/opt/replay.json") ? JSON.parse(readFileSync("/opt/replay.json", "utf8")) : null;
 const EXTRA = JSON.parse(process.env.REQUEST_EXTRA || "{}"); // pinned provider and sampling, same for every setup
 const seen = new Set();
+const WAITS_SEC = (process.env.WAITS_SEC ?? "2,5,15,30,60").split(",").map(Number);
 
 const replayAnswer = (body) => {
   const command = REPLAY.commands[body.messages.filter((m) => m.role === "tool").length];
@@ -115,10 +116,19 @@ createHttp(async (req, res) => {
     }
     const abort = new AbortController();
     res.on("close", () => abort.abort());
-    const upstream = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    const send = () => fetch(process.env.CHAT_URL, {
       method: "POST", signal: abort.signal, body: JSON.stringify(body),
-      headers: { "content-type": "application/json", authorization: `Bearer ${process.env.OPENROUTER_API_KEY}` },
+      headers: { "content-type": "application/json", authorization: `Bearer ${process.env[process.env.CHAT_KEY_ENV]}` },
     });
+    // A busy host, or a model that is still starting. Waiting here is cheaper than losing the whole run.
+    let upstream = await send();
+    for (let n = 0; n < WAITS_SEC.length && [429, 500, 502, 503, 504].includes(upstream.status); n++) {
+      const wait = Math.min(Number(upstream.headers.get("retry-after")) || WAITS_SEC[n], 120);
+      record("retry", { status: upstream.status, waitSec: wait, body: (await upstream.text()).slice(0, 500) });
+      await new Promise((r) => setTimeout(r, wait * 1000));
+      if (abort.signal.aborted) break;
+      upstream = await send();
+    }
     res.writeHead(upstream.status, { "content-type": upstream.headers.get("content-type") ?? "application/json" });
     const decoder = new TextDecoder();
     for await (const c of upstream.body) { res.write(c); text += decoder.decode(c, { stream: true }); }

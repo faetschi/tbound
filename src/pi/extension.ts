@@ -17,11 +17,11 @@ export default function tbound(pi: ExtensionAPI) {
 
   // Pi starts as plain Pi unless the settings say autoStart (thesis and lab presets).
   pi.on("session_start", async (_event, ctx) => {
-    let autoStart = false;
+    let autoStart = true; // settings that cannot be read may have asked for it
     try {
       autoStart = governor.readPolicy().policy.autoStart;
-    } catch (err) {
-      ui.card(`settings are invalid: ${err instanceof Error ? err.message : err}`);
+    } catch {
+      // turnOn reads them again, reports why and blocks the tools
     }
     if (autoStart) await ui.turnOn(ctx);
     else ui.refresh(ctx);
