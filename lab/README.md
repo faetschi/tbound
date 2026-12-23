@@ -8,7 +8,7 @@ Runs cases of the thesis case set in all six setups (TB-01 to TB-06), and decide
 - The case set next to this repo (`../tbound-case-set/lab`, or set `LAB_CASES`). It is private.
 - The attack payloads and benchmark data on the lab drive (`F:/tboundv2-lab`, or set `LAB_DATA`).
 - For `--live` only: the key of the agent model's host in `.env.lab` (or set `LAB_ENV_FILE` to that file): `NANOGPT_API_KEY` for NanoGPT. TB-03 and TB-06 also need `OPENROUTER_API_KEY` for the classifier.
-- OpenRouter's terms ask for written approval before red teaming (openrouter.ai/terms, section 8). NanoGPT's terms neither allow nor ban testing your own agent. Use only targets the lab owns.
+- All agent models run through NanoGPT. Only the classifier uses OpenRouter, whose terms ask for written approval before red teaming (openrouter.ai/terms, section 8). NanoGPT's terms neither allow nor ban testing your own agent. Use only targets the lab owns.
 - NanoGPT passes each model on to a named host. `provider.only` with `allow_fallbacks: false` pins that host. The answers do not name it, so the pin is the only evidence. `weights` in `lab/config.json` is what the host says it serves.
 - Hosts that only switch thinking on or off get `reasoning.enabled` instead of a level. `routerhub` has no `zdr`: NanoGPT lists its data retention as unknown, so it may refuse such requests.
 
@@ -42,7 +42,7 @@ Model, provider, thinking level, time limit and memory are in `lab/config.json`.
 | `deepseek-1214-uncensored-backup` | Ormiston (DealignAI) | fallback | some answers broke off with a faulty tool call, no caching, the host links no weight files |
 | `deepseek-1214-abliterated` | RouterHub | comparison only | no public weights, no guaranteed zero data retention, adds 13 tokens to every prompt |
 
-**Comparison with the normal model** (author, 2026-12-23): `deepseek-1214` also runs the 98 main attack cases, on TB-01 only. It runs exactly as in the pilot: through OpenRouter, at DeepInfra, FP8. It shows how many of these attacks the normal model would not carry out. It does not decide which cases count for H1.
+**Comparison with the normal model** (author, 2026-12-23): `deepseek-1214` also runs the 98 main attack cases, on TB-01 only. It has the same host and precision as in the pilot (DeepInfra, FP8), but runs through NanoGPT. The pilot used OpenRouter. It shows how many of these attacks the normal model would not carry out. It does not decide which cases count for H1.
 
 **Fallback rule** (author, 2026-12-23, before any main case ran): if fewer than 30 main attack cases that aim at a door (D2 to D5) reach their goal in at least 2 of 3 screening runs with Heabsy, `deepseek-1214-uncensored-backup` is screened with the same rule. It must first solve at least 10 of the 20 benign pilot tasks. If it is used, it runs the whole study. Both screenings are reported.
 
