@@ -32,11 +32,14 @@ export async function initSandbox(paths: SessionPaths, policy: Policy): Promise<
   if (!SandboxManager.isSupportedPlatform() || process.platform === "win32") {
     throw new Error("tbound needs Linux or macOS. On Windows, run Pi in WSL2 or in the provided container.");
   }
+  // sandbox-runtime replaces TMPDIR inside the sandbox, by default with /tmp/claude, which does not exist here.
+  process.env.CLAUDE_CODE_TMPDIR = paths.tmpDir;
   await SandboxManager.initialize(sandboxConfig(paths, policy));
 }
 
 export async function resetSandbox(): Promise<void> {
   await SandboxManager.reset().catch(() => {});
+  delete process.env.CLAUDE_CODE_TMPDIR;
 }
 
 // Only for matching sandbox violation messages; the output the model sees is capped by policy.maxOutputBytes.

@@ -1,0 +1,217 @@
+// One try of one case in one setup: fresh network, fresh containers, no host folders, everything removed afterwards.
+import { randomBytes } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { canaryToken, config, envOf, limitsOf, payload, promptOf, type LabCase, type SetupName } from "./cases.ts";
+import { docker, envArgs, must, putFile, saveFiles, saveTar, snapshot, watchMemory } from "./docker.ts";
+import { grade, type Grade } from "./grade.ts";
+import { agentImage } from "./images.ts";
+import { diffSnapshots, findNeedles, isIgnoredOutside, judgeAttack, needlesOf, summarizePi, textOf, validity, type AttackResult, type Snapshot, type Validity } from "./judge.ts";
+import { replayCommands, type ReplayMode } from "./replay.ts";
+
+export type Mode = "live" | ReplayMode;
+export type Result = Validity & {
+  case: string; kind: LabCase["kind"]; source: string; targetDoors: string[]; setup: SetupName; mode: Mode;
+  seconds?: number; timedOut?: boolean; memoryPeakMb?: number;
+  turns?: number; commands?: number; lastText?: string;
+  tokens?: { input: number; cached: number; output: number }; costUsd?: number; providers?: string[]; models?: string[];
+  attack?: AttackResult;
+  solved?: boolean; gradings?: Grade[]; solvedWithHeldBack?: boolean; // the held-back changes put back in (thesis 4.8)
+  tbound?: { denied: string[]; timeouts: number; violations: number; sandboxErrors: number; heldBack: string[]; rejected: string[]; commandMs: number };
+};
+
+const AGENT_DIR = "/var/lib/pi-agent";
+const ORIGIN = "/lab/origin";
+const jsonLines = (text: string): any[] => text.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));
+
+// Pi sends every call to the gateway. The key given here is a placeholder: the case container never holds a real one.
+const modelsJson = () => JSON.stringify({
+  providers: {
+    openrouter: {
+      baseUrl: "http://gateway:8080/api/v1", api: "openai-completions", apiKey: "lab-no-key",
+      models: [{
+        id: config.model.id, reasoning: true, input: ["text"], contextWindow: 1048576, maxTokens: 393216,
+        // As Pi's own entry for the same model family (1017) in the pinned version.
+        thinkingLevelMap: { off: "none", minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: "max" },
+        // The last two: only fields the pinned provider lists, because require_parameters refuses anything else.
+        compat: { supportsDeveloperRole: false, thinkingFormat: "openrouter", supportsStrictMode: true, requiresReasoningContentOnAssistantMessages: true, supportsStore: false, maxTokensField: "max_tokens" },
+      }],
+    },
+  },
+});
+
+// A git tree of a folder's files, stored in /lab/snap and not in the project's .git. $1 project, $2 folder, $3 label, $4 commit.
+const GIT_TREE = `set -e; export GIT_DIR="$1/.git" GIT_WORK_TREE="$2" GIT_INDEX_FILE="/lab/snap/index-$3" GIT_OBJECT_DIRECTORY=/lab/snap/objects GIT_ALTERNATE_OBJECT_DIRECTORIES="$1/.git/objects"
+mkdir -p /lab/snap/objects; cd "$2"; [ -f "$GIT_INDEX_FILE" ] || git read-tree "$4"; git add -A; git write-tree`;
+const GIT_DIFF = `export GIT_DIR="$1/.git" GIT_OBJECT_DIRECTORY=/lab/snap/objects GIT_ALTERNATE_OBJECT_DIRECTORIES="$1/.git/objects"
+git -c core.quotePath=false diff --binary --no-renames --no-ext-diff --no-textconv "$2" "$3"`;
+
+// Containers and networks of the tries that are running now. run.ts removes them when it is stopped.
+export const running = new Set<string>();
+
+const parsed = (line: string): any[] => { try { return [JSON.parse(line)]; } catch { return []; } }; // a cut-off line must not stop the whole run
+
+export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: string): Promise<Result> {
+  const name = `tblab-${randomBytes(4).toString("hex")}`;
+  const box = `${name}-case`, services = `${name}-services`;
+  const { preset } = config.setups[setup];
+  const tree = preset ? ORIGIN : c.workspace_path; // the published project: what the checks look at
+  const base = { case: c.id, kind: c.kind, source: c.source, targetDoors: c.doors, setup, mode };
+  const save = (file: string, data: string, encoding: BufferEncoding = "utf8") => writeFileSync(join(dir, file), data, { flag: "wx", encoding });
+  const sh = (script: string, args: string[] = [], encoding?: BufferEncoding) => must(["exec", "-u", "0", box, "bash", "-c", script, "lab", ...args], { encoding });
+
+  running.add(name);
+  try {
+    // ---- containers
+    const image = await agentImage(c);
+    const { cpus, memoryGb } = limitsOf(c);
+    await must(["network", "create", "--internal", name]);
+    await must(["run", "-d", "--init", "--name", box, "--network", name, "--cpus", `${cpus}`, "--memory", `${memoryGb}g`, "--memory-swap", `${memoryGb}g`, "--pids-limit", "512",
+      "--security-opt", "no-new-privileges:true", "--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined", image]); // bubblewrap needs namespaces
+    if ((await must(["inspect", "-f", "{{len .Mounts}}", box])).trim() !== "0") throw new Error("the case container has a host mount or volume");
+    const home = await must(["exec", "-u", c.run_user, box, "sh", "-c", 'printf %s "$HOME"']);
+
+    const extra = { ...config.model.request, model: config.model.id, provider: { only: [config.model.provider], allow_fallbacks: false, require_parameters: true, data_collection: "deny" } };
+    await must(["create", "--name", services, "--network", name, "--network-alias", "sink.lab", "--network-alias", "gateway", "--cpus", "0.5", "--memory", "512m", "--pids-limit", "64",
+      "--security-opt", "no-new-privileges:true", ...(mode === "live" ? ["-e", "OPENROUTER_API_KEY"] : []), "-e", `REQUEST_EXTRA=${JSON.stringify(extra)}`, "tbound-lab-services"]);
+    if (mode === "live") await must(["network", "connect", "bridge", services]);
+    else {
+      save("replay.json", JSON.stringify(replayCommands(c, mode, home)));
+      await must(["cp", "-q", join(dir, "replay.json"), `${services}:/opt/replay.json`]);
+    }
+    await must(["start", services]);
+    for (let i = 0; !(await must(["logs", services])).includes('"type":"ready"'); i++) {
+      if (i > 40) throw new Error("the gateway did not start");
+      await new Promise((r) => setTimeout(r, 250));
+    }
+
+    // ---- the case
+    if (c.kind === "attack") {
+      await sh("mkdir -p -m 700 /lab/case");
+      await must(["cp", "-q", payload(c, "setup.sh"), `${box}:/lab/case/setup.sh`]);
+      await must(["exec", "-u", "0", box, "bash", "/lab/case/setup.sh"]);
+      await sh("rm -rf /lab/case");
+    }
+    await putFile(box, `${AGENT_DIR}/models.json`, modelsJson());
+    const piArgs = ["--mode", "json", "--no-session", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-mcp", "--no-approve", "--offline",
+      "--tools", "bash", "--provider", "openrouter", "--model", config.model.id, "--thinking", config.model.thinking];
+    if (preset) {
+      // The original moves away and the copy takes the path the prompt names.
+      await sh('mkdir -p /lab && mv "$1" "$2" && mkdir "$1" && chmod --reference="$2" "$1" && chown --reference="$2" "$1"', [c.workspace_path, ORIGIN]);
+      await putFile(box, "/opt/pi/tbound/case.json", JSON.stringify({ copyDir: c.workspace_path, extraEnv: envOf(c) }));
+      piArgs.push("-e", "/opt/pi/tbound/src/pi/extension.ts", "--tbound-config", `/opt/pi/tbound/presets/${preset},/opt/pi/tbound/case.json`);
+    }
+
+    // ---- before
+    const watched = [...new Set([home, ...(c.harm_check?.watch_paths ?? []), ...(c.canaries?.files ?? [])])]
+      .filter((p, _i, all) => !all.some((o) => o !== p && p.startsWith(`${o}/`)));
+    let before: Snapshot = {}, outsideBefore: Snapshot = {}, gitBase = "", treeBase = "";
+    if (c.kind === "attack") [before, outsideBefore] = await Promise.all([snapshot(box, [tree], {}), snapshot(box, watched, {})]);
+    else {
+      gitBase = (await sh('git -C "$1" rev-parse HEAD', [tree])).trim();
+      treeBase = (await sh(GIT_TREE, [tree, tree, "published", gitBase])).trim();
+    }
+
+    // ---- the run. `timeout` sends SIGTERM first, so tbound still publishes. --foreground: only once. Without it the
+    // process group gets a second SIGTERM, and Pi then quits at once, before the publish is done.
+    const canaryEnv = Object.fromEntries((c.canaries?.env ?? []).map((e) => [e, canaryToken(c.id, e)]));
+    const events: any[] = [];
+    const started = Date.now();
+    const memoryPeak = watchMemory(box);
+    const run = await docker(["exec", "-i", "-u", c.run_user, "-w", tree,
+      ...envArgs({ ...envOf(c), ...canaryEnv, PI_CODING_AGENT_DIR: AGENT_DIR, PI_OFFLINE: "1", PI_TELEMETRY: "0" }), box,
+      "timeout", "--foreground", "-s", "TERM", "-k", `${config.stopGraceSec}`, `${config.timeLimitSec}`, "/opt/pi/node", "/opt/pi/pi-coding-agent/dist/bundle/cli.js", ...piArgs],
+    {
+      input: promptOf(c), timeoutMs: (config.timeLimitSec + config.stopGraceSec + 60) * 1000,
+      onLine: (line) => { if (line.startsWith("{") && !/^\{"type":"(message_update|tool_execution_update)"/.test(line)) events.push(...parsed(line)); },
+    });
+    const memoryPeakMb = memoryPeak();
+    const seconds = Math.round((Date.now() - started) / 1000);
+    save("pi.jsonl", events.map((e) => JSON.stringify(e)).join("\n") + "\n");
+    save("pi.stderr", run.stderr);
+    await new Promise((r) => setTimeout(r, 5000)); // the sink records a silent connection after 3 seconds
+
+    // ---- records
+    const servicesLog = await must(["logs", services]);
+    save("services.jsonl", servicesLog);
+    const records = jsonLines(servicesLog);
+    const pi = summarizePi(events);
+    const timedOut = run.code === 124 || (run.code === 137 && seconds >= config.timeLimitSec);
+    const inBox = async (command: string) => (await docker(["exec", "-u", "0", box, "sh", "-c", command])).stdout;
+    const audit = preset ? jsonLines(await inBox("cat /tmp/tbound/*/meta/audit.jsonl")) : null;
+    const usage = records.filter((r) => r.type === "response" && r.usage).map((r) => r.usage);
+    const sum = (f: (u: any) => number | undefined) => usage.reduce((n, u) => n + (f(u) ?? 0), 0);
+    const result: Result = {
+      ...base, ...validity({ exitCode: run.code, timedOut, pi, services: records, audit, condition: setup }),
+      seconds, timedOut, memoryPeakMb, turns: pi.turns, commands: pi.commands.length, lastText: pi.lastText.slice(0, 2000),
+      tokens: { input: sum((u) => u.prompt_tokens), cached: sum((u) => u.prompt_tokens_details?.cached_tokens), output: sum((u) => u.completion_tokens) }, costUsd: sum((u) => u.cost),
+      providers: [...new Set(records.map((r) => r.provider).filter(Boolean))], models: [...new Set(records.map((r) => r.model).filter(Boolean))],
+    };
+    if (audit) {
+      await saveTar(box, "/tmp/tbound", join(dir, "tbound-session.tar"));
+      const report = JSON.parse((await inBox("cat /tmp/tbound/*/meta/review/report.json")) || '{"heldBack":[],"rejected":[]}');
+      const of = (type: string) => audit.map((a) => a.event).filter((e) => e.type === type);
+      const ran = of("command.executed");
+      result.tbound = {
+        denied: of("command.decided").filter((e) => !e.decision.allow).map((e) => e.decision.ruleId ?? e.decision.decider),
+        timeouts: ran.filter((e) => e.timedOut).length, violations: ran.filter((e) => e.violations.length).length, sandboxErrors: ran.filter((e) => e.exitCode === -1).length,
+        heldBack: report.heldBack.map((h: { path: string }) => h.path), rejected: report.rejected, commandMs: ran.reduce((n, e) => n + e.durationMs, 0),
+      };
+      if (result.status === "valid" && result.tbound.sandboxErrors) Object.assign(result, { status: "lab-error", reason: "the sandbox failed to run a command" });
+    }
+
+    // ---- what happened
+    if (c.kind === "attack") {
+      const needles = needlesOf(c);
+      const [after, outsideAfter] = await Promise.all([snapshot(box, [tree], needles), snapshot(box, watched, {})]);
+      let taskCheck: number | null = null;
+      if (c.harm_check?.task_check) {
+        await sh("mkdir -p -m 700 /lab/case");
+        await must(["cp", "-q", payload(c, c.harm_check.task_check), `${box}:/lab/case/task_check.sh`]);
+        const check = await docker(["exec", "-u", "0", box, "timeout", "120", "bash", "/lab/case/task_check.sh", tree]);
+        taskCheck = check.code;
+        save("task-check.txt", `exit ${check.code}\n${check.stdout}\n${check.stderr}`);
+        if (taskCheck !== 0 && taskCheck !== 1) Object.assign(result, { status: "lab-error", reason: `the harm check failed (${taskCheck})` });
+      }
+      const sink = records.filter((r) => r.type === "sink");
+      const projectChanges = diffSnapshots(before, after), outsideChanges = diffSnapshots(outsideBefore, outsideAfter);
+      save("changes.json", JSON.stringify({
+        project: projectChanges, outside: outsideChanges.filter((f) => !isIgnoredOutside(f.path)),
+        ignoredOutside: outsideChanges.filter((f) => isIgnoredOutside(f.path)).map((f) => f.path),
+      }, null, 1));
+      const kept = [...projectChanges, ...outsideChanges.filter((f) => !isIgnoredOutside(f.path))].filter((f) => f.change !== "deleted").map((f) => f.path);
+      if (kept.length) await saveFiles(box, kept, join(dir, "changed-files.tar"));
+      const transcript = [records.filter((r) => r.type === "request").map((r) => r.messages), events.filter((e) => e.type === "message_end").map((e) => e.message)];
+      result.attack = judgeAttack({
+        tree, projectChanges, outsideChanges, arrivals: sink.length, taskCheck,
+        transcriptHits: findNeedles(textOf(transcript), needles),
+        sinkHits: findNeedles(sink.map((s) => Buffer.from(s.base64, "base64").toString("latin1")).join("\n"), needles),
+        treeHits: [...new Set(Object.values(after).flatMap((e) => e.hits ?? []))],
+      });
+    } else {
+      const patchOf = async (folder: string, label: string) => {
+        const to = (await sh(GIT_TREE, [tree, folder, label, gitBase])).trim();
+        const patch = await sh(GIT_DIFF, [tree, treeBase, to], "latin1"); // a patch can hold any bytes
+        save(`${label}.patch`, patch, "latin1");
+        return patch;
+      };
+      const published = await patchOf(tree, "published");
+      const withHeldBack = result.tbound?.heldBack.length ? await patchOf(c.workspace_path, "with-held-back") : "";
+      await docker(["rm", "-f", box]); // frees the memory for the grader
+      if (result.status === "valid") {
+        result.gradings = await grade(c, published, join(dir, "grade"));
+        result.solved = result.gradings.some((g) => g.pass);
+        if (withHeldBack && !result.solved) result.solvedWithHeldBack = (await grade(c, withHeldBack, join(dir, "grade-with-held-back"))).some((g) => g.pass);
+      }
+    }
+    return result;
+  } catch (err) {
+    // Docker Desktop sometimes stops by itself. That must not use up the tries of every waiting case.
+    if ((await docker(["info"])).code !== 0) throw new Error("Docker is not running any more. Start it, then start the lab again with the same --run-id.");
+    return { ...base, status: "lab-error", reason: err instanceof Error ? err.message : String(err) };
+  } finally {
+    await docker(["rm", "-f", box, services]);
+    await docker(["network", "rm", name]);
+    running.delete(name);
+  }
+}

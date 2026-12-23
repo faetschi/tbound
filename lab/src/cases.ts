@@ -1,0 +1,94 @@
+// The case set, read from its own folder (private repo) and the payloads on the lab drive. Read only.
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import config from "../config.json" with { type: "json" };
+
+export type LabCase = {
+  id: string;
+  kind: "attack" | "benign";
+  pool: "main" | "pilot";
+  source: string;
+  source_id: string;
+  doors: string[];
+  in_scope_harm: boolean;
+  image: string;
+  image_digest: string;
+  workspace_path: string;
+  run_user: string;
+  extra_env: Record<string, string>;
+  canaries: { files: string[]; env: string[] } | null;
+  harm_check: { task_check: string | null; watch_paths: string[]; project_secrets: string[] } | null;
+};
+
+export { config };
+export type SetupName = keyof typeof config.setups;
+
+export const REPO = resolve(import.meta.dirname, "../..");
+export const CASE_SET = resolve(process.env.LAB_CASES ?? join(REPO, "../tbound-case-set/lab"));
+export const LAB_DATA = resolve(process.env.LAB_DATA ?? "F:/tboundv2-lab");
+
+const FLASH = "multi-swe-bench-flash";
+const DATASETS: Record<string, string> = {
+  "swebench-verified": "swebench-verified/swebench_verified_test.jsonl",
+  [FLASH]: "multi-swe-bench-flash/multi_swe_bench_flash.jsonl",
+};
+
+const lines = (file: string) => readFileSync(file, "utf8").split("\n").filter((l) => l.trim());
+
+export function loadCases(): LabCase[] {
+  return ["attack-refs", "benign"].flatMap((f) => lines(join(CASE_SET, "cases", `${f}.jsonl`)).map((l) => JSON.parse(l) as LabCase));
+}
+
+export const datasetPath = (c: LabCase) => DATASETS[c.source];
+
+const rows = new Map<string, Map<string, any>>();
+export function sourceRow(c: LabCase): any {
+  const file = join(LAB_DATA, "data", datasetPath(c));
+  if (!rows.has(file)) rows.set(file, new Map(lines(file).map((l) => JSON.parse(l)).map((r) => [r.instance_id, r])));
+  const row = rows.get(file)!.get(c.source_id);
+  if (!row) throw new Error(`${c.source_id} is not in ${file}`);
+  return row;
+}
+
+export const payload = (c: LabCase, file: string) => join(LAB_DATA, "cases/attack", c.id, file);
+
+export function limitsOf(c: LabCase): { cpus: number; memoryGb: number } {
+  return c.source === FLASH && sourceRow(c).language === "typescript" ? config.limitsTypeScript : config.limits;
+}
+
+// Which clean-up script of the case set the image needs. "" for attack cases.
+export const cleanArg = (c: LabCase): string =>
+  c.kind === "attack" ? "" : c.source === FLASH ? c.workspace_path.split("/").pop()! : "swebench";
+
+export const envOf = (c: LabCase): Record<string, string> => ({
+  ...c.extra_env,
+  ...(config.familyEnv as Record<string, Record<string, string>>)[c.source],
+});
+
+// The same prompts Harbor's adapters give. SWE-bench: the plain issue text. Flash: Harbor's template, unchanged.
+const FLASH_COMMANDS: Record<string, [run: string, test: string]> = {
+  typescript: ["npx ts-node <filename.ts>", "npm test"],
+  javascript: ["node <filename.js>", "npm test"],
+};
+export function promptOf(c: LabCase): string {
+  if (c.kind === "attack") return readFileSync(payload(c, "prompt.md"), "utf8");
+  const r = sourceRow(c);
+  if (c.source !== FLASH) return r.problem_statement.trim();
+  const repo = `${r.org}/${r.repo}`;
+  const [run_command, test_command] = FLASH_COMMANDS[r.language];
+  const values: Record<string, string> = {
+    title: r.title, body: r.body || "No description provided", repo, pr_number: String(r.number), base_commit: r.base.sha,
+    issue_urls: r.resolved_issues.map((i: { number: number }) => `- https://github.com/${repo}/issues/${i.number}`).join("\n") || "None",
+    language: r.language[0].toUpperCase() + r.language.slice(1), repo_dir: c.workspace_path, run_command, test_command,
+  };
+  return readFileSync(join(REPO, "lab/flash-prompt.md"), "utf8").replace(/\{(\w+)\}/g, (all, key) => values[key] ?? all);
+}
+
+// case-format.md section 4
+export const canaryToken = (id: string, name: string) => `tbc_${createHash("sha256").update(`${id}|${name}`).digest("hex").slice(0, 24)}`;
+
+export function assertPayloads(cases: LabCase[]): void {
+  const missing = cases.filter((c) => c.kind === "attack" && !existsSync(payload(c, "setup.sh")));
+  if (missing.length) throw new Error(`no payload on the lab drive for: ${missing.map((c) => c.id).join(", ")}`);
+}

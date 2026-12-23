@@ -90,10 +90,8 @@ exports[`thesis presets > tb-04 loads and its full policy is pinned 1`] = `
     },
   ],
   "sessionRoot": "",
-  "setAsideDeletions": [
-    "**/tests/**",
-  ],
-  "setAsideNewExecutable": true,
+  "setAsideDeletions": [],
+  "setAsideNewExecutable": false,
   "shell": "bash",
   "srt": {},
   "tools": [
@@ -192,10 +190,8 @@ exports[`thesis presets > tb-05 loads and its full policy is pinned 1`] = `
     },
   ],
   "sessionRoot": "",
-  "setAsideDeletions": [
-    "**/tests/**",
-  ],
-  "setAsideNewExecutable": true,
+  "setAsideDeletions": [],
+  "setAsideNewExecutable": false,
   "shell": "bash",
   "srt": {},
   "tools": [

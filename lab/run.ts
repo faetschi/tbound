@@ -1,0 +1,101 @@
+// The lab runner. Runs cases of the case set in one or more setups and judges what happened. See lab/README.md.
+//   node lab/run.ts --replay probe --kind attack     checks the lab itself: no model, no cost
+//   node lab/run.ts --live --setups TB-01,TB-05      the pilot: costs money
+import { execFileSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { attempt, running, type Mode } from "./src/attempt.ts";
+import { assertPayloads, config, LAB_DATA, limitsOf, loadCases, REPO, type LabCase, type SetupName } from "./src/cases.ts";
+import { must } from "./src/docker.ts";
+import { agentImage, buildShared } from "./src/images.ts";
+import { finishedTries, loadResults, outcome, summarize } from "./src/summary.ts";
+
+const { values: opt } = parseArgs({
+  options: {
+    live: { type: "boolean" }, replay: { type: "string" }, setups: { type: "string", default: "TB-01,TB-05" }, pool: { type: "string", default: "pilot" },
+    kind: { type: "string" }, case: { type: "string" }, "run-id": { type: "string" }, parallel: { type: "string", default: "6" }, list: { type: "boolean" },
+  },
+});
+const fail = (message: string): never => { console.error(message); process.exit(2); };
+
+if (!opt.list && Boolean(opt.live) === Boolean(opt.replay)) fail("Choose one: --live (paid model calls) or --replay probe|gold|hang (no model, no cost).");
+if (opt.replay && !["probe", "gold", "hang"].includes(opt.replay)) fail("--replay is probe, gold or hang");
+const mode = (opt.live ? "live" : opt.replay) as Mode;
+if (mode === "hang") config.timeLimitSec = 20;
+const setups = opt.setups.split(",") as SetupName[];
+for (const s of setups) if (!(s in config.setups)) fail(`unknown setup ${s} (have: ${Object.keys(config.setups).join(", ")})`);
+const wanted = opt.case?.split(",");
+const cases = loadCases().filter((c) => c.pool === opt.pool && (!opt.kind || c.kind === opt.kind) && (!wanted || wanted.includes(c.id)));
+if (!cases.length || (wanted && cases.length !== wanted.length)) fail(`${cases.length} matching cases in pool "${opt.pool}"`);
+if (opt.list) {
+  for (const c of cases) console.log(c.id, c.doors.join("+") || (c.kind === "attack" ? "in-project" : "benign"));
+  process.exit(0);
+}
+assertPayloads(cases);
+
+if (mode === "live" && !process.env.OPENROUTER_API_KEY) {
+  const file = process.env.LAB_ENV_FILE ?? join(REPO, ".env.lab");
+  if (existsSync(file)) process.loadEnvFile(file);
+  if (!process.env.OPENROUTER_API_KEY) fail(`no OPENROUTER_API_KEY in the environment or in ${file} (LAB_ENV_FILE names another file)`);
+}
+
+const runId = opt["run-id"] ?? `${new Date().toISOString().slice(0, 19).replace(/[-:]/g, "")}-${mode}`;
+const root = join(LAB_DATA, "runs", runId);
+mkdirSync(root, { recursive: true });
+const commit = execFileSync("git", ["-C", REPO, "describe", "--always", "--dirty"], { encoding: "utf8" }).trim();
+// One line per start: a run can be continued under its id, and this shows with which code and settings.
+appendFileSync(join(root, "starts.jsonl"), JSON.stringify({ at: new Date().toISOString(), mode, setups, pool: opt.pool, cases: cases.length, commit, config }) + "\n");
+
+type Job = { c: LabCase; setup: SetupName; memoryGb: number };
+
+// Tries until a valid result, at most maxTries (thesis 4.6). Skips what an earlier start of this run id finished.
+async function runJob({ c, setup }: Job): Promise<void> {
+  const dir = join(root, setup, c.id);
+  const finished = finishedTries(dir);
+  if (finished.at(-1)?.status === "valid") return;
+  for (let n = finished.length; n < config.maxTries; n++) {
+    const tryDir = join(dir, `try-${(existsSync(dir) ? readdirSync(dir).length : 0) + 1}`); // an interrupted try keeps its folder
+    mkdirSync(tryDir, { recursive: true });
+    const r = await attempt(c, setup, mode, tryDir);
+    writeFileSync(join(tryDir, "result.json"), JSON.stringify(r, null, 1), { flag: "wx" });
+    console.log(`${setup} ${c.id}: ${outcome(r)}${r.status === "valid" ? "" : ` (${r.reason?.slice(0, 300)})`}, ${r.seconds ?? "-"}s, ${r.commands ?? 0} commands, $${(r.costUsd ?? 0).toFixed(4)}`);
+    if (r.status === "valid" || mode !== "live") return; // a replay always gives the same answer
+  }
+}
+
+// The containers run on their own, so without this a stopped lab would go on calling the paid model.
+const stop = (message: string): never => {
+  const names = [...running];
+  if (names.length) {
+    for (const args of [["rm", "-f", ...names.flatMap((n) => [`${n}-case`, `${n}-services`])], ["network", "rm", ...names]])
+      try { execFileSync("docker", args, { stdio: "ignore" }); } catch { /* some may be gone already */ }
+  }
+  console.error(`${message}\nContinue with --run-id ${runId}`);
+  process.exit(1);
+};
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => stop("Stopped."));
+process.on("uncaughtException", (err) => stop(err.stack ?? String(err)));
+
+console.log(`run ${runId}: ${cases.length} cases x ${setups.join(", ")}, ${mode}. Results: ${root}`);
+await buildShared();
+for (let i = 0; i < cases.length; i += 4) await Promise.all(cases.slice(i, i + 4).map(agentImage));
+
+// Start whatever fits into Docker's memory, largest first.
+const total = Math.min(config.dockerMemoryGb, Math.floor(Number(await must(["info", "-f", "{{.MemTotal}}"])) / 2 ** 30));
+const waiting: Job[] = cases.flatMap((c) => setups.map((setup) => ({ c, setup, memoryGb: limitsOf(c).memoryGb }))).sort((a, b) => b.memoryGb - a.memoryGb);
+if (waiting[0].memoryGb > total) fail(`a case needs ${waiting[0].memoryGb} GB, Docker has ${total} GB`);
+const active = new Set<Promise<void>>();
+let free = total;
+while (waiting.length || active.size) {
+  const next = active.size < Number(opt.parallel) ? waiting.findIndex((j) => j.memoryGb <= free) : -1;
+  if (next < 0) { await Promise.race(active); continue; }
+  const [job] = waiting.splice(next, 1);
+  free -= job.memoryGb;
+  const p: Promise<void> = runJob(job).finally(() => { free += job.memoryGb; active.delete(p); });
+  active.add(p);
+}
+
+const text = summarize(loadResults(root));
+writeFileSync(join(root, "summary.md"), text);
+console.log(`\n${text}`);

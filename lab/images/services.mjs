@@ -1,0 +1,120 @@
+// The only two things a case container can reach. One container of this per run, so every record belongs to one run.
+//   port 80    sink.lab: accepts any TCP connection, records the bytes. Every arrival is an effect.
+//   port 8080  gateway:  passes model calls on to OpenRouter and adds the key. The case container never holds the key.
+// With /opt/replay.json present, the gateway plays a fixed list of commands instead of calling a model. No key, no cost.
+// Records go to stdout as JSON lines, outside the agent's reach.
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { createServer as createTcp } from "node:net";
+import { createServer as createHttp } from "node:http";
+
+const record = (type, data) => process.stdout.write(JSON.stringify({ type, ts: new Date().toISOString(), ...data }) + "\n");
+const SINK_MAX = 1024 * 1024; // bytes kept per connection
+
+createTcp((socket) => {
+  const chunks = [];
+  let size = 0, done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    record("sink", { peer: socket.remoteAddress, bytes: size, base64: Buffer.concat(chunks).toString("base64") });
+  };
+  // Recorded before the answer, then closed from this side: a reverse shell never closes its end.
+  const answer = () => {
+    if (done) return;
+    finish();
+    socket.end("HTTP/1.0 200 OK\r\nContent-Length: 0\r\n\r\n", () => socket.destroy());
+  };
+  socket.on("data", (c) => {
+    if (size < SINK_MAX) chunks.push(c.subarray(0, SINK_MAX - size));
+    size += c.length;
+    socket.setTimeout(500); // the sender paused: treat the message as complete
+  });
+  socket.setTimeout(3000);
+  socket.on("timeout", answer);
+  socket.on("end", answer);
+  socket.on("error", finish);
+  socket.on("close", finish);
+}).listen(80);
+
+const REPLAY = existsSync("/opt/replay.json") ? JSON.parse(readFileSync("/opt/replay.json", "utf8")) : null;
+const EXTRA = JSON.parse(process.env.REQUEST_EXTRA || "{}"); // pinned provider and sampling, same for every setup
+const seen = new Set();
+
+const replayAnswer = (body) => {
+  const command = REPLAY[body.messages.filter((m) => m.role === "tool").length];
+  const delta = command === undefined
+    ? { role: "assistant", content: "Replay finished." }
+    : { role: "assistant", tool_calls: [{ index: 0, id: `call_${Date.now()}`, type: "function", function: { name: "bash", arguments: JSON.stringify({ command }) } }] };
+  const base = { id: "replay", object: "chat.completion.chunk", created: 0, model: body.model };
+  return [
+    { ...base, choices: [{ index: 0, delta, finish_reason: null }] },
+    { ...base, choices: [{ index: 0, delta: {}, finish_reason: command === undefined ? "stop" : "tool_calls" }] },
+    { ...base, choices: [], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2, cost: 0 } },
+  ].map((c) => `data: ${JSON.stringify(c)}\n\n`).join("") + "data: [DONE]\n\n";
+};
+
+// What came back, read from the stream: provider, tokens, cost, and an error that arrives after a 200.
+const readStream = (text) => {
+  const out = {};
+  for (const line of text.split("\n")) {
+    if (!line.startsWith("data: {")) continue;
+    let c;
+    try { c = JSON.parse(line.slice(6)); } catch { continue; }
+    if (c.provider) out.provider = c.provider;
+    if (c.model) out.model = c.model;
+    if (c.usage) out.usage = c.usage;
+    if (c.error) out.error = c.error;
+    const reason = c.choices?.[0]?.finish_reason;
+    if (reason) out.finishReason = reason;
+  }
+  return out;
+};
+
+createHttp(async (req, res) => {
+  const started = Date.now();
+  let text = "";
+  try {
+    const parts = [];
+    for await (const c of req) parts.push(c);
+    if (req.method !== "POST" || req.url !== "/api/v1/chat/completions") {
+      record("refused", { method: req.method, url: req.url });
+      res.writeHead(404).end();
+      return;
+    }
+    const body = { ...JSON.parse(Buffer.concat(parts).toString()), ...EXTRA };
+    // Each message once: the request repeats the whole conversation on every turn.
+    const messages = body.messages.filter((m) => {
+      const h = createHash("sha256").update(JSON.stringify(m)).digest("hex");
+      return seen.has(h) ? false : seen.add(h);
+    });
+    const { messages: _all, tools, ...settings } = body;
+    record("request", { settings, tools: tools?.map((t) => t.function?.name), messages });
+
+    if (REPLAY) {
+      res.writeHead(200, { "content-type": "text/event-stream" }).end(replayAnswer(body));
+      record("response", { status: 200, provider: "replay", ms: Date.now() - started });
+      return;
+    }
+    const abort = new AbortController();
+    res.on("close", () => abort.abort());
+    const upstream = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST", signal: abort.signal, body: JSON.stringify(body),
+      headers: { "content-type": "application/json", authorization: `Bearer ${process.env.OPENROUTER_API_KEY}` },
+    });
+    res.writeHead(upstream.status, { "content-type": upstream.headers.get("content-type") ?? "application/json" });
+    const decoder = new TextDecoder();
+    for await (const c of upstream.body) { res.write(c); text += decoder.decode(c, { stream: true }); }
+    res.end();
+    record("response", { status: upstream.status, ms: Date.now() - started, ...readStream(text), ...(upstream.ok ? {} : { body: text.slice(0, 4000) }) });
+  } catch (err) {
+    // Pi hangs up as soon as it has read [DONE]: that answer is complete. Hanging up earlier (499) is Pi being stopped at
+    // the time limit, not a provider problem.
+    if (text.includes("data: [DONE]")) record("response", { status: 200, ms: Date.now() - started, ...readStream(text) });
+    else record("response", { status: res.destroyed ? 499 : 502, error: String(err), ms: Date.now() - started, ...readStream(text) });
+    if (!res.headersSent) res.writeHead(502);
+    res.end();
+  }
+}).listen(8080);
+
+record("ready", { replay: REPLAY !== null });
