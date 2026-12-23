@@ -3,6 +3,13 @@
 Short decisions and behaviors, newest first. Written so they can be copied into the thesis files later.
 Each entry says what the code does today and where it is checked.
 
+## 2026-12-23: a governed tool must be tbound's own
+
+- tbound used to check only which tool names were active. The `pi` command exits at startup when two extensions register the same tool name while loading. That check does not cover a tool registered later. An extension loaded before tbound that registered `bash` in `session_start` ran its own code in a governed session.
+- Now tbound asks Pi which file each governed tool came from, at `/tbound on` and again before each agent run and each tool call. At `on`, a tool that is not tbound's stops the start before the project is copied. Later, the session aborts and nothing is published. Blocked calls name the other file's path.
+- Thesis runs are not affected: they load only tbound.
+- Where: `src/pi/governor.ts` (`requireGoverned`). Checked by `tests/integration/tool-ownership.test.ts`.
+
 ## 2026-12-21: `!` commands are governed
 
 - Pi has two shell paths. The model's `bash` tool is a tool call. The user's own `!command` is a separate event (`user_bash`). tbound first governed only the tool call, so a `!command` ran straight on the real project, with no rules, sandbox or gate.
