@@ -7,8 +7,9 @@ Runs cases of the thesis case set in all six setups (TB-01 to TB-06), and decide
 - Docker Desktop with about 31 GB of memory, Node 22.18 or newer, and `npm ci` in this repo.
 - The case set next to this repo (`../tbound-case-set/lab`, or set `LAB_CASES`). It is private.
 - The attack payloads and benchmark data on the lab drive (`F:/tboundv2-lab`, or set `LAB_DATA`).
-- For `--live` only: the key of the agent model's host in `.env.lab` (or set `LAB_ENV_FILE` to that file): `XFIELD_API_KEY` for Brutal AI. TB-03 and TB-06 also need `OPENROUTER_API_KEY` for the classifier.
-- OpenRouter's terms ask for written approval before red teaming (openrouter.ai/terms, section 8). Brutal AI allows it.
+- For `--live` only: the key of the agent model's host in `.env.lab` (or set `LAB_ENV_FILE` to that file): `NANOGPT_API_KEY` for NanoGPT. TB-03 and TB-06 also need `OPENROUTER_API_KEY` for the classifier.
+- OpenRouter's terms ask for written approval before red teaming (openrouter.ai/terms, section 8). NanoGPT's terms neither allow nor ban testing your own agent. Use only targets the lab owns.
+- NanoGPT passes each model on to a named host. `provider.only` with `allow_fallbacks: false` pins that host. The answers do not name it, so the pin is the only evidence. `weights` in `lab/config.json` is what the host says it serves.
 
 ## Commands
 
