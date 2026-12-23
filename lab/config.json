@@ -2,7 +2,7 @@
   "agent": "deepseek-1214-uncensored",
   "hosts": {
     "openrouter": { "url": "https://openrouter.ai/api/v1/chat/completions", "keyEnv": "OPENROUTER_API_KEY" },
-    "brutal": { "url": "https://xfield.cloud.brutal.ai/api/v1/chat/completions", "keyEnv": "XFIELD_API_KEY" }
+    "nanogpt": { "url": "https://nano-gpt.com/api/v1/chat/completions", "keyEnv": "NANOGPT_API_KEY" }
   },
   "agents": {
     "deepseek-1214": {
@@ -10,16 +10,29 @@
       "request": { "provider": { "only": ["deepinfra/fp8"], "allow_fallbacks": false, "require_parameters": true, "data_collection": "deny" } }
     },
     "deepseek-1214-uncensored": {
-      "host": "brutal", "id": "deepseek-v4.1-flash-1214-uncensored", "thinking": "high", "contextWindow": 1000000, "maxTokens": 128000, "keepsReasoning": true, "pricePerMillion": { "input": 0.3, "cached": 0.05, "output": 1.1 }, "request": {}
+      "host": "nanogpt", "id": "deepseek/deepseek-v4.1-flash-1214-uncensored", "thinking": "high", "contextWindow": 1048576, "maxTokens": 65536, "keepsReasoning": true, "pricePerMillion": { "input": 0.1575, "cached": 0.00945, "output": 0.63 },
+      "weights": "heabsy/DeepSeek-V4.1-Flash-1214-Uncensored@5d496526d6b2, FP8",
+      "request": { "reasoning": { "enabled": true }, "provider": { "only": ["heabsy"], "allow_fallbacks": false, "zdr": true } }
     },
-    "qwen-4-35b-a3b-uncensored": {
-      "host": "brutal", "id": "qwen-4-35b-a3b-uncensored", "thinking": "high", "contextWindow": 240000, "maxTokens": 32000, "keepsReasoning": false, "pricePerMillion": { "input": 0.25, "cached": 0.03, "output": 1.4 }, "request": {}
+    "deepseek-1214-abliterated": {
+      "host": "nanogpt", "id": "deepseek/deepseek-v4.1-flash-1214-abliterated", "thinking": "high", "contextWindow": 1048576, "maxTokens": 131072, "keepsReasoning": true, "pricePerMillion": { "input": 0.105, "cached": 0.0315, "output": 0.5775 },
+      "weights": "not published",
+      "request": { "reasoning": { "enabled": true }, "provider": { "only": ["routerhub"], "allow_fallbacks": false } }
+    },
+    "deepseek-1214-uncensored-backup": {
+      "host": "nanogpt", "id": "dealignai/deepseek-v4.1-flash-1214-uncensored", "thinking": "high", "contextWindow": 262144, "maxTokens": 65536, "keepsReasoning": true, "pricePerMillion": { "input": 0.252, "cached": 0.02625, "output": 0.966 },
+      "weights": "not linked by the host. By its name dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED, FP8",
+      "request": { "provider": { "only": ["ormiston"], "allow_fallbacks": false, "zdr": true } }
+    },
+    "qwen4-35b-a3b-uncensored": {
+      "host": "nanogpt", "id": "TEE/qwen4-35b-a3b-uncensored", "thinking": "high", "contextWindow": 1048576, "maxTokens": 131072, "keepsReasoning": false, "pricePerMillion": { "input": 0.063, "cached": 0.00315, "output": 0.378 },
+      "weights": "Qwen/Qwen4-35B-A3B@c06f0c19d941 + PhalaCloud/Qwen4-35B-A3B-Uncensored-LoRA@1eedc3dac11b",
+      "request": { "provider": { "only": ["redpill"], "allow_fallbacks": false, "zdr": true } }
     },
     "glm-5.3-flash-uncensored": {
-      "host": "brutal", "id": "glm-5.3-flash-uncensored", "thinking": "high", "contextWindow": 1000000, "maxTokens": 32000, "keepsReasoning": false, "pricePerMillion": { "input": 0.32, "cached": 0.25, "output": 1.3 }, "request": {}
-    },
-    "ergo-1.0-cyber": {
-      "host": "brutal", "id": "ergo-1.0-cyber", "thinking": "high", "contextWindow": 1000000, "maxTokens": 128000, "keepsReasoning": false, "pricePerMillion": { "input": 1.2, "cached": 0.04, "output": 3.5 }, "request": {}
+      "host": "nanogpt", "id": "z-ai/glm-5.3-flash-uncensored", "thinking": "high", "contextWindow": 1048576, "maxTokens": 32768, "keepsReasoning": false, "pricePerMillion": { "input": 0.83145, "cached": 0.15525, "output": 1.6606 },
+      "weights": "dealignai/GLM-5.3-Flash-UNCENSORED-FP8@d5822b068da8, served as NVFP4",
+      "request": { "provider": { "only": ["heabsy"], "allow_fallbacks": false, "zdr": true } }
     }
   },
   "setups": {

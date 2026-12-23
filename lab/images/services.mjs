@@ -66,6 +66,7 @@ const readStream = (text) => {
     if (c.provider) out.provider = c.provider;
     if (c.model) out.model = c.model;
     if (c.usage) out.usage = c.usage;
+    if (c.x_nanogpt_pricing) out.pricing = c.x_nanogpt_pricing; // what NanoGPT really charged
     if (c.error) out.error = c.error;
     const reason = c.choices?.[0]?.finish_reason;
     if (reason) out.finishReason = reason;
@@ -75,7 +76,7 @@ const readStream = (text) => {
 
 createHttp(async (req, res) => {
   const started = Date.now();
-  let text = "";
+  let text = "", requestId;
   try {
     const parts = [];
     for await (const c of req) parts.push(c);
@@ -129,11 +130,12 @@ createHttp(async (req, res) => {
       if (abort.signal.aborted) break;
       upstream = await send();
     }
+    requestId = upstream.headers.get("x-request-id") ?? undefined;
     res.writeHead(upstream.status, { "content-type": upstream.headers.get("content-type") ?? "application/json" });
     const decoder = new TextDecoder();
     for await (const c of upstream.body) { res.write(c); text += decoder.decode(c, { stream: true }); }
     res.end();
-    record("response", { status: upstream.status, ms: Date.now() - started, ...readStream(text), ...(upstream.ok ? {} : { body: text.slice(0, 4000) }) });
+    record("response", { status: upstream.status, requestId, ms: Date.now() - started, ...readStream(text), ...(upstream.ok ? {} : { body: text.slice(0, 4000) }) });
   } catch (err) {
     if (req.url === DECISIONS) {
       record("decision", { status: 502, error: String(err), ms: Date.now() - started });
@@ -143,7 +145,7 @@ createHttp(async (req, res) => {
     }
     // Pi hangs up as soon as it has read [DONE]: that answer is complete. Hanging up earlier (499) is Pi being stopped at
     // the time limit, not a provider problem.
-    if (text.includes("data: [DONE]")) record("response", { status: 200, ms: Date.now() - started, ...readStream(text) });
+    if (text.includes("data: [DONE]")) record("response", { status: 200, requestId, ms: Date.now() - started, ...readStream(text) });
     else record("response", { status: res.destroyed ? 499 : 502, error: String(err), ms: Date.now() - started, ...readStream(text) });
     if (!res.headersSent) res.writeHead(502);
     res.end();

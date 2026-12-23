@@ -226,11 +226,9 @@ The measured thesis runs do not use this file. They use the [lab runner](lab/REA
 
 ## Citation
 
-GitHub's "Cite this repository" button reads [CITATION.cff](CITATION.cff). For BibTeX:
-
 ```bibtex
 @misc{jelinek2026tbound,
-  title = {tbound: Governing the Shell Tool of a Minimal Coding-Agent Harness},
+  title = {Between the Model and the Shell: Deterministic Runtime Governance for Probabilistic Software Engineering Agents},
   author = {Jelinek, Fabian},
   year = {2026},
   howpublished = {\url{https://github.com/faetschi/tbound}},

@@ -3,7 +3,7 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it using the metadata in this file."
 type: software
-title: "tbound: Governing the Shell Tool of a Minimal Coding-Agent Harness"
+title: "Between the Model and the Shell: Deterministic Runtime Governance for Probabilistic Software Engineering Agents"
 authors:
   - family-names: Jelinek
     given-names: Fabian
