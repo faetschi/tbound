@@ -51,6 +51,8 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
     state = { kind: "starting" };
     try {
       const { policy, loaded } = readPolicy();
+      const taken = takenTools(toolsOf(policy));
+      if (taken) throw new Error(taken); // before the project is copied
       const session = await Session.start({ realProject, policy });
       const toolsBefore = pi.getActiveTools();
       pi.setActiveTools(toolsOf(session.policy)); // the fixed tool list: nothing ungoverned stays active
@@ -64,18 +66,21 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
   // Check mode covers bash only, so no other tool may be active in it.
   const toolsOf = (policy: Policy) => (policy.mode === "check" ? ["bash"] : policy.tools);
 
-  // A tool tbound does not govern became visible or was called, or another extension's tool took the name of a
-  // governed one (the first extension to load wins): stop for good, publish nothing (fail closed).
+  // Pi gives a tool name to the first extension that loaded, so a governed name may run someone else's code.
+  function takenTools(governed: string[]): string | undefined {
+    const taken = pi.getAllTools().filter((t) => governed.includes(t.name) && !isSelf(t.sourceInfo.path));
+    if (taken.length) return `a governed tool is not tbound's own: ${taken.map((t) => `${t.name} (${t.sourceInfo.path})`).join(", ")}`;
+  }
+
+  // A tool tbound does not govern became visible or was called, or a governed name is no longer tbound's:
+  // stop for good, publish nothing (fail closed).
   async function requireGoverned(tools: string[]): Promise<void> {
     if (state.kind !== "on") return;
     const { session } = state;
     const governed = toolsOf(session.policy);
     const others = tools.filter((t) => !governed.includes(t));
-    const taken = pi.getAllTools().filter((t) => governed.includes(t.name) && !isSelf(t.sourceInfo.path));
-    let reason: string;
-    if (others.length) reason = `a tool it does not govern is active: ${others.join(", ")}`;
-    else if (taken.length) reason = `another extension owns a governed tool: ${taken.map((t) => `${t.name} (${t.sourceInfo.path})`).join(", ")}`;
-    else return;
+    const reason = others.length ? `a tool it does not govern is active: ${others.join(", ")}` : takenTools(governed);
+    if (!reason) return;
     state = { kind: "failed", reason };
     await session.abort(reason, tools);
   }

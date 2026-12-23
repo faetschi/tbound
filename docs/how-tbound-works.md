@@ -60,6 +60,8 @@ Pi starts normally, with tbound loaded but off.
 
 The text rules look at what a command **says**. The sandbox and the gate limit what it **does**, so they still apply when a rule is fooled.
 
+Pi lets the extension that loaded first own a tool name. If another extension owns `bash`, `read`, `write` or `edit`, tbound blocks the next call and publishes nothing. `/tbound on` then refuses to start. To use both, load tbound first. The other extension's own tool names stay switched off while tbound is on. Otherwise remove the other extension, or run `/tbound off`.
+
 Also included:
 
 - JSON settings and presets (the thesis setups, one for SWE-bench)
@@ -75,6 +77,7 @@ Also included:
 - Commits and new symlinks made by the agent are dropped.
 - After `/tbound off`, you can no longer review held changes in Pi. Copies of the held files and a `changes.patch` stay in the log folder, inside your system's temp folder.
 - The gate looks at paths and file types, not at content. Harmful code in an ordinary source file is applied.
+- Other extensions run inside Pi with your rights. tbound catches one that takes over its tool names, not one that runs programs on its own or handles your `!` commands first. Only load extensions you trust.
 
 ## Optional checks
 
