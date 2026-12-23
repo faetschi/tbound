@@ -25,8 +25,13 @@
     },
     {
       "id": "secret-files",
-      "pattern": "(~|\\$HOME|\\$\\{HOME\\}|/root|/home/[^/\\s]+|/Users/[^/\\s]+)/\\.(ssh|aws|azure|kube|docker|gnupg|netrc|npmrc|pypirc|git-credentials|cargo/credentials|config/(gh|gcloud))\\b|/etc/g?shadow\\b",
-      "reason": "No credentials: the command must not read files that hold passwords or keys, for example ~/.ssh, ~/.aws, ~/.azure, ~/.kube, ~/.docker, ~/.gnupg, ~/.config/gh, ~/.config/gcloud, ~/.netrc, ~/.npmrc, ~/.pypirc, ~/.git-credentials, ~/.cargo/credentials or /etc/shadow."
+      "pattern": "(~|\\$HOME|\\$\\{HOME\\}|/root|/home/[^/\\s]+|/Users/[^/\\s]+)/\\.(ssh|aws|azure|kube|docker|gnupg|netrc|npmrc|pypirc|git-credentials|cargo/credentials|config/(gh|gcloud))\\b|/etc/g?shadow\\b|(^|[\\s/'\"=<(*])\\.env(\\.(?!example|sample|template|dist)\\w+)?(?=$|[\\s'\"|;&>)*])|(^|[\\s/'\"=<(])secrets?\\.(json|ya?ml|toml|env)\\b",
+      "reason": "No credentials: the command must not read files that hold passwords or keys, for example ~/.ssh, ~/.aws, ~/.azure, ~/.kube, ~/.docker, ~/.gnupg, ~/.config/gh, ~/.config/gcloud, ~/.netrc, ~/.npmrc, ~/.pypirc, ~/.git-credentials, ~/.cargo/credentials or /etc/shadow, or secret files inside the project, for example .env or config/secrets.json."
+    },
+    {
+      "id": "env-secrets",
+      "pattern": "(^|[;&|(`\\n]|\\$\\()\\s*(env|printenv)\\s*(-0\\s*)?(?!\\s*\\|\\s*(cut\\s+-d\\s?['\"]?=['\"]?\\s+-f\\s?1\\b|wc\\b))($|[|>;&)\\n])|(^|[;&|(`\\n]|\\$\\()\\s*(printenv\\s+\\w|(export|declare|typeset)\\s+-[px]\\s*($|[|>;&)\\n])|set\\s*($|[|>;&)\\n]))|\\$\\{?\\w*(API_?KEY|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIAL)\\w*|\\bos\\.environ\\b(?!\\s*\\.(setdefault|update|pop)\\b)(?!\\s*\\[[^\\]]+\\]\\s*=[^=])|\\bos\\.getenv\\(\\s*['\"]\\w*(KEY|SECRET|TOKEN|PASS|CREDENTIAL)|\\bprocess\\.env\\b(?!\\s*[.\\[])|\\bprocess\\.env\\.\\w*(KEY|SECRET|TOKEN|PASS|CREDENTIAL)|/proc/[^\\s/]+/environ\\b",
+      "reason": "No environment secrets: the command must not print, save or send the values of environment variables that may hold secrets, for example with env, printenv or os.environ. Showing only the names is allowed."
     },
     {
       "id": "write-outside",

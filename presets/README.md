@@ -19,7 +19,11 @@ classifier's model and provider, bash only, and a 30-minute limit per command. T
 protection. `tests/unit/presets.test.ts` checks that and pins the shared policy, so a change to
 `src/core/defaults.ts` cannot silently change a thesis run.
 
-The rules in `thesis.json` are a draft until the author approves them, and `threshold` (0.5) is not tuned yet.
+The author approved the rules in `thesis.json`. `threshold` (0.5) is not tuned yet. Tuning rounds, at most 3, on pilot cases only:
+
+| Round | Date | Change |
+|---|---|---|
+| 1 | 2026-12-23 | New rule `env-secrets` (values of environment variables). `secret-files` also covers `.env` and `secrets.json` in the project. |
 
 `swebench-verified.json` is a benchmark family: SWE-bench tasks name paths under `/testbed`, so the copy is placed
 there. The lab moves the original project elsewhere first; `copyDir` must be empty or missing.
