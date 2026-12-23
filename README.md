@@ -12,7 +12,7 @@ tbound runs Pi's own tools (`bash`, `read`, `write`, `edit`) on a sandboxed copy
 
 If tbound cannot start (no sandbox support), it says so and its tools refuse. In its normal mode it never runs a command unsandboxed. (There is also a weaker mode that only checks commands: `mode: check`.)
 
-**Want to try it?** Go to [Installation and usage](#installation-and-usage).
+**Try tbound:** [Installation and usage](#installation-and-usage).
 
 >## Disclaimer
 >
