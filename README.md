@@ -172,7 +172,7 @@ pi install /opt/tbound
 **4. Start Pi.** tbound is now loaded every time, but off until you turn it on.
 
 ```bash
-cd "$(/opt/tbound/scripts/new-playground.sh)" && pi   # a new example project
+cd "$(bash /opt/tbound/scripts/new-playground.sh)" && pi   # a new example project
 cd /path/to/your/project && pi                        # or your own project
 ```
 
