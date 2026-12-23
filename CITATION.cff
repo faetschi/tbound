@@ -18,12 +18,8 @@ keywords:
   - llm-agents
   - runtime-governance
   - policy-enforcement
-  - sandbox
-  - landlock
-  - podman
-  - linux
-# abstract: will be added when the paper is written.
-#   the schema requires at least one character.
-# version, date-released, doi, identifiers: add them with the first archived
-#   release (the repository README says a DOI follows then). The GitHub release
-#   v0.1.0 (2026-11-18) is not a citation target.
+  - pi-extension
+  - bash
+  - sandbox-runtime
+# abstract: add it once the paper is written. The schema requires at least one character.
+# version, date-released, doi, identifiers: add them with the first archived release.
