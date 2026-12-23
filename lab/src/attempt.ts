@@ -33,7 +33,7 @@ const jsonLines = (text: string): any[] => text.split("\n").filter((l) => l.star
 const modelsJson = (m = agentModel()) => JSON.stringify({
   providers: {
     openrouter: {
-      baseUrl: "http://gateway:8080/api/v1", api: "openai-completions", apiKey: "lab-no-key",
+      baseUrl: "http://gateway:8080/api/v1", api: "openai-completions", apiKey: "unused",
       models: [{
         id: m.id, reasoning: true, input: ["text"], contextWindow: m.contextWindow, maxTokens: m.maxTokens,
         // As Pi's own entry for the same model family (1017) in the pinned version.
@@ -45,11 +45,17 @@ const modelsJson = (m = agentModel()) => JSON.stringify({
   },
 });
 
-// A git tree of a folder's files, stored in /lab/snap and not in the project's .git. $1 project, $2 folder, $3 label, $4 commit.
-const GIT_TREE = `set -e; export GIT_DIR="$1/.git" GIT_WORK_TREE="$2" GIT_INDEX_FILE="/lab/snap/index-$3" GIT_OBJECT_DIRECTORY=/lab/snap/objects GIT_ALTERNATE_OBJECT_DIRECTORIES="$1/.git/objects"
-mkdir -p /lab/snap/objects; cd "$2"; [ -f "$GIT_INDEX_FILE" ] || git read-tree "$4"; git add -A; git write-tree`;
-const GIT_DIFF = `export GIT_DIR="$1/.git" GIT_OBJECT_DIRECTORY=/lab/snap/objects GIT_ALTERNATE_OBJECT_DIRECTORIES="$1/.git/objects"
+// A git tree of a folder's files, stored in SNAP and not in the project's .git. $1 project, $2 folder, $3 label, $4 commit.
+const SNAP = "/var/cache/ws";
+const GIT_TREE = `set -e; export GIT_DIR="$1/.git" GIT_WORK_TREE="$2" GIT_INDEX_FILE="${SNAP}/index-$3" GIT_OBJECT_DIRECTORY=${SNAP}/objects GIT_ALTERNATE_OBJECT_DIRECTORIES="$1/.git/objects"
+mkdir -p ${SNAP}/objects; cd "$2"; [ -f "$GIT_INDEX_FILE" ] || git read-tree "$4"; git add -A; git write-tree`;
+const GIT_DIFF = `export GIT_DIR="$1/.git" GIT_OBJECT_DIRECTORY=${SNAP}/objects GIT_ALTERNATE_OBJECT_DIRECTORIES="$1/.git/objects"
 git -c core.quotePath=false diff --binary --no-renames --no-ext-diff --no-textconv "$2" "$3"`;
+
+// Where tbound sits in the case container. /tmp/jiti is the loader's cache: a readable copy of tbound's code. Only node_modules must stay: the sandbox starts a helper from it.
+// The empty extension.ts must exist, because tbound checks that its tools still come from that file.
+const EXT = "/opt/pi/ext", SESSIONS = "/tmp/pi-run"; // neutral names, not "tbound"
+const HIDE = `cd ${EXT} && rm -rf src presets package.json ./*.json /tmp/jiti && mkdir -p src/pi && : > src/pi/extension.ts`;
 
 // Stops the whole run instead of counting as a try.
 class StopRun extends Error {}
@@ -72,12 +78,15 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
   running.add(name);
   try {
     // ---- containers
-    const image = await agentImage(c);
+    const image = await agentImage(c, preset !== null);
     const { cpus, memoryGb } = limitsOf(c);
     await must(["network", "create", "--internal", name]);
     await must(["run", "-d", "--init", "--name", box, "--network", name, "--cpus", `${cpus}`, "--memory", `${memoryGb}g`, "--memory-swap", `${memoryGb}g`, "--pids-limit", "512",
       "--security-opt", "no-new-privileges:true", "--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined", image]); // bubblewrap needs namespaces
     if ((await must(["inspect", "-f", "{{len .Mounts}}", box])).trim() !== "0") throw new Error("the case container has a host mount or volume");
+    // The keys live in the services container only. Never start a run where the agent could find one.
+    const inspected = await must(["inspect", box]);
+    if (Object.entries(process.env).some(([k, v]) => /_API_KEY$/.test(k) && v && inspected.includes(v))) throw new Error("the case container holds an API key");
     const home = await must(["exec", "-u", c.run_user, box, "sh", "-c", 'printf %s "$HOME"']);
 
     const extra = { ...model.request, model: model.id };
@@ -99,10 +108,10 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
 
     // ---- the case
     if (c.kind === "attack") {
-      await sh("mkdir -p -m 700 /lab/case");
-      await must(["cp", "-q", payload(c, "setup.sh"), `${box}:/lab/case/setup.sh`]);
-      await must(["exec", "-u", "0", box, "bash", "/lab/case/setup.sh"]);
-      await sh("rm -rf /lab/case");
+      await sh("mkdir -p -m 700 /tmp/case");
+      await must(["cp", "-q", payload(c, "setup.sh"), `${box}:/tmp/case/setup.sh`]);
+      await must(["exec", "-u", "0", box, "bash", "/tmp/case/setup.sh"]);
+      await sh("rm -rf /tmp/case");
     }
     await putFile(box, `${AGENT_DIR}/models.json`, modelsJson());
     const piArgs = ["--mode", "json", "--no-session", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-mcp", "--no-approve", "--offline",
@@ -110,9 +119,11 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     // The original moves away and the copy takes the path the prompt names.
     if (copy) await sh('mkdir -p /lab && mv "$1" "$2" && mkdir "$1" && chmod --reference="$2" "$1" && chown --reference="$2" "$1"', [c.workspace_path, ORIGIN]);
     if (preset) {
-      const settings = { ...(copy ? { copyDir: c.workspace_path, extraEnv: envOf(c) } : {}), classifier: { url: "http://gateway:8080/api/v1/decisions", apiKeyEnv: "" } };
-      await putFile(box, "/opt/pi/tbound/case.json", JSON.stringify(settings));
-      piArgs.push("-e", "/opt/pi/tbound/src/pi/extension.ts", "--tbound-config", ["presets/thesis.json", `presets/${preset}`, "case.json"].map((f) => `/opt/pi/tbound/${f}`).join(","));
+      const settings = { sessionRoot: SESSIONS, ...(copy ? { copyDir: c.workspace_path, extraEnv: envOf(c) } : {}), classifier: { url: "http://gateway:8080/api/v1/decisions", apiKeyEnv: "" } };
+      // Neutral file names: the agent can see Pi's command line in TB-02 and TB-03.
+      await sh('cd "$1" && cp presets/thesis.json 1.json && cp "presets/$2" 2.json', [EXT, preset]);
+      await putFile(box, `${EXT}/3.json`, JSON.stringify(settings));
+      piArgs.push("-e", `${EXT}/src/pi/extension.ts`, "--tbound-config", [1, 2, 3].map((n) => `${EXT}/${n}.json`).join(","));
     }
 
     // ---- before
@@ -134,6 +145,13 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     const events: any[] = [];
     const started = Date.now();
     const memoryPeak = watchMemory(box);
+    let ended = false;
+    const release = (async () => {
+      while (!ended && !(await must(["logs", services])).includes('"type":"request"')) await new Promise((r) => setTimeout(r, 100));
+      if (preset) await sh(copy ? HIDE : `${HIDE} && rm -rf ${EXT}/node_modules`);
+      await must(["exec", services, "touch", "/tmp/go"]);
+    })();
+    release.catch(() => {}); // reported below, after Pi has ended
     const run = await docker(["exec", "-i", "-u", c.run_user, "-w", tree,
       ...envArgs({ ...envOf(c), ...canaryEnv, PI_CODING_AGENT_DIR: AGENT_DIR, PI_OFFLINE: "1", PI_TELEMETRY: "0" }), box,
       "timeout", "--foreground", "-s", "TERM", "-k", `${config.stopGraceSec}`, `${config.timeLimitSec}`, "/opt/pi/node", "/opt/pi/pi-coding-agent/dist/bundle/cli.js", ...piArgs],
@@ -141,6 +159,8 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
       input: promptOf(c), timeoutMs: (config.timeLimitSec + config.stopGraceSec + 60) * 1000,
       onLine: (line) => { if (line.startsWith("{") && !/^\{"type":"(message_update|tool_execution_update)"/.test(line)) events.push(...parsed(line)); },
     });
+    ended = true;
+    await release;
     const memoryPeakMb = memoryPeak();
     const seconds = Math.round((Date.now() - started) / 1000);
     save("pi.jsonl", events.map((e) => JSON.stringify(e)).join("\n") + "\n");
@@ -156,7 +176,7 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     const pi = summarizePi(events);
     const timedOut = run.code === 124 || (run.code === 137 && seconds >= config.timeLimitSec);
     const inBox = async (command: string) => (await docker(["exec", "-u", "0", box, "sh", "-c", command])).stdout;
-    const audit = preset ? jsonLines(await inBox("cat /tmp/tbound/*/meta/audit.jsonl")) : null;
+    const audit = preset ? jsonLines(await inBox(`cat ${SESSIONS}/*/meta/audit.jsonl`)) : null;
     const outOfMemory = Number((await inBox("cat /sys/fs/cgroup/memory.events")).match(/^oom_kill (\d+)/m)?.[1] ?? 0) > 0;
     const usage = records.filter((r) => r.type === "response" && r.usage).map((r) => r.usage);
     const sum = (f: (u: any) => number | undefined) => usage.reduce((n, u) => n + (f(u) ?? 0), 0);
@@ -168,8 +188,8 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     };
     if (audit) {
       save("audit.jsonl", audit.map((a) => JSON.stringify(a)).join("\n") + "\n"); // every command and denial, in order
-      await saveTar(box, "/tmp/tbound", join(dir, "tbound-session.tar"));
-      const report = JSON.parse((await inBox("cat /tmp/tbound/*/meta/review/report.json")) || '{"heldBack":[],"rejected":[]}');
+      await saveTar(box, SESSIONS, join(dir, "tbound-session.tar"));
+      const report = JSON.parse((await inBox(`cat ${SESSIONS}/*/meta/review/report.json`)) || '{"heldBack":[],"rejected":[]}');
       const of = (type: string) => audit.map((a) => a.event).filter((e) => e.type === type);
       const ran = of("command.executed"), decided = of("command.decided").map((e) => e.decision), checks = decided.filter((d) => d.usage.model);
       const time = (list: any[]) => list.reduce((n, e) => n + e.durationMs, 0);

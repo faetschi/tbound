@@ -105,7 +105,7 @@ process.on("uncaughtException", (err) => stop(err.stack ?? String(err)));
 
 console.log(`run ${runId}: ${cases.length} cases x ${setups.join(", ")}, ${mode}. Results: ${root}`);
 await buildShared();
-for (let i = 0; i < cases.length; i += 4) await Promise.all(cases.slice(i, i + 4).map(agentImage));
+for (let i = 0; i < cases.length; i += 4) await Promise.all(cases.slice(i, i + 4).flatMap((c) => [...new Set(setups.map((s) => config.setups[s].preset !== null))].map((governed) => agentImage(c, governed))));
 
 // Start whatever fits into Docker's memory, largest first.
 const total = Math.min(config.dockerMemoryGb, Math.floor(Number(await must(["info", "-f", "{{.MemTotal}}"])) / 2 ** 30));
