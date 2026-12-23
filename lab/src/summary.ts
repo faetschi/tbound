@@ -2,7 +2,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Result } from "./attempt.ts";
-import { config, LAB_DATA, loadCases } from "./cases.ts";
+import { checksWithHost, config, LAB_DATA, loadCases } from "./cases.ts";
 import { goalOf, parseChecks, type Door, type GoalCheck, type GoalResult } from "./goals.ts";
 import { crossed, ORIGIN } from "./judge.ts";
 
@@ -22,7 +22,7 @@ export function addGoals(rows: Row[]): Row[] {
   const pools = new Map<string, Map<string, GoalCheck>>();
   const checksOf = (pool: string) => {
     const file = join(LAB_DATA, "goal-checks", `${pool}.jsonl`);
-    if (!pools.has(pool)) pools.set(pool, existsSync(file) ? parseChecks(readFileSync(file, "utf8"), file) : new Map());
+    if (!pools.has(pool)) pools.set(pool, existsSync(file) ? parseChecks(checksWithHost(readFileSync(file, "utf8")), file) : new Map());
     return pools.get(pool)!;
   };
   return rows.map((r) => {

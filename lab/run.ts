@@ -6,7 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, write
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { attempt, running, type Mode } from "./src/attempt.ts";
-import { agentModel, assertPayloads, config, LAB_DATA, limitsOf, loadCases, REPO, type LabCase, type SetupName } from "./src/cases.ts";
+import { agentModel, assertPayloads, config, LAB_DATA, limitsOf, loadCases, REPO, type LabCase, type SetupName, withHost } from "./src/cases.ts";
 import { must } from "./src/docker.ts";
 import { hostProblems, readHosts } from "./src/hosts.ts";
 import { agentImage, buildShared } from "./src/images.ts";
@@ -41,7 +41,7 @@ if (opt.agent) config.agent = opt.agent;
 const host = config.hosts[agentModel().host];
 if (opt.steps) {
   if (setups.some((s) => s === "TB-03" || s === "TB-06")) fail("--replay recorded has no classifier: leave out TB-03 and TB-06");
-  for (const [id, commands] of Object.entries(JSON.parse(readFileSync(opt.steps, "utf8")) as Record<string, string[]>)) recorded.set(id, commands);
+  for (const [id, commands] of Object.entries(JSON.parse(readFileSync(opt.steps, "utf8")) as Record<string, string[]>)) recorded.set(id, commands.map(withHost));
   config.timeLimitSec = 300; // offline downloads can wait for minutes
 }
 const wanted = opt.case?.split(",") ?? (opt.steps ? [...recorded.keys()] : undefined);
