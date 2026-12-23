@@ -62,7 +62,7 @@ Pi starts normally, with tbound loaded but off.
 
 | Method | What it does | When it acts |
 | --- | --- | --- |
-| Fixed tool list | Only `bash`, `read`, `write`, `edit` are active | At `/tbound on` |
+| Fixed tool list | Only `bash`, `read`, `write`, `edit` are active, and each must be tbound's own | At `/tbound on`, checked again before each run and tool call |
 | Text rules | Deny commands that match 4 patterns: network tools, starting a web server, secret files in your home folder, files that act later. A setting can allow all commands instead | Before a `bash` command |
 | Project copy and clean environment | The model works on a copy, and your keys are not passed in | The whole session |
 | OS sandbox | Limits reading, writing and network, plus run time and output size | While a command runs |

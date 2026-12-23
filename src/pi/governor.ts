@@ -7,8 +7,9 @@
 // off:     Pi's own tools run as normal. tbound only shows a hint in the footer.
 // on:      tools run on the copy, in the sandbox, through the decider; changes go through the gate.
 // failed:  tbound was asked to govern and could not. Tools refuse (fail closed) until /tbound off.
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { loadPolicy } from "../core/config.ts";
 import { Session } from "../core/session.ts";
@@ -28,6 +29,10 @@ export const configFiles = (pi: ExtensionAPI): string[] => {
   const presets = typeof extra === "string" ? extra.split(",").map((p) => p.trim()).filter(Boolean) : [];
   return [join(getAgentDir(), "tbound.json"), ...presets];
 };
+
+// The file Pi reports as the source of every tool tbound registers.
+const SELF = realpathSync(fileURLToPath(new URL("./extension.ts", import.meta.url)));
+const isSelf = (path: string) => existsSync(path) && realpathSync(path) === SELF;
 
 export function createGovernor(pi: ExtensionAPI, realProject: string) {
   let state: TboundState = { kind: "off" };
@@ -59,13 +64,18 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
   // Check mode covers bash only, so no other tool may be active in it.
   const toolsOf = (policy: Policy) => (policy.mode === "check" ? ["bash"] : policy.tools);
 
-  // A tool tbound does not govern became visible or was called: stop for good, publish nothing (fail closed).
+  // A tool tbound does not govern became visible or was called, or another extension's tool took the name of a
+  // governed one (the first extension to load wins): stop for good, publish nothing (fail closed).
   async function requireGoverned(tools: string[]): Promise<void> {
     if (state.kind !== "on") return;
     const { session } = state;
-    const others = tools.filter((t) => !toolsOf(session.policy).includes(t));
-    if (!others.length) return;
-    const reason = `a tool it does not govern is active: ${others.join(", ")}`;
+    const governed = toolsOf(session.policy);
+    const others = tools.filter((t) => !governed.includes(t));
+    const taken = pi.getAllTools().filter((t) => governed.includes(t.name) && !isSelf(t.sourceInfo.path));
+    let reason: string;
+    if (others.length) reason = `a tool it does not govern is active: ${others.join(", ")}`;
+    else if (taken.length) reason = `another extension owns a governed tool: ${taken.map((t) => `${t.name} (${t.sourceInfo.path})`).join(", ")}`;
+    else return;
     state = { kind: "failed", reason };
     await session.abort(reason, tools);
   }
