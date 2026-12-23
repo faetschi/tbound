@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import tbound from "../../src/pi/extension.ts";
 import { createGovernor } from "../../src/pi/governor.ts";
 import { registerGovernedTools } from "../../src/pi/tools.ts";
 
@@ -45,4 +46,42 @@ it("a tool tbound does not govern stops the session, and then nothing runs", asy
   expect(t.governor.state).toMatchObject({ kind: "failed", reason: expect.stringContaining("write") });
   expect(await t.call("bash", { command: "ls" })).toMatchObject({ block: true });
   expect(t.audit()).toContain('"session.aborted"');
+});
+
+// The whole extension, as Pi loads it: what a tool call meets right after session start.
+async function launch(flag?: string, userSettings?: string) {
+  const fs = await import("node:fs");
+  vi.stubEnv("PI_CODING_AGENT_DIR", join(root, "agent"));
+  vi.stubEnv("TBOUND_CONFIG", "");
+  if (userSettings !== undefined) {
+    fs.mkdirSync(join(root, "agent"));
+    writeFileSync(join(root, "agent", "tbound.json"), userSettings);
+  }
+  const handlers: Record<string, (event: any, ctx?: any) => Promise<any>> = {}, cards: string[] = [];
+  const pi: any = {
+    getFlag: () => flag, getActiveTools: () => ["read", "bash", "edit", "write"], setActiveTools: () => {},
+    registerTool: () => {}, registerFlag: () => {}, registerCommand: () => {}, registerEntryRenderer: () => {},
+    appendEntry: (_type: string, data: { text: string }) => cards.push(data.text), on: (name: string, f: any) => { handlers[name] = f; },
+  };
+  tbound(pi);
+  await handlers.session_start!({}, { hasUI: false });
+  return { cards: cards.join("\n"), bash: () => handlers.tool_call!({ toolName: "bash", input: { command: "ls" } }) };
+}
+
+it("a named preset that does not exist blocks the tools from the start", async () => {
+  const t = await launch(join(root, "typo.json"));
+  expect(t.cards).toContain("preset not found");
+  expect(await t.bash()).toMatchObject({ block: true });
+});
+
+it("settings that cannot be read block the tools from the start", async () => {
+  const t = await launch(undefined, "{ not json");
+  expect(t.cards).toContain("tbound.json");
+  expect(await t.bash()).toMatchObject({ block: true });
+});
+
+it("without any settings file Pi starts as plain Pi", async () => {
+  const t = await launch();
+  expect(t.cards).toBe("");
+  expect(await t.bash()).toBeUndefined();
 });

@@ -210,7 +210,7 @@ Open the project folder in your editor so you can see files appear. The footer s
     ```text
     docker compose run --rm pi sh -c 'echo "{\"allowedPath\":[\"src/**\"]}" > /tmp/bad.json && pi -e /opt/tbound/src/pi/extension.ts --tbound-config /tmp/bad.json'
     ```
-    In Pi, run `/tbound on`. See `could not start: … unknown setting "allowedPath"` and the footer `tbound FAILED`. Ask the agent to run `ls`, or type `!ls`: both refuse with "tbound is not active". `/tbound off` returns to plain Pi. ✓ The bad file lives in the container's `/tmp` and disappears with it.
+    Pi starts and already shows `could not start: … unknown setting "allowedPath"` and the footer `tbound FAILED`. Ask the agent to run `ls`, or type `!ls`: both refuse with "tbound is not active". `/tbound off` returns to plain Pi. ✓ The bad file lives in the container's `/tmp` and disappears with it.
 
 ## After the tests
 
