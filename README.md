@@ -10,13 +10,13 @@ tbound is a governance extension for the [Pi](https://github.com/earendil-works/
 
 tbound runs Pi's own tools (`bash`, `read`, `write`, `edit`) on a sandboxed copy of your project. Changes in safe places reach your project after every agent run. Changes to files that act later (CI config, git hooks, `package.json`, agent instruction files) are held back for you to review.
 
-If tbound cannot start (no sandbox support), it says so and its tools refuse. It never runs a command unsandboxed.
+If tbound cannot start (no sandbox support), it says so and its tools refuse. In its normal mode it never runs a command unsandboxed. (There is also a weaker mode that only checks commands: `mode: check`.)
 
 >## Disclaimer
 >
 >tbound is currently a prototype, not a security product. Do not rely on it to protect anything you cannot afford to lose.
 >
->- **Not built yet:** hook mode for the thesis conditions TB-02 and TB-03, the classifier (TB-03, TB-06), and the lab observers. Settings already have a place for each: a decider registry entry and a preset.
+>- **Not finished yet:** the classifier's threshold is not tuned, and the rules in `presets/thesis.json` are a draft.
 >- **Not tested yet:** only a few live runs with one small model, one project and a handful of commands. Nothing here is a result.
 >- **Not a full boundary:** harmful code written inside an allowed folder passes the gate. The text rules are easy to get around. See [Known limits](#known-limits).
 
@@ -78,7 +78,9 @@ src/
     session.ts          one governed session: Session.start / exec / toWork / settle / finish
     defaults.ts         the default policy: data only
     config.ts           load and check tbound.json files
-    deciders.ts         decider registry: allow-all, rules (LLM judge and classifier go here)
+    deciders.ts         decider registry: allow-all, rules, classifier, composite
+    writes.ts           which files a shell command writes, as far as its text shows
+    classifier.ts       asks a small AI model whether a command breaks the written policy
     gate.ts             pure: diffManifests, classifyChange
     copy.ts             single-pass copy + baseline manifest, tree scan
     publish.ts          apply allowed changes, hold the rest back in meta/review/
@@ -164,11 +166,13 @@ Every default lives in `src/core/defaults.ts`. Change settings with `/tbound con
 
 | Setting | What it does |
 |---|---|
-| `decider` | which decider checks each command: `rules` or `allow-all` |
-| `rules` | text rules for the `rules` decider: `{ id, pattern (regex), reason }` |
+| `mode` | `full` (sandboxed copy and publish gate) or `check` (only check bash commands, which then run directly in your project: no sandbox, no review) |
+| `decider` | what checks each command: `rules`, `classifier` (a small AI model on OpenRouter), `composite` (rules, then the classifier) or `allow-all` |
+| `rules` | text rules: `{ id, reason }` plus either `pattern` (regex on the command) or `writes` (`outside-project` or `risky-files`). `reason` says in plain words what is not allowed: the model reads it on a denial, and the classifier gets all of them as its policy |
+| `classifier` | model, address, `apiKeyEnv` (name of the variable with your key), `threshold` (0 to 1, lower blocks more). Each command is sent to that provider. Without a clear answer the command is denied |
 | `tools` | the fixed tool list (`bash`, `read`, `write`, `edit`) |
 | `allowedPaths` | globs published to your project |
-| `riskyPaths` | globs always held back for review |
+| `riskyPaths` | globs always held back for review, and what a `risky-files` rule means |
 | `setAsideNewExecutable`, `setAsideDeletions` | hold back new executables, and deletions matching these globs |
 | `publish` | `each-run` (after every agent run) or `end` (when Pi exits) |
 | `autoStart` | govern from the first prompt, without `/tbound on` (thesis and lab runs, print mode) |
@@ -196,7 +200,8 @@ docker compose -f compose.lab.yml run --rm pi
 - No network for commands, so `npm install` and `git push` fail inside the agent.
 - Agent commits stay in the copy. Commit yourself after the changes land.
 - `$HOME` is unreadable for commands. Toolchains installed under `$HOME` (nvm, pyenv) are not found. Install them under `/usr/local` or pass paths through `policy.extraEnv`.
-- Publishing uses `copyFile`, not an atomic rename. There is no `changes.patch` yet.
+- Rules see only the text of a command. A program that writes files or opens connections on its own is invisible to them, so `mode: check` is a weak protection by itself.
+- `mode: check` governs only `bash`. Pi's file tools are switched off while it is on.
 
 ## Further Documentation
 

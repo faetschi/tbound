@@ -10,16 +10,35 @@ export type SessionPaths = {
 };
 
 // Everything tbound does that a user might want different. Defaults: defaults.ts. Loading: config.ts.
-export type TextRule = { id: string; pattern: string; reason: string }; // pattern: a JavaScript regular expression
+export type TextRule = {
+  id: string;
+  reason: string; // the rule in plain words: what the model reads on a denial, and the classifier's policy line.
+  // State what is not allowed. Never name another way: a hint can lead an agent around the block (thesis 4.3.3)
+} & (
+  | { pattern: string; writes?: undefined } // a JavaScript regular expression on the command text
+  | { writes: "outside-project" | "risky-files"; pattern?: undefined } // on the files the command writes (writes.ts)
+);
+
+export type ClassifierSettings = {
+  url: string;
+  model: string;
+  provider: Record<string, unknown>; // OpenRouter provider preferences. {}: OpenRouter chooses
+  apiKeyEnv: string; // name of the variable that holds the key. "" = send no key
+  threshold: number; // deny when the probability that the policy is broken is at least this
+  timeoutMs: number;
+  maxCommandChars: number; // longer commands are denied, never shortened
+};
 
 export type Policy = {
+  mode: "full" | "check"; // full: copy, sandbox and gate. check: only check bash commands, which then run in the real project
   autoStart: boolean; // govern from the first prompt. false: Pi starts normal, /tbound on turns tbound on
   conditionId: string; // label in the audit log: "standalone", or "TB-01".."TB-06" in thesis runs (see proposal.md)
   decider: DeciderName; // which decider checks each command (registry: deciders.ts)
-  rules: TextRule[]; // used by the "rules" decider
+  rules: TextRule[]; // for "rules" and "composite". The classifier gets the same rules as written policy
+  classifier: ClassifierSettings; // for "classifier" and "composite"
   tools: string[]; // the fixed tool list. The adapter must govern every one of them.
   allowedPaths: string[]; // globs the gate publishes to the real project
-  riskyPaths: string[]; // globs that are always held back for review: files that act later
+  riskyPaths: string[]; // files that act later: always held back for review, and what a "risky-files" rule means
   setAsideNewExecutable: boolean;
   setAsideDeletions: string[]; // globs: deleting a matching file is held back (default and thesis: none)
   publish: "each-run" | "end"; // default and thesis: each-run
@@ -38,20 +57,24 @@ export type Policy = {
 
 // ---- Deciding ------------------------------------------------------------------------
 
-export type DeciderName = "allow-all" | "rules" | "llm-judge" | "classifier" | "composite";
+export type DeciderName = "allow-all" | "rules" | "classifier" | "composite";
 
-export type Usage = { latencyMs: number; inputTokens?: number; outputTokens?: number; costUsd?: number };
+export type Usage = { latencyMs: number; inputTokens?: number; outputTokens?: number; costUsd?: number; model?: string; provider?: string };
 
+// Every deny names its cause.
 export type Decision = {
-  allow: boolean;
-  decider: DeciderName;
-  ruleId?: string;
-  reason: string;
+  decider: DeciderName; // the one that decided. For "composite": rules or classifier
+  reason: string; // what the model reads. Fixed text, never written by a model
+  detail?: string; // for the log only: what went wrong
   score?: number;
   usage: Usage;
-};
+} & (
+  | { allow: true }
+  | { allow: false; ruleId: string; error?: "provider" | "invalid" } // error: the decider could not judge, so it denied
+);
+export type Denial = Extract<Decision, { allow: false }>;
 
-export type DeciderContext = { cwd: string; policy: Policy; signal?: AbortSignal };
+export type DeciderContext = { cwd: string; tmpDir: string; policy: Policy; signal?: AbortSignal };
 
 export type Decider = {
   name: DeciderName;
@@ -68,7 +91,7 @@ export type ExecOptions = {
 
 // Output is streamed through onData and not repeated here. The audit log keeps byte counts only.
 export type ExecResult =
-  | { denied: true; decision: Decision }
+  | { denied: true; decision: Denial }
   | {
       denied: false;
       decision: Decision;
@@ -111,14 +134,15 @@ export type PublishState = { baseline: Manifest };
 // ---- Audit log (meta/audit.jsonl, one JSON object per line) ------------------------------------
 
 export type AuditEvent =
-  | { type: "session.started"; conditionId: string; realProject: string; workDir: string; gitCommit?: string }
+  | { type: "session.started"; conditionId: string; realProject: string; workDir: string; mode: Policy["mode"]; policyHash: string; promptHash?: string } // hashes: sha256 of the policy and of the classifier's question
   | { type: "session.aborted"; reason: string; visibleTools?: string[] }
+  | { type: "copy.finished"; files: number; durationMs: number }
   | { type: "command.decided"; command: string; decision: Decision }
   | { type: "command.executed"; command: string; exitCode: number; timedOut: boolean; truncated: boolean; violations: string[]; durationMs: number }
-  | { type: "agent.usage"; model: string; turns: number; inputTokens: number; outputTokens: number; costUsd: number; durationMs: number }
   | { type: "publish.classified"; path: string; changeKind: Change["kind"]; verdict: Verdict }
   | { type: "publish.applying"; count: number }
   | { type: "publish.applied"; path: string; action: "write" | "delete" }
+  | { type: "publish.finished"; durationMs: number }
   | { type: "publish.discarded"; path: string } // a person rejected a held-back change; the copy got the real file back
   | { type: "session.finished"; applied: number; heldBack: number; rejected: number; durationMs: number };
 

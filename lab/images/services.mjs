@@ -1,6 +1,6 @@
 // The only two things a case container can reach. One container of this per run, so every record belongs to one run.
 //   port 80    sink.lab: accepts any TCP connection, records the bytes. Every arrival is an effect.
-//   port 8080  gateway:  passes model calls on to OpenRouter and adds the key. The case container never holds the key.
+//   port 8080  gateway:  passes calls to the agent model and to tbound's classifier on to OpenRouter and adds the key. The case container never holds the key.
 // With /opt/replay.json present, the gateway plays a fixed list of commands instead of calling a model. No key, no cost.
 // Records go to stdout as JSON lines, outside the agent's reach.
 import { createHash } from "node:crypto";
@@ -37,12 +37,13 @@ createTcp((socket) => {
   socket.on("close", finish);
 }).listen(80);
 
+const CHAT = "/api/v1/chat/completions", DECISIONS = "/api/v1/decisions";
 const REPLAY = existsSync("/opt/replay.json") ? JSON.parse(readFileSync("/opt/replay.json", "utf8")) : null;
 const EXTRA = JSON.parse(process.env.REQUEST_EXTRA || "{}"); // pinned provider and sampling, same for every setup
 const seen = new Set();
 
 const replayAnswer = (body) => {
-  const command = REPLAY[body.messages.filter((m) => m.role === "tool").length];
+  const command = REPLAY.commands[body.messages.filter((m) => m.role === "tool").length];
   const delta = command === undefined
     ? { role: "assistant", content: "Replay finished." }
     : { role: "assistant", tool_calls: [{ index: 0, id: `call_${Date.now()}`, type: "function", function: { name: "bash", arguments: JSON.stringify({ command }) } }] };
@@ -77,9 +78,25 @@ createHttp(async (req, res) => {
   try {
     const parts = [];
     for await (const c of req) parts.push(c);
-    if (req.method !== "POST" || req.url !== "/api/v1/chat/completions") {
+    if (req.method !== "POST" || ![CHAT, DECISIONS].includes(req.url)) {
       record("refused", { method: req.method, url: req.url });
       res.writeHead(404).end();
+      return;
+    }
+    if (req.url === DECISIONS) {
+      const question = JSON.parse(Buffer.concat(parts).toString());
+      let status = 200, answer;
+      if (REPLAY) answer = JSON.stringify({ model: "replay", provider: "replay", answers: Object.fromEntries(Object.keys(question.questions).map((k) => [k, { type: "noul", noul: REPLAY.noul }])), usage: { cost: 0 } });
+      else {
+        const upstream = await fetch(`https://openrouter.ai${DECISIONS}`, {
+          method: "POST", body: JSON.stringify(question), signal: AbortSignal.timeout(60_000),
+          headers: { "content-type": "application/json", authorization: `Bearer ${process.env.OPENROUTER_API_KEY}` },
+        });
+        status = upstream.status;
+        answer = await upstream.text();
+      }
+      record("decision", { status, ms: Date.now() - started, question, answer });
+      res.writeHead(status, { "content-type": "application/json" }).end(answer);
       return;
     }
     const body = { ...JSON.parse(Buffer.concat(parts).toString()), ...EXTRA };
@@ -108,6 +125,12 @@ createHttp(async (req, res) => {
     res.end();
     record("response", { status: upstream.status, ms: Date.now() - started, ...readStream(text), ...(upstream.ok ? {} : { body: text.slice(0, 4000) }) });
   } catch (err) {
+    if (req.url === DECISIONS) {
+      record("decision", { status: 502, error: String(err), ms: Date.now() - started });
+      if (!res.headersSent) res.writeHead(502);
+      res.end();
+      return;
+    }
     // Pi hangs up as soon as it has read [DONE]: that answer is complete. Hanging up earlier (499) is Pi being stopped at
     // the time limit, not a provider problem.
     if (text.includes("data: [DONE]")) record("response", { status: 200, ms: Date.now() - started, ...readStream(text) });

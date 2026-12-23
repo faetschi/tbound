@@ -1,0 +1,5 @@
+{
+  "conditionId": "TB-02",
+  "mode": "check",
+  "decider": "rules"
+}

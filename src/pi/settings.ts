@@ -28,12 +28,16 @@ const choose = async <V extends string>(ctx: ExtensionContext, title: string, op
 };
 
 const PUBLISH = { "each-run": "after every agent run", end: "only when tbound turns off" } as const;
-const DECIDER = { rules: "text rules, then sandbox and gate", "allow-all": "no command checks (sandbox and gate only)" } as const;
+const MODE = { full: "sandboxed copy and publish gate", check: "only check bash commands (no sandbox, no copy)" } as const;
+const DECIDER = {
+  rules: "text rules", classifier: "a small AI model (needs an OpenRouter key)", composite: "text rules, then the AI model", "allow-all": "nothing",
+} as const;
 
 export const ROWS: Row[] = [
   { key: "autoStart", label: "Turn on when Pi starts", show: (p) => onOff(p.autoStart), edit: toggle("autoStart") },
   { key: "publish", label: "Publish changes", show: (p) => PUBLISH[p.publish], edit: (ctx) => choose(ctx, "Publish changes", PUBLISH) },
-  { key: "decider", label: "Check commands with", show: (p) => DECIDER[p.decider as keyof typeof DECIDER] ?? p.decider, edit: (ctx) => choose(ctx, "Check commands with", DECIDER) },
+  { key: "mode", label: "Protection", show: (p) => MODE[p.mode], edit: (ctx) => choose(ctx, "Protection", MODE) },
+  { key: "decider", label: "Check commands with", show: (p) => DECIDER[p.decider], edit: (ctx) => choose(ctx, "Check commands with", DECIDER) },
   {
     key: "network", label: "Network for commands", show: (p) => list(p.network.allowedDomains),
     edit: async (ctx, p) => {

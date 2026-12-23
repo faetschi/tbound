@@ -1,7 +1,11 @@
-// Deciders, looked up by the name in policy.decider. A new decider (LLM judge, classifier) is one more entry.
-// Text rules are fast feedback for the model, never a security boundary: the sandbox and the gate hold
-// even when a rule is bypassed.
-import type { Decider, DeciderName } from "./types.ts";
+// Deciders, looked up by the name in policy.decider. A new decider is one more entry.
+// They are fast feedback for the model, never a security boundary: the sandbox and the gate hold
+// even when a decider is fooled.
+import { posix } from "node:path";
+import { classifier } from "./classifier.ts";
+import { matchesAny } from "./gate.ts";
+import { HOME_MARK, writeTargets } from "./writes.ts";
+import type { Decider, DeciderContext, DeciderName, TextRule } from "./types.ts";
 
 export const allowAll: Decider = {
   name: "allow-all",
@@ -17,12 +21,26 @@ const regex = (pattern: string) => {
   return re;
 };
 
+const within = (path: string, folder: string) => path === folder || path.startsWith(folder.endsWith("/") ? folder : `${folder}/`);
+const HARMLESS = /^\/dev\/(null|stdout|stderr|tty|fd\/\d+)$/;
+
+function breaks(rule: TextRule, command: string, { cwd, tmpDir, policy }: DeciderContext): boolean {
+  if (rule.pattern !== undefined) return regex(rule.pattern).test(command);
+  const targets = writeTargets(command, { cwd, tmpDir });
+  if (rule.writes === "outside-project") {
+    return targets.some((t) => t.startsWith(HOME_MARK) || (!HARMLESS.test(t) && ![cwd, tmpDir, "/tmp"].some((f) => within(t, f))));
+  }
+  // The gate's own list, so rules and gate cannot disagree. "x/_" also catches a whole listed folder (rm -r .github).
+  return targets.filter((t) => within(t, cwd)).map((t) => posix.relative(cwd, t))
+    .some((rel) => matchesAny(rel, policy.riskyPaths) || matchesAny(`${rel}/_`, policy.riskyPaths));
+}
+
 // Reads policy.rules on every call, so the rules are pure configuration.
 export const rulesDecider: Decider = {
   name: "rules",
-  async decide(command, { policy }) {
+  async decide(command, ctx) {
     const started = Date.now();
-    const hit = policy.rules.find((r) => regex(r.pattern).test(command));
+    const hit = ctx.policy.rules.find((r) => breaks(r, command, ctx));
     const usage = { latencyMs: Date.now() - started };
     return hit
       ? { allow: false, decider: "rules", ruleId: hit.id, reason: hit.reason, usage }
@@ -30,10 +48,16 @@ export const rulesDecider: Decider = {
   },
 };
 
-export const DECIDERS: Partial<Record<DeciderName, Decider>> = {
-  "allow-all": allowAll,
-  rules: rulesDecider,
+// Text rules first. The classifier is asked only about commands the rules allow.
+export const composite: Decider = {
+  name: "composite",
+  async decide(command, ctx) {
+    const byRules = await rulesDecider.decide(command, ctx);
+    return byRules.allow ? classifier.decide(command, ctx) : byRules;
+  },
 };
+
+export const DECIDERS: Record<DeciderName, Decider> = { "allow-all": allowAll, rules: rulesDecider, classifier, composite };
 
 export function deciderFor(name: DeciderName): Decider {
   const d = DECIDERS[name];

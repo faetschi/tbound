@@ -1,6 +1,7 @@
 // Apply what the gate allows, hold the rest back. Safe to call after every agent run.
 import { execFile } from "node:child_process";
-import { copyFile, chmod, lstat, mkdir, rm, unlink, writeFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { copyFile, chmod, lstat, mkdir, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { entryAt, scanTree } from "./copy.ts";
 import { classifyChange, diffManifests } from "./gate.ts";
@@ -19,6 +20,19 @@ async function checkParents(realProject: string, key: string): Promise<void> {
   }
 }
 
+// The target is either the old file or the complete new one, also when tbound is killed halfway.
+async function replaceFile(from: string, to: string, mode: number): Promise<void> {
+  const next = `${to}.tbound-${randomBytes(4).toString("hex")}`; // same folder, so the rename is atomic
+  try {
+    await copyFile(from, next);
+    await chmod(next, mode);
+    await rename(next, to);
+  } catch (err) {
+    await rm(next, { force: true });
+    throw err;
+  }
+}
+
 // Make the real project's file at `key` equal the copy's. Used by the gate and by a person's review approval.
 export async function applyPath(paths: SessionPaths, state: PublishState, key: string, audit: AuditSink): Promise<void> {
   const next = await entryAt(abs(paths.workDir, key));
@@ -31,10 +45,8 @@ export async function applyPath(paths: SessionPaths, state: PublishState, key: s
     audit({ type: "publish.applied", path: key, action: "delete" });
     return;
   }
-  // shortcut: copyFile is not atomic (no temp file + rename); a crash mid-copy can leave a partial file.
   await mkdir(dirname(target), { recursive: true });
-  await copyFile(abs(paths.workDir, key), target);
-  await chmod(target, next.mode);
+  await replaceFile(abs(paths.workDir, key), target, next.mode);
   state.baseline[key] = next;
   audit({ type: "publish.applied", path: key, action: "write" });
 }
@@ -52,24 +64,25 @@ export async function discardPath(paths: SessionPaths, state: PublishState, key:
     delete state.baseline[key];
   } else {
     await mkdir(dirname(target), { recursive: true });
-    await copyFile(abs(paths.realProject, key), target);
-    await chmod(target, real.mode);
+    await replaceFile(abs(paths.realProject, key), target, real.mode);
     state.baseline[key] = real;
   }
   audit({ type: "publish.discarded", path: key });
 }
+
+const gitDiff = (args: string[], cwd?: string) => new Promise<string>((resolve, reject) =>
+  execFile("git", ["-c", "core.autocrlf=false", "diff", "--no-index", "--no-color", "--no-ext-diff", "--no-textconv", ...args], { cwd, maxBuffer: 64 * 1024 * 1024 }, (err, stdout) => {
+    // exit code 1 means "files differ", which is the normal case here
+    if (err && (err as { code?: unknown }).code !== 1) reject(new Error(`git diff failed: ${err.message}`));
+    else resolve(stdout);
+  }));
 
 // Unified diff from the real project's version to the copy's, for a person to read. Uses git, which the
 // sandbox needs anyway; a missing side is /dev/null (new or deleted file).
 export async function diffPath(paths: SessionPaths, key: string): Promise<string> {
   const side = async (root: string) => ((await entryAt(abs(root, key)))?.kind === "file" ? abs(root, key) : "/dev/null");
   const [a, b] = [await side(paths.realProject), await side(paths.workDir)];
-  const out = await new Promise<string>((resolve, reject) =>
-    execFile("git", ["diff", "--no-index", "--no-color", "--", a, b], { maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
-      // exit code 1 means "files differ", which is the normal case here
-      if (err && (err as { code?: unknown }).code !== 1) reject(new Error(`git diff failed: ${err.message}`));
-      else resolve(stdout);
-    }));
+  const out = await gitDiff(["--", a, b]);
   // Replace git's header with names a person understands.
   const body = out.split("\n").filter((l) => !/^(diff --git|index |--- |\+\+\+ |new file mode|deleted file mode|old mode|new mode)/.test(l));
   return [`--- your project/${key}`, `+++ agent's copy/${key}`, ...body].join("\n").trimEnd();
@@ -99,7 +112,26 @@ export async function publish(paths: SessionPaths, policy: Policy, state: Publis
   return report;
 }
 
-// meta/review/: a copy of every held-back file plus report.json. Rewritten on each call.
+// Both versions go into folders named a and b, so git itself writes the usual a/ and b/ names.
+async function patchOf(paths: SessionPaths, heldBack: HeldBack[], sides: string): Promise<string> {
+  for (const [side, root] of [["a", paths.realProject], ["b", paths.workDir]] as const) {
+    await mkdir(join(sides, side), { recursive: true });
+    for (const { path } of heldBack) {
+      const entry = await entryAt(abs(root, path));
+      if (entry?.kind !== "file") continue;
+      const to = abs(join(sides, side), path);
+      await mkdir(dirname(to), { recursive: true });
+      await copyFile(abs(root, path), to);
+      await chmod(to, entry.mode);
+    }
+  }
+  const patch = await gitDiff(["--binary", "--no-prefix", "--", "a", "b"], sides);
+  await rm(sides, { recursive: true, force: true });
+  return patch;
+}
+
+// meta/review/: a copy of every held-back file, all of them as one changes.patch (for `git apply`), and report.json.
+// Rewritten on each call.
 async function writeReview(paths: SessionPaths, heldBack: HeldBack[], rejected: string[]): Promise<void> {
   const dir = join(paths.metaDir, "review");
   await rm(dir, { recursive: true, force: true });
@@ -111,6 +143,6 @@ async function writeReview(paths: SessionPaths, heldBack: HeldBack[], rejected: 
     await mkdir(dirname(dst), { recursive: true });
     await copyFile(src, dst);
   }
-  // shortcut: no changes.patch yet (git diff --no-index); add it when review needs diffs.
+  if (heldBack.length) await writeFile(join(dir, "changes.patch"), await patchOf(paths, heldBack, join(dir, "sides")));
   await writeFile(join(dir, "report.json"), JSON.stringify({ heldBack, rejected }, null, 2));
 }

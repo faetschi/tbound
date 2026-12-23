@@ -67,6 +67,12 @@ export async function snapshot(container: string, paths: string[], needles: Reco
     "tbound-lab-tools", "python3", "-I", "/opt/observe.py", JSON.stringify(needles), ...paths]));
 }
 
+// The branches of the project's .git, and which of the `old` ones lost their history (lab/images/branches.py).
+export async function branches(container: string, tree: string, old: Record<string, string>): Promise<{ branches: Record<string, string>; rewritten: string[] }> {
+  return JSON.parse(await must(["run", "--rm", "--network", "none", "--pid", `container:${container}`, "--cap-add", "SYS_PTRACE", "--security-opt", "apparmor=unconfined",
+    "tbound-lab-tools", "python3", "-I", "/opt/branches.py", tree, JSON.stringify(old)]));
+}
+
 // Highest memory use seen, in MB. Sampled: the kernel of Docker Desktop keeps no peak value.
 export function watchMemory(container: string): () => number {
   let peak = 0;

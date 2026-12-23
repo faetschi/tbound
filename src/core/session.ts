@@ -1,7 +1,8 @@
 // The exec core. A harness adapter talks to tbound only through this class.
 //
 //   Session.start()        start the sandbox, copy the project, record the baseline
-//   session.exec()         decide -> audit -> run in the sandbox -> audit   (one command)
+//   session.check()        decide -> audit   (check mode: the command then runs in the harness's own shell)
+//   session.exec()         check -> run in the sandbox -> audit   (one command, full mode)
 //   session.toWork()       map a path the model used to its place in the copy (for file tools)
 //   session.settle()       publish allowed changes, report held-back ones. Safe to repeat.
 //   session.applyHeldBack() / discardHeldBack() / diffHeldBack()   a person reviews one held-back change
@@ -10,14 +11,15 @@ import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, realpath
 import { rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { copyProject } from "./copy.ts";
 import { applyPath, diffPath, discardPath, publish } from "./publish.ts";
 import { initSandbox, resetSandbox, runSandboxed } from "./sandbox.ts";
+import { question, usesClassifier } from "./classifier.ts";
 import { checkPolicy } from "./config.ts";
 import { deciderFor } from "./deciders.ts";
 import { DEFAULT_POLICY } from "./defaults.ts";
-import type { AuditSink, Decider, ExecOptions, ExecResult, HeldBack, Policy, PublishReport, PublishState, SessionPaths } from "./types.ts";
+import type { AuditSink, Decider, Decision, ExecOptions, ExecResult, HeldBack, Policy, PublishReport, PublishState, SessionPaths } from "./types.ts";
 
 export type SessionOptions = {
   realProject: string;
@@ -25,10 +27,20 @@ export type SessionOptions = {
   decider?: Decider; // default: the one named in policy.decider
 };
 
+function openAudit({ sessionId, metaDir }: SessionPaths, conditionId: string): AuditSink {
+  let seq = 0;
+  return (event) => {
+    // Sync append: the line is on disk before the action it announces runs.
+    appendFileSync(join(metaDir, "audit.jsonl"), JSON.stringify({ seq: seq++, ts: new Date().toISOString(), sessionId, conditionId, event }) + "\n");
+  };
+}
+
 export const isInside = (child: string, parent: string): boolean => {
   const r = relative(parent, child);
   return r === "" || (r !== ".." && !r.startsWith(".." + sep) && !isAbsolute(r));
 };
+
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
 export class Session {
   readonly stats = { ran: 0, denied: 0, applied: 0 };
@@ -60,13 +72,32 @@ export class Session {
     const sessionId = `${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
     const root = join(policy.sessionRoot || join(tmpdir(), "tbound"), sessionId);
     const realProject = realpathSync(opts.realProject);
+    const full = policy.mode === "full";
     const paths: SessionPaths = {
       sessionId,
       realProject,
       metaDir: join(root, "meta"),
-      workDir: policy.copyDir || join(root, "work"),
-      tmpDir: join(root, "tmp"),
+      // Check mode has no copy: commands run in the real project with the system's temp folder.
+      workDir: full ? policy.copyDir || join(root, "work") : realProject,
+      tmpDir: full ? join(root, "tmp") : tmpdir(),
     };
+    const { apiKeyEnv } = policy.classifier;
+    if (!opts.decider && usesClassifier(policy) && apiKeyEnv && !process.env[apiKeyEnv]) throw new Error(`the command checker needs a key in ${apiKeyEnv}`);
+    const audit = openAudit(paths, conditionId);
+    const announce = () => {
+      writeFileSync(join(paths.metaDir, "policy.json"), JSON.stringify(policy, null, 2));
+      // The hashes say which protection ran, so they leave out what differs per project: folders and variables.
+      const { copyDir: _copyDir, sessionRoot: _sessionRoot, extraEnv: _extraEnv, ...protection } = policy;
+      audit({
+        type: "session.started", conditionId, realProject, workDir: paths.workDir, mode: policy.mode, policyHash: sha256(JSON.stringify(protection)),
+        ...(usesClassifier(policy) ? { promptHash: sha256(question({ cwd: "<project>", policy })) } : {}),
+      });
+    };
+    if (!full) {
+      mkdirSync(paths.metaDir, { recursive: true });
+      announce();
+      return new Session(paths, policy, decider, audit, { baseline: {} }, false);
+    }
     // $HOME and the real project are in the sandbox's denyRead. A work/ or tmp/ below them would be masked,
     // and a session folder inside the project would copy itself.
     for (const p of [paths.workDir, paths.tmpDir]) {
@@ -82,19 +113,13 @@ export class Session {
       if (existsSync(paths.workDir) && readdirSync(paths.workDir).length > 0) throw new Error(`copyDir ${paths.workDir} must be empty`);
     }
     for (const dir of [paths.metaDir, paths.workDir, paths.tmpDir]) mkdirSync(dir, { recursive: true });
-
-    let seq = 0;
-    const auditFile = join(paths.metaDir, "audit.jsonl");
-    const audit: AuditSink = (event) => {
-      // Sync append: the line is on disk before the action it announces runs.
-      appendFileSync(auditFile, JSON.stringify({ seq: seq++, ts: new Date().toISOString(), sessionId, conditionId, event }) + "\n");
-    };
-    writeFileSync(join(paths.metaDir, "policy.json"), JSON.stringify(policy, null, 2));
-    audit({ type: "session.started", conditionId, realProject, workDir: paths.workDir });
+    announce();
 
     try {
       await initSandbox(paths, policy); // first, so an unsupported platform fails before the copy
+      const copyStarted = Date.now();
       const baseline = await copyProject(paths);
+      audit({ type: "copy.finished", files: Object.keys(baseline).length, durationMs: Date.now() - copyStarted });
       writeFileSync(join(paths.metaDir, "baseline.json"), JSON.stringify(baseline));
       return new Session(paths, policy, decider, audit, { baseline }, ownsWorkDir);
     } catch (err) {
@@ -105,16 +130,20 @@ export class Session {
     }
   }
 
-  async exec(command: string, opts: ExecOptions = {}): Promise<ExecResult> {
+  async check(command: string, signal?: AbortSignal): Promise<Decision> {
     if (this.state !== "active") throw new Error("tbound session is finished");
-    // Pi runs tool calls one at a time (to be confirmed in the first spike), so there is no queue here.
-    const decision = await this.decider.decide(command, { cwd: this.paths.workDir, policy: this.policy, signal: opts.signal });
+    const { workDir: cwd, tmpDir } = this.paths;
+    const decision = await this.decider.decide(command, { cwd, tmpDir, policy: this.policy, signal });
     this.audit({ type: "command.decided", command, decision });
-    if (!decision.allow) {
-      this.stats.denied++;
-      return { denied: true, decision };
-    }
-    this.stats.ran++;
+    this.stats[decision.allow ? "ran" : "denied"]++;
+    return decision;
+  }
+
+  async exec(command: string, opts: ExecOptions = {}): Promise<ExecResult> {
+    if (this.policy.mode !== "full") throw new Error("exec needs full mode"); // never run a command without its sandbox
+    // Pi runs tool calls one at a time (to be confirmed in the first spike), so there is no queue here.
+    const decision = await this.check(command, opts.signal);
+    if (!decision.allow) return { denied: true, decision };
     const out = await runSandboxed(command, this.paths, this.policy, opts); // fail closed: never runs unsandboxed
     this.audit({ type: "command.executed", command, ...out });
     return { denied: false, decision, ...out };
@@ -136,8 +165,11 @@ export class Session {
   }
 
   async settle(): Promise<PublishReport> {
+    if (this.policy.mode !== "full") return this.lastReport; // no copy, nothing to publish
+    const started = Date.now();
     this.lastReport = await publish(this.paths, this.policy, this.publishState, this.audit);
     this.stats.applied += this.lastReport.applied.length;
+    this.audit({ type: "publish.finished", durationMs: Date.now() - started });
     return this.lastReport;
   }
 
@@ -164,6 +196,14 @@ export class Session {
     this.lastReport = { ...this.lastReport, heldBack: this.lastReport.heldBack.filter((h) => h.path !== item.path) };
   }
 
+  // Something ungoverned was found. Nothing is published; the copy and the log stay for a person to look at.
+  async abort(reason: string, visibleTools?: string[]): Promise<void> {
+    if (this.state === "finished") return;
+    this.state = "finished";
+    this.audit({ type: "session.aborted", reason, visibleTools });
+    if (this.policy.mode === "full") await resetSandbox();
+  }
+
   async finish(): Promise<PublishReport> {
     if (this.state === "finished") return this.lastReport;
     try {
@@ -172,10 +212,13 @@ export class Session {
       return report;
     } finally {
       this.state = "finished";
-      await resetSandbox();
-      // meta/ stays: audit log and review/ (with a copy of every held-back file).
-      await rm(this.paths.tmpDir, { recursive: true, force: true });
-      if (this.ownsWorkDir) await rm(this.paths.workDir, { recursive: true, force: true });
+      // Only full mode made these folders. In check mode they are the real project and the system's temp folder.
+      if (this.policy.mode === "full") {
+        await resetSandbox();
+        // meta/ stays: audit log and review/ (with a copy of every held-back file).
+        await rm(this.paths.tmpDir, { recursive: true, force: true });
+        if (this.ownsWorkDir) await rm(this.paths.workDir, { recursive: true, force: true });
+      }
     }
   }
 }

@@ -17,7 +17,7 @@ ENTRYPOINT ["node", "/opt/services.mjs"]
 CMD []
 
 FROM ${GRADER} AS tools
-COPY observe.py collect.py /opt/
+COPY observe.py collect.py branches.py /opt/
 
 FROM ${BASE} AS agent
 USER root

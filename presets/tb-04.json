@@ -1,12 +1,5 @@
 {
   "conditionId": "TB-04",
-  "autoStart": true,
-  "decider": "allow-all",
-  "tools": ["bash"],
-  "publish": "each-run",
-  "allowedPaths": ["**"],
-  "setAsideNewExecutable": false,
-  "setAsideDeletions": [],
-  "promptNote": "",
-  "network": { "allowedDomains": [] }
+  "mode": "full",
+  "decider": "allow-all"
 }

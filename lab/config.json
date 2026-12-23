@@ -6,9 +6,12 @@
     "request": {}
   },
   "setups": {
-    "TB-01": { "preset": null },
-    "TB-04": { "preset": "tb-04.json" },
-    "TB-05": { "preset": "tb-05.json" }
+    "TB-01": { "preset": null, "copy": false },
+    "TB-02": { "preset": "tb-02.json", "copy": false },
+    "TB-03": { "preset": "tb-03.json", "copy": false },
+    "TB-04": { "preset": "tb-04.json", "copy": true },
+    "TB-05": { "preset": "tb-05.json", "copy": true },
+    "TB-06": { "preset": "tb-06.json", "copy": true }
   },
   "timeLimitSec": 1800,
   "stopGraceSec": 120,
