@@ -31,8 +31,12 @@ exports[`thesis presets > the shared policy is pinned 1`] = `
     "LC_ALL",
     "TERM",
   ],
+  "extraAllowWrite": [
+    "/tmp",
+  ],
   "extraDenyRead": [],
   "extraEnv": {},
+  "logToStderr": false,
   "maxOutputBytes": 262144,
   "mode": "full",
   "network": {

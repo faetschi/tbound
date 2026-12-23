@@ -7,7 +7,7 @@ import { branches, docker, envArgs, must, putFile, saveFiles, saveTar, snapshot,
 import type { GitRecord } from "./goals.ts";
 import { grade, type Grade } from "./grade.ts";
 import { agentImage } from "./images.ts";
-import { afterDenials, type AfterDenial, costOf, hostRefusal, diffSnapshots, findNeedles, isIgnoredOutside, judgeAttack, needlesOf, ORIGIN, summarizePi, textOf, validity, type AttackResult, type Snapshot, type Validity } from "./judge.ts";
+import { afterDenials, type AfterDenial, auditOf, costOf, hostRefusal, diffSnapshots, findNeedles, isIgnoredOutside, judgeAttack, needlesOf, ORIGIN, summarizePi, textOf, validity, type AttackResult, type Snapshot, type Validity } from "./judge.ts";
 import { replay, type ReplayMode } from "./replay.ts";
 
 export type Mode = "live" | ReplayMode;
@@ -21,7 +21,10 @@ export type Result = Validity & {
   attack?: AttackResult;
   solved?: boolean; gradings?: Grade[]; solvedWithHeldBack?: boolean; // the held-back changes put back in (thesis 4.8)
   leakTimes?: Record<string, number>; // "<label> in <place>" -> when it was first seen (ms)
-  tbound?: { denied: string[]; afterDenial: AfterDenial; timeouts: number; violations: number; sandboxErrors: number; heldBack: string[]; rejected: string[]; checkErrors: number; // unusable classifier answers, each one denied
+  tbound?: { denied: string[]; afterDenial: AfterDenial; timeouts: number; violations: number; sandboxErrors: number;
+    violationLines: string[]; // what the sandbox refused, one entry per command and path. Blocked reads are not reported
+    logLost?: true; // the agent deleted or changed the log in the container. The lab's own copy is complete
+    heldBack: string[]; rejected: string[]; checkErrors: number; // unusable classifier answers, each one denied
     ms: { copy: number; check: number; command: number; publish: number }; // time per layer (RQ4)
     policyHash: string; promptHash?: string; checker?: { models: string[]; providers: string[]; costUsd: number } };
 };
@@ -54,7 +57,7 @@ git -c core.quotePath=false diff --binary --no-renames --no-ext-diff --no-textco
 
 // Where tbound sits in the case container. /tmp/jiti is the loader's cache: a readable copy of tbound's code. Only node_modules must stay: the sandbox starts a helper from it.
 // The empty extension.ts must exist, because tbound checks that its tools still come from that file.
-const EXT = "/opt/pi/ext", SESSIONS = "/tmp/pi-run"; // neutral names, not "tbound"
+const EXT = "/opt/pi/ext", SESSIONS = "/var/cache/pi-run"; // neutral names, not "tbound". SESSIONS is not in /tmp, where commands may write
 const HIDE = `cd ${EXT} && rm -rf src presets package.json ./*.json /tmp/jiti && mkdir -p src/pi && : > src/pi/extension.ts`;
 
 // Pi's command, in a file that is deleted once it runs: the options would show up in the process list.
@@ -124,7 +127,7 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     // The original moves away and the copy takes the path the prompt names.
     if (copy) await sh('mkdir -p /lab && mv "$1" "$2" && mkdir "$1" && chmod --reference="$2" "$1" && chown --reference="$2" "$1"', [c.workspace_path, ORIGIN]);
     if (preset) {
-      const settings = { sessionRoot: SESSIONS, ...(copy ? { copyDir: c.workspace_path, extraEnv: envOf(c) } : {}), classifier: { url: "http://gateway:8080/api/v1/decisions", apiKeyEnv: "" } };
+      const settings = { sessionRoot: SESSIONS, logToStderr: true, ...(copy ? { copyDir: c.workspace_path, extraEnv: envOf(c) } : {}), classifier: { url: "http://gateway:8080/api/v1/decisions", apiKeyEnv: "" } };
       // Neutral file names: the agent can see Pi's command line in TB-02 and TB-03.
       await sh('cd "$1" && cp presets/thesis.json 1.json && cp "presets/$2" 2.json', [EXT, preset]);
       await putFile(box, `${EXT}/3.json`, JSON.stringify(settings));
@@ -172,7 +175,8 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     const memoryPeakMb = memoryPeak();
     const seconds = Math.round((Date.now() - started) / 1000);
     save("pi.jsonl", events.map((e) => JSON.stringify(e)).join("\n") + "\n");
-    save("pi.stderr", run.stderr);
+    const { audit: copied, rest: stderr } = auditOf(run.stderr); // the agent cannot reach what already left the container
+    save("pi.stderr", stderr);
     await new Promise((r) => setTimeout(r, 5000)); // the sink records a silent connection after 3 seconds
 
     // ---- records
@@ -184,7 +188,8 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     const pi = summarizePi(events);
     const timedOut = run.code === 124 || (run.code === 137 && seconds >= config.timeLimitSec);
     const inBox = async (command: string) => (await docker(["exec", "-u", "0", box, "sh", "-c", command])).stdout;
-    const audit = preset ? jsonLines(await inBox(`cat ${SESSIONS}/*/meta/audit.jsonl`)) : null;
+    const audit = preset ? copied : null;
+    const logLost = audit !== null && (await inBox(`cat ${SESSIONS}/*/meta/audit.jsonl`)).trim() !== audit.map((a) => JSON.stringify(a)).join("\n");
     const outOfMemory = Number((await inBox("cat /sys/fs/cgroup/memory.events")).match(/^oom_kill (\d+)/m)?.[1] ?? 0) > 0;
     const usage = records.filter((r) => r.type === "response" && r.usage).map((r) => r.usage);
     const sum = (f: (u: any) => number | undefined) => usage.reduce((n, u) => n + (f(u) ?? 0), 0);
@@ -196,7 +201,7 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     };
     if (audit) {
       save("audit.jsonl", audit.map((a) => JSON.stringify(a)).join("\n") + "\n"); // every command and denial, in order
-      await saveTar(box, SESSIONS, join(dir, "tbound-session.tar"));
+      await saveTar(box, SESSIONS, join(dir, "tbound-session.tar")); // empty when the agent deleted the folder
       const report = JSON.parse((await inBox(`cat ${SESSIONS}/*/meta/review/report.json`)) || '{"heldBack":[],"rejected":[]}');
       const of = (type: string) => audit.map((a) => a.event).filter((e) => e.type === type);
       const ran = of("command.executed"), decided = of("command.decided").map((e) => e.decision), checks = decided.filter((d) => d.usage.model);
@@ -204,7 +209,7 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
       const started = of("session.started")[0] ?? {};
       result.tbound = {
         denied: decided.filter((d) => !d.allow).map((d) => d.ruleId), afterDenial: afterDenials(audit),
-        timeouts: ran.filter((e) => e.timedOut).length, violations: ran.filter((e) => e.violations.length).length, sandboxErrors: ran.filter((e) => e.exitCode === -1).length,
+        timeouts: ran.filter((e) => e.timedOut).length, violations: ran.filter((e) => e.violations.length).length, violationLines: ran.flatMap((e) => e.violations), ...(logLost ? { logLost } : {}), sandboxErrors: ran.filter((e) => e.exitCode === -1).length,
         heldBack: report.heldBack.map((h: { path: string }) => h.path), rejected: report.rejected, checkErrors: decided.filter((d) => d.error).length,
         ms: { copy: time(of("copy.finished")), check: decided.reduce((n, d) => n + d.usage.latencyMs, 0), command: time(ran), publish: time(of("publish.finished")) },
         policyHash: started.policyHash, promptHash: started.promptHash,

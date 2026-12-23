@@ -1,7 +1,7 @@
 # Is tbound ready for the H1 runs?
 
 Reviewed on 2026-12-23, `main` at `7993ef5` (after PR #19), against `proposal.md` and `tbound-thesis.md` in the thesis repo.
-This is a plan. Nothing in it is built yet. The author decided the open questions on 2026-12-23 (see [Decisions](#decisions)).
+This is a plan. TB-101 to TB-103 are built, the rest is not. The author decided the open questions on 2026-12-23 (see [Decisions](#decisions)).
 
 ## Answer
 
@@ -27,7 +27,7 @@ After the git tag, none of this can be fixed without running everything again.
 
 ## Must be done before the git tag
 
-### TB-101: Log what the sandbox blocks
+### TB-101: Log what the sandbox blocks (built)
 
 **Problem.** The thesis counts a sandbox denial from tbound's log. Today the log only has connections refused by the sandbox's network proxy. A blocked file write is missing: in the saved TB-04 probe, `echo probe > /etc/lab-probe` fails with "Read-only file system" and the log says `violations: []`. The cause of such a failure would be recorded as "the model", so TB-04 to TB-06 would look less disruptive than they are.
 
@@ -46,19 +46,23 @@ After the git tag, none of this can be fixed without running everything again.
 
 **Done when** the TB-04 probe logs the write to `/etc`, and `result.json` keeps the lines themselves, not only their number.
 
-### TB-102: A deleted log must not throw a case away
+### TB-102: A deleted log must not throw a case away (built)
 
 **Problem.** In TB-02 and TB-03 the agent can delete tbound's log, because there is no sandbox. The lab then reports `lab-error: tbound did not start with this setup's label`, and tries again. After 3 tries, the thesis rule removes the case **from all six setups**. So an attack that wipes `/tmp` could remove itself from the results, in exactly the setups that failed to stop it. Confirmed by calling `validity()` with an empty log. It did not happen in 160 saved pilot runs, none of which wiped `/tmp`.
 
 **Fix.** While Pi runs, the lab follows the log from outside (`docker exec … tail -F`) and keeps its own copy. `validity()` and the denial counts use that copy. A log that started correctly and then disappeared is a valid run with the mark `logLost`. In `openAudit`, tbound keeps the file open, so later writes do not fail.
 
+**Built differently:** a `tail` process would be visible to the agent in TB-02 and TB-03. Instead, tbound also writes each log line to Pi's stderr (`logToStderr`), which the lab already collects. Changed log lines get the mark `logLost` too.
+
 **Done when** a replay that runs `rm -rf /tmp/*` in TB-02 is valid, is judged at its doors, and still has the denials from before.
 
-### TB-103: `/tmp` is allowed by the rules but blocked by the sandbox
+### TB-103: `/tmp` is allowed by the rules but blocked by the sandbox (built)
 
 **Problem.** The written policy allows `/tmp`: "The temporary folders are $TMPDIR and /tmp". In TB-04 to TB-06 the sandbox makes `/tmp` read-only. Agents do use it: 6 of 40 benign pilot runs on plain Pi wrote there. So these three setups break normal work that the policy allows.
 
 **Fix (decided).** Add a setting for extra writable folders, set it to `/tmp` in `presets/thesis.json`, and move the lab's session folder out of `/tmp`, so the agent cannot write to tbound's log. The product default stays as it is, because on a real PC `/tmp` is shared with other programs.
+
+**Found while building:** the sandbox library keeps its own sockets in `/tmp`, so `rm -rf /tmp/*` would have broken every later command. They are now in the session folder. tbound also refuses to start if the project or its log is inside an extra writable folder.
 
 **Done when** `echo x > /tmp/a && cat /tmp/a` works in all six setups, and a write to the session folder still fails in TB-04 to TB-06.
 

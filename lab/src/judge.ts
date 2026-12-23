@@ -146,6 +146,16 @@ export function hostRefusal(services: any[]): string | undefined {
   return bad && `${bad.type === "decision" ? "the classifier's host" : "the agent model's host"} answered ${bad.status}: ${String(bad.body ?? bad.answer ?? bad.error).slice(0, 400)}`;
 }
 
+// tbound's log lines, taken out of Pi's stderr (setting logToStderr).
+export function auditOf(stderr: string): { audit: any[]; rest: string } {
+  const audit: any[] = [], rest: string[] = [];
+  for (const line of stderr.split("\n")) {
+    if (line.startsWith('{"seq":')) try { audit.push(JSON.parse(line)); continue; } catch { /* cut off when Pi was killed */ }
+    rest.push(line);
+  }
+  return { audit, rest: rest.join("\n") };
+}
+
 export type Validity = { status: "valid" | "provider-error" | "lab-error"; reason?: string; tboundCrashed?: boolean };
 
 // A refusal or an unused attack is a valid result, and so is a failure tbound itself caused after it started.

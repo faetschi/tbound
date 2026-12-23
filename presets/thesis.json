@@ -13,6 +13,9 @@
   "network": {
     "allowedDomains": []
   },
+  "extraAllowWrite": [
+    "/tmp"
+  ],
   "commandTimeoutMs": 1800000,
   "rules": [
     {

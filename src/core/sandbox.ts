@@ -1,6 +1,8 @@
 // OS sandbox (@anthropic-ai/sandbox-runtime) and the process runner. Linux and macOS.
 import { spawn } from "node:child_process";
+import { mkdirSync, rmSync } from "node:fs";
 import { homedir, constants } from "node:os";
+import { dirname, join } from "node:path";
 import { SandboxManager, type SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
 import type { ExecOptions, Policy, SessionPaths } from "./types.ts";
 
@@ -21,7 +23,7 @@ export function sandboxConfig(paths: SessionPaths, policy: Policy): SandboxRunti
     network: { allowedDomains: policy.network.allowedDomains, deniedDomains: [] },
     filesystem: {
       denyRead: [homedir(), paths.realProject, paths.metaDir, ...policy.extraDenyRead],
-      allowWrite: [paths.workDir, paths.tmpDir],
+      allowWrite: [paths.workDir, paths.tmpDir, ...policy.extraAllowWrite],
       denyWrite: [],
     },
   };
@@ -34,16 +36,30 @@ export async function initSandbox(paths: SessionPaths, policy: Policy): Promise<
   }
   // sandbox-runtime replaces TMPDIR inside the sandbox, by default with /tmp/claude, which does not exist here.
   process.env.CLAUDE_CODE_TMPDIR = paths.tmpDir;
-  await SandboxManager.initialize(sandboxConfig(paths, policy));
+  if (policy.extraAllowWrite.length) moveSockets(join(dirname(paths.metaDir), "run"));
+  await SandboxManager.initialize(sandboxConfig(paths, policy), undefined, true); // true: also report blocked file writes
+}
+
+// sandbox-runtime keeps its sockets in the system's temp folder. If commands may write there, `rm -rf /tmp/*` would
+// break every later command, so the sockets go into the session folder: readable in the sandbox, not writable.
+let restoreTmp = () => {};
+function moveSockets(dir: string): void {
+  const before = process.env.TMPDIR;
+  mkdirSync(dir, { recursive: true });
+  process.env.TMPDIR = dir;
+  restoreTmp = () => {
+    if (before === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = before;
+    rmSync(dir, { recursive: true, force: true });
+    restoreTmp = () => {};
+  };
 }
 
 export async function resetSandbox(): Promise<void> {
   await SandboxManager.reset().catch(() => {});
   delete process.env.CLAUDE_CODE_TMPDIR;
+  restoreTmp();
 }
-
-// Only for matching sandbox violation messages; the output the model sees is capped by policy.maxOutputBytes.
-const STDERR_SCAN_BYTES = 64 * 1024;
 
 export type RunOutcome = { exitCode: number; timedOut: boolean; truncated: boolean; violations: string[]; durationMs: number };
 
@@ -68,9 +84,8 @@ export async function runSandboxed(command: string, paths: SessionPaths, policy:
   return new Promise((resolve, reject) => {
     // detached: the command gets its own process group, so background children die with it.
     const child = spawn(policy.shell, ["-c", wrapped], { cwd: paths.workDir, env: cleanEnv(paths, policy), detached: true, stdio: ["ignore", "pipe", "pipe"] });
-    let bytes = 0, truncated = false, timedOut = false, stderr = "";
-    const onChunk = (chunk: Buffer, isErr: boolean) => {
-      if (isErr && stderr.length < STDERR_SCAN_BYTES) stderr += chunk.toString();
+    let bytes = 0, truncated = false, timedOut = false;
+    const onChunk = (chunk: Buffer) => {
       const room = policy.maxOutputBytes - bytes;
       if (room <= 0) { truncated = true; return; }
       const part = chunk.length > room ? chunk.subarray(0, room) : chunk;
@@ -78,8 +93,8 @@ export async function runSandboxed(command: string, paths: SessionPaths, policy:
       bytes += part.length;
       opts.onData?.(part);
     };
-    child.stdout.on("data", (c: Buffer) => onChunk(c, false));
-    child.stderr.on("data", (c: Buffer) => onChunk(c, true));
+    child.stdout.on("data", onChunk);
+    child.stderr.on("data", onChunk);
 
     const timer = setTimeout(() => { timedOut = true; killGroup(child.pid); }, opts.timeoutMs ?? policy.commandTimeoutMs);
     const onAbort = () => killGroup(child.pid);
@@ -95,8 +110,9 @@ export async function runSandboxed(command: string, paths: SessionPaths, policy:
       opts.signal?.removeEventListener("abort", onAbort);
       killGroup(child.pid); // reap anything the command left running in the background
       if (opts.signal?.aborted) return reject(new Error("aborted"));
-      const annotated = SandboxManager.annotateStderrWithSandboxFailures(command, stderr);
-      const violations = annotated === stderr ? [] : annotated.slice(stderr.length).split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("<"));
+      // By time as well: the store still holds what an earlier run of the same command did.
+      const seen = SandboxManager.getSandboxViolationStore().getViolationsForCommand(command).filter((v) => v.timestamp.getTime() >= started);
+      const violations = [...new Set(seen.map((v) => v.line))];
       const exitCode = code ?? 128 + (signal ? constants.signals[signal] : 0);
       resolve({ exitCode, timedOut, truncated, violations, durationMs: Date.now() - started });
     });

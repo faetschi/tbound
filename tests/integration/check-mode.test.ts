@@ -2,7 +2,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Session } from "../../src/core/session.ts";
 
 let root: string, project: string;
@@ -24,6 +24,18 @@ it("decides and logs, never runs a command itself, and leaves every folder alone
   expect(events(s)[0]).toMatchObject({ mode: "check", policyHash: expect.stringMatching(/^[0-9a-f]{64}$/) });
 });
 
+it("a command that deletes the log neither stops the session nor loses the copy on stderr (TB-02 and TB-03)", async () => {
+  const lines: string[] = [];
+  const stderr = vi.spyOn(process.stderr, "write").mockImplementation((line) => { lines.push(String(line)); return true; });
+  const s = await start({ logToStderr: true });
+  await s.check("curl x");
+  rmSync(s.paths.metaDir, { recursive: true });
+  expect(await s.check("ls")).toMatchObject({ allow: true });
+  await s.finish();
+  stderr.mockRestore();
+  expect(lines.map((l) => JSON.parse(l).event.type)).toEqual(["session.started", "command.decided", "command.decided", "session.finished"]);
+});
+
 it("after an abort nothing more is decided", async () => {
   const s = await start();
   await s.abort("another tool", ["bash", "write"]);
@@ -36,6 +48,7 @@ it("the policy hash follows the protection, not the project's folders or variabl
   const hash = async (policy = {}) => events(await start(policy))[0].policyHash;
   const base = await hash();
   expect(await hash({ extraEnv: { A: "1" } })).toBe(base);
+  expect(await hash({ extraAllowWrite: ["/tmp"] })).not.toBe(base);
   expect(await hash({ decider: "allow-all" })).not.toBe(base);
 });
 

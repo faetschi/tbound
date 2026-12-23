@@ -45,6 +45,7 @@ export function checkPolicy(p: Policy): Policy {
   for (const key of ["copyDir", "sessionRoot"] as const) {
     if (p[key] && !isAbsolute(p[key])) throw new Error(`${key} must be an absolute path`);
   }
+  if (!p.extraAllowWrite.every((f) => typeof f === "string" && isAbsolute(f))) throw new Error("extraAllowWrite must list absolute paths");
   if (p.tools.length === 0) throw new Error("tools must name at least one tool");
   return p;
 }
