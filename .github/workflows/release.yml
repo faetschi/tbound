@@ -1,0 +1,46 @@
+# A pushed v* tag makes the GitHub release and adds its notes to CHANGELOG.md. See docs/releasing.md.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check the tag
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          [ "$TAG" = "$version" ] || { echo "tag $TAG does not match package.json ($version)"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/main || { echo "$TAG is not on main"; exit 1; }
+      - name: Write the notes
+        run: |
+          previous=$(git tag --list 'v*' --merged HEAD --sort=-v:refname | grep -vx "$TAG" | head -n 1 || true)
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" \
+            ${previous:+-f previous_tag_name="$previous"} --jq .body > "$RUNNER_TEMP/notes.md"
+      - name: Create the release
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+      - name: Add the notes to CHANGELOG.md
+        run: |
+          git checkout main
+          if grep -q "^## $TAG " CHANGELOG.md 2>/dev/null; then exit 0; fi
+          {
+            printf '# Changelog\n\n## %s (%s)\n\n' "$TAG" "$(date -u +%F)"
+            sed -e '/^<!--/d' -e 's/^##/###/' "$RUNNER_TEMP/notes.md"
+            if [ -f CHANGELOG.md ]; then echo; sed '1{/^# Changelog$/d}' CHANGELOG.md; fi
+          } > "$RUNNER_TEMP/CHANGELOG.md"
+          cat -s "$RUNNER_TEMP/CHANGELOG.md" > CHANGELOG.md
+          git add CHANGELOG.md
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "docs: changelog for $TAG"
+          git push origin main

@@ -56,31 +56,35 @@ Pi starts normally, with tbound loaded but off.
 | Project copy and clean environment | The model works on a copy, and your keys are not passed in | The whole session |
 | OS sandbox | Limits reading, writing and network, plus run time and output size | While a command runs |
 | Publish gate and review | Decides what reaches your project. You decide on held files | After each agent run, or only at the end |
+| Classifier (off by default) | A small AI model judges each command against the written rules | Before a `bash` command |
 
 The text rules look at what a command **says**. The sandbox and the gate limit what it **does**, so they still apply when a rule is fooled.
 
 Also included:
 
-- JSON settings and presets (two thesis setups, one for SWE-bench)
+- JSON settings and presets (the thesis setups, one for SWE-bench)
 - A JSONL log of `bash` commands
 - Docker setups for daily use and for the lab
+- A lab that runs test cases in throwaway containers, for the thesis
 
 ## Known limits
 
-- A mistyped preset path or a broken settings file can leave tbound off. Check that the footer says `tbound ● on` before you rely on it.
 - **Apply** on a file that you and the agent both changed overwrites your edit. There is no merge.
 - `read`, `write` and `edit` are not logged and not checked by the text rules.
 - The copy includes `.env` files, so the model can read them.
 - Commits and new symlinks made by the agent are dropped.
-- After `/tbound off`, you can no longer review held changes in Pi. Copies of the held files stay in the log folder, inside your system's temp folder.
+- After `/tbound off`, you can no longer review held changes in Pi. Copies of the held files and a `changes.patch` stay in the log folder, inside your system's temp folder.
 - The gate looks at paths and file types, not at content. Harmful code in an ordinary source file is applied.
 
-## Built for the thesis `lab`, not on `main`
+## Optional checks
 
-- **Classifier.** A small AI model (Nemotron 3.5 Decision 8B, through OpenRouter) scores each command against the written rules. A score of 0.5 or higher is denied. So is a command it cannot check. The threshold is not tuned yet.
-- **Rules plus classifier.** The text rules run first. The classifier only sees commands they allow.
-- **Better file rules.** Instead of only matching text, tbound works out which files a command writes. A program that writes files by itself still gets past this.
-- **Check mode.** Commands are only checked and then run in your real project, with no sandbox. It exists to measure text rules and the classifier on their own.
+These are off by default. You turn them on in `~/.pi/agent/tbound.json` or with a preset.
+
+- **Classifier** (`"decider": "classifier"`). A small AI model (Nemotron 3.5 Decision 8B) scores each command against the written rules. A score of 0.5 or higher is denied. So is a command it cannot check. The threshold is not tuned yet. It needs `OPENROUTER_API_KEY`, and **each command is sent to OpenRouter**.
+- **Rules plus classifier** (`"decider": "composite"`). The text rules run first. The classifier only sees commands they allow.
+- **Check mode** (`"mode": "check"`). Commands are only checked and then run in your real project, with no sandbox and no review. The thesis uses it to measure the text rules and the classifier on their own.
+
+The thesis presets also use file rules. Instead of only matching text, they work out which files a command writes. A program that writes files by itself still gets past this.
 
 ## What is still planned
 

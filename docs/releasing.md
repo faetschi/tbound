@@ -1,0 +1,97 @@
+# Releases
+
+tbound has one codebase and two kinds of release tag. 
+
+- A **product release** is a version that users install. 
+- A **lab release** is a frozen state that thesis results point to.
+
+## Two kinds of tag
+
+We do not make two packages. The lab tests the same `src/` code that users install. Splitting it would let the two drift apart.
+
+|  | Product release | Lab release |
+| --- | --- | --- |
+| Purpose | Something users can install | A frozen state that thesis results point to |
+| Tag | `v0.1.0`, `v0.2.0` | `lab-pilot-1`, `lab-main-1` |
+| GitHub release page | Yes, with notes | Only for `lab-main`, marked as pre-release |
+| Changes after tagging | A fix gets a new version | Never moved. A rerun gets `lab-main-2` |
+
+## When to release
+
+**Product**
+
+| Version | When | Content |
+| --- | --- | --- |
+| `v0.1.0` | Soon | The sandbox, the gate, check mode, the classifier, better file rules and the silent-off fix |
+| `v0.2.0` | When `.env` handling and the Apply overwrite are fixed | Those two fixes |
+| `v1.0.0` | After the thesis | macOS tested, settings stable |
+
+A release that fixes a security problem goes out as soon as the fix is tested. Ordinary merges do not get a release.
+
+**Lab**
+
+| Tag | When |
+| --- | --- |
+| `lab-pilot-1` | Before the next paid pilot runs |
+| `lab-main-1` | Before the first main run |
+
+## Why these increments
+
+- **Product releases follow what a user can notice.** A tag per merge means many versions that nobody can tell apart.
+- **`0.x` is honest for now.** Settings and behavior can still change.
+- **`v0.1.0` does not wait for the thesis.** Users get a fixed version to install.
+- **Lab tags follow results.** Each number in the thesis should lead to one exact state of the code. The lab already records the commit for every run, so test runs need no tag.
+
+## Making a product release
+
+1. Set the version in `package.json`. Set the version and date in `CITATION.cff`. Merge this into `main`.
+2. Run the sandbox test and one live model test by hand. GitHub's checks cover neither.
+3. Tag that commit on `main` and push the tag.
+
+```bash
+git tag -a v0.1.0 -m v0.1.0
+git push origin v0.1.0
+```
+
+The release workflow then creates the release page and updates `CHANGELOG.md`. See "Release notes and changelog".
+
+We do not publish to npm.
+
+## Making a lab release
+
+1. Tag the commit that the runs will use, for example `lab-main-1`.
+2. Put the same tag on the private case list.
+3. Write down what a git tag cannot freeze: benchmark data checksums, container image digests, model name, model host and run dates.
+
+At thesis submission, archive `lab-main-1` on Zenodo to get a DOI you can cite.
+
+## Release notes and changelog
+
+Let GitHub write the changelog notes from the merged pull requests.
+
+A pushed `v*` tag starts `.github/workflows/release.yml`, which:
+
+1. Stops if the tag does not match the version in `package.json`, or is not on `main`.
+2. Creates the GitHub release with generated notes. The notes start at the previous `v*` tag, so lab tags are ignored.
+3. Adds the same notes to the top of `CHANGELOG.md` and commits it to `main`.
+
+`.github/release.yml` sorts the notes by pull request label:
+
+| Label | Section |
+| --- | --- |
+| `breaking-change` | Breaking changes |
+| `enhancement` | Features |
+| `bug` | Fixes |
+| Any other or none | Other changes |
+
+Add a label when you open a pull request. The `feat:` and `fix:` in a title do not sort anything by themselves.
+
+`CHANGELOG.md` is generated, so do not edit it by hand. To change an entry, change the pull request title before the release.
+
+## Still to set up
+
+- [x] Merge `model-selection` into `main`.
+- [x] Add `.github/release.yml` and the release workflow. They have not run on GitHub yet.
+- [ ] Create the `breaking-change` label.
+- [ ] Protect `v*` and `lab-*` tags on GitHub, so nobody can move or delete them.
+- [ ] After `v0.1.0`, try `pi install git:github.com/faetschi/tbound@v0.1.0`. Then add it to the README.
