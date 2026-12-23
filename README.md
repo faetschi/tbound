@@ -180,11 +180,13 @@ Every default lives in `src/core/defaults.ts`. Change settings with `/tbound con
 | `autoStart` | govern from the first prompt, without `/tbound on` (thesis and lab runs, print mode) |
 | `network.allowedDomains` | domains commands may reach (empty: no network) |
 | `extraDenyRead` | more paths commands may not read |
+| `extraAllowWrite` | more folders commands may write to (empty: only the copy and a scratch folder). Changes there do not go through the gate. Thesis runs: `/tmp` |
 | `envPassthrough`, `extraEnv` | variables copied from Pi, and fixed variables, for each command |
 | `srt` | extra sandbox-runtime settings, e.g. `{ "enableWeakerNestedSandbox": true }` |
 | `shell`, `commandTimeoutMs`, `maxOutputBytes` | how each command runs |
 | `copyDir` | where the copy lives (empty: inside the session folder). Lab: `/testbed`. Must be empty or missing |
 | `sessionRoot` | where copies and logs go (empty: system temp) |
+| `logToStderr` | also write each log line to stderr. The lab uses it, because a command can delete the log in `check` mode |
 | `promptNote` | text added to the system prompt (empty: none). Thesis: the same in every condition |
 | `conditionId` | label in the audit log |
 
