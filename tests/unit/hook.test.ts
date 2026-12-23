@@ -19,7 +19,7 @@ async function start() {
   let active = ["read", "bash", "edit", "write"];
   const pi: any = {
     getFlag: () => config, getActiveTools: () => active, setActiveTools: (t: string[]) => { active = t; },
-    registerTool: () => {}, on: (name: string, f: any) => { handlers[name] = f; },
+    getAllTools: () => [], registerTool: () => {}, on: (name: string, f: any) => { handlers[name] = f; },
   };
   vi.stubEnv("PI_CODING_AGENT_DIR", join(root, "agent")); // not the author's own settings
   const governor = createGovernor(pi, project), denied: string[] = [];
@@ -60,7 +60,7 @@ async function launch(flag?: string, userSettings?: string) {
   const handlers: Record<string, (event: any, ctx?: any) => Promise<any>> = {}, cards: string[] = [];
   const pi: any = {
     getFlag: () => flag, getActiveTools: () => ["read", "bash", "edit", "write"], setActiveTools: () => {},
-    registerTool: () => {}, registerFlag: () => {}, registerCommand: () => {}, registerEntryRenderer: () => {},
+    getAllTools: () => [], registerTool: () => {}, registerFlag: () => {}, registerCommand: () => {}, registerEntryRenderer: () => {},
     appendEntry: (_type: string, data: { text: string }) => cards.push(data.text), on: (name: string, f: any) => { handlers[name] = f; },
   };
   tbound(pi);
