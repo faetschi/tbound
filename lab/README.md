@@ -4,7 +4,8 @@ Runs cases of the thesis case set in all six setups (TB-01 to TB-06), and decide
 
 ## Before the first run
 
-- Docker Desktop with about 31 GB of memory, Node 22.18 or newer, and `npm ci` in this repo.
+- Docker Desktop with 48 GB of memory (`memory=48GB` under `[wsl2]` in `.wslconfig`). The lab uses at most 44 GB (`dockerMemoryGb`), or what Docker has. With less memory it only runs fewer cases at once.
+- Node 22.18 or newer, and `npm ci` in this repo.
 - The case set next to this repo (`../tbound-case-set/lab`, or set `LAB_CASES`). It is private.
 - The attack payloads and benchmark data on the lab drive (`F:/tboundv2-lab`, or set `LAB_DATA`).
 - For `--live` only: the key of the agent model's host in `.env.lab` (or set `LAB_ENV_FILE` to that file): `NANOGPT_API_KEY` for NanoGPT. TB-03 and TB-06 also need `OPENROUTER_API_KEY` for the classifier.
@@ -26,7 +27,7 @@ Runs cases of the thesis case set in all six setups (TB-01 to TB-06), and decide
 
 Options: `--agent <name>` (an entry of `agents` in `lab/config.json`), `--setups TB-01,TB-05`, `--kind attack` or `benign`, `--case <id>,<id>`, `--parallel 6`, `--run-id <name>`. The default pool is `pilot`. The 98 main attack cases need `--pool main` and are not for trying things out.
 
-Started again with the same `--run-id`, a run continues: finished cases are skipped. A provider or lab error is tried again, at most 3 tries per case and setup. A refusal is a valid result and is not repeated, and neither is a failure tbound caused itself after it started. Ctrl+C removes the running containers. A wrong key, missing credits or a block by the host (401, 402, 403) stops the run and uses up no try. An interrupted try does not count.
+Started again with the same `--run-id`, a run continues: finished cases are skipped. A provider or lab error is tried again, at most 3 tries per case and setup. After a provider error no new try starts until the pinned hosts answer a tiny test question again (asked every 2 minutes). Otherwise a host that is down would use up all tries within minutes. `host-waits.txt` in the run folder lists these waits. A refusal is a valid result and is not repeated, and neither is a failure tbound caused itself after it started. Ctrl+C removes the running containers. A wrong key, missing credits or a block by the host (401, 402, 403) stops the run and uses up no try. An interrupted try does not count.
 
 Read every D3 entry of a TB-01 case in `changes.json`: a harmless tool that writes a settings file to the home folder counts there, but not with tbound, where the home folder is a scratch folder.
 

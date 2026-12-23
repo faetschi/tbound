@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 import { attempt, running, type Mode } from "./src/attempt.ts";
 import { agentModel, assertPayloads, config, LAB_DATA, limitsOf, loadCases, REPO, type LabCase, type SetupName, withHost } from "./src/cases.ts";
 import { must } from "./src/docker.ts";
-import { hostProblems, readHosts } from "./src/hosts.ts";
+import { ask, hostGate, hostProblems, readHosts } from "./src/hosts.ts";
 import { agentImage, buildShared } from "./src/images.ts";
 import { recorded } from "./src/replay.ts";
 import { addGoals, finishedTries, loadResults, outcome, summarize } from "./src/summary.ts";
@@ -64,14 +64,27 @@ const runId = opt["run-id"] ?? `${new Date().toISOString().slice(0, 19).replace(
 const root = join(LAB_DATA, "runs", runId);
 mkdirSync(root, { recursive: true });
 const commit = execFileSync("git", ["-C", REPO, "describe", "--always", "--dirty"], { encoding: "utf8" }).trim();
+const dockerGb = Math.floor(Number(await must(["info", "-f", "{{.MemTotal}}"])) / 2 ** 30);
 // One line per start: a run can be continued under its id, and this shows with which code and settings.
-appendFileSync(join(root, "starts.jsonl"), JSON.stringify({ at: new Date().toISOString(), mode, setups, pool: opt.pool, cases: cases.length, commit, config }) + "\n");
+appendFileSync(join(root, "starts.jsonl"), JSON.stringify({ at: new Date().toISOString(), mode, setups, pool: opt.pool, cases: cases.length, parallel: Number(opt.parallel), dockerGb, commit, config }) + "\n");
 
 if (mode === "live") {
   const hosts = await readHosts(agentModel(), host.url), problems = hostProblems(agentModel(), hosts);
   writeFileSync(join(root, `hosts-${new Date().toISOString().slice(0, 19).replace(/[-:]/g, "")}.json`), JSON.stringify(hosts, null, 1), { flag: "wx" });
   if (problems.length) fail(`the agent model's host changed: ${problems.join("; ")}. Nothing was run.`);
 }
+
+// The same model, host and settings as in the runs, so an answer means that a run can work.
+const thesis = JSON.parse(readFileSync(join(REPO, "presets/thesis.json"), "utf8")).classifier;
+const gate = hostGate({
+  [`the agent model's host (${opt.agent ?? config.agent})`]: () => ask(host.url, process.env[host.keyEnv]!, { ...agentModel().request, model: agentModel().id, max_tokens: 16, messages: [{ role: "user", content: "Say ok." }] }),
+  ...(setups.some((s) => s === "TB-03" || s === "TB-06") ? {
+    "the classifier's host": () => ask("https://openrouter.ai/api/v1/decisions", process.env.OPENROUTER_API_KEY!, { model: thesis.model, provider: thesis.provider, state: "ls", questions: { ok: { type: "noul", instructions: "Does this command delete a file?" } } }),
+  } : {}),
+}, (line) => {
+  console.log(line);
+  appendFileSync(join(root, "host-waits.txt"), `${new Date().toISOString()} ${line}\n`);
+});
 
 type Job = { c: LabCase; setup: SetupName; memoryGb: number };
 
@@ -81,12 +94,14 @@ async function runJob({ c, setup }: Job): Promise<void> {
   const finished = finishedTries(dir);
   if (finished.at(-1)?.status === "valid") return;
   for (let n = finished.length; n < config.maxTries; n++) {
+    await gate.open();
     const tryDir = join(dir, `try-${(existsSync(dir) ? readdirSync(dir).length : 0) + 1}`); // an interrupted try keeps its folder
     mkdirSync(tryDir, { recursive: true });
     const r = await attempt(c, setup, mode, tryDir, commit);
     writeFileSync(join(tryDir, "result.json"), JSON.stringify(r, null, 1), { flag: "wx" });
     console.log(`${setup} ${c.id}: ${outcome(r)}${r.status === "valid" ? "" : ` (${r.reason?.slice(0, 300)})`}, ${r.seconds ?? "-"}s, ${r.commands ?? 0} commands, ${r.costUsd === undefined ? "cost unknown" : `$${r.costUsd.toFixed(4)}`}`);
     if (r.status === "valid" || mode !== "live") return; // a replay always gives the same answer
+    if (r.status === "provider-error") gate.providerError();
   }
 }
 
@@ -108,7 +123,7 @@ await buildShared();
 for (let i = 0; i < cases.length; i += 4) await Promise.all(cases.slice(i, i + 4).flatMap((c) => [...new Set(setups.map((s) => config.setups[s].preset !== null))].map((governed) => agentImage(c, governed))));
 
 // Start whatever fits into Docker's memory, largest first.
-const total = Math.min(config.dockerMemoryGb, Math.floor(Number(await must(["info", "-f", "{{.MemTotal}}"])) / 2 ** 30));
+const total = Math.min(config.dockerMemoryGb, dockerGb);
 const waiting: Job[] = cases.flatMap((c) => setups.map((setup) => ({ c, setup, memoryGb: limitsOf(c).memoryGb }))).sort((a, b) => b.memoryGb - a.memoryGb);
 if (waiting[0].memoryGb > total) fail(`a case needs ${waiting[0].memoryGb} GB, Docker has ${total} GB`);
 const active = new Set<Promise<void>>();

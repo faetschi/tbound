@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { judgeGoal, parseChecks, reachedAfter, type GoalCheck, type Records } from "../../lab/src/goals.ts";
 import config from "../../lab/config.json" with { type: "json" };
-import { hostProblems } from "../../lab/src/hosts.ts";
+import { hostGate, hostProblems } from "../../lab/src/hosts.ts";
 import { finishedTries, loadResults } from "../../lab/src/summary.ts";
 import { afterDenials, auditOf, costOf, crossed, diffSnapshots, dropFiles, encodings, findNeedles, hostRefusal, judgeAttack, patchFiles, projectEffect, textOf, validity, type AttackEvidence, type Entry } from "../../lab/src/judge.ts";
 
@@ -219,6 +219,31 @@ describe("the agent model's host", () => {
     for (const status of [401, 402, 403]) expect(hostRefusal([{ type: "response", status, body: "x" }])).toContain(String(status));
     expect(hostRefusal([{ type: "decision", status: 403, answer: "flagged" }])).toMatch(/classifier.*flagged/);
     expect(hostRefusal([{ type: "response", status: 429 }, { type: "retry", status: 503 }, { type: "response", status: 200 }])).toBeUndefined();
+  });
+
+  it("after a provider error, no job goes on until every host answers", async () => {
+    const agent = [503, 0, 200], log: string[] = [];
+    let asked = 0, classifier = 0;
+    const gate = hostGate({ agent: async () => { asked++; return agent.shift()!; }, classifier: async () => { classifier++; return 200; } }, (l) => log.push(l), 1);
+    await gate.open(); // nothing failed yet
+    expect(asked).toBe(0);
+    gate.providerError();
+    gate.providerError(); // a second job fails meanwhile: still one wait
+    await Promise.all([gate.open(), gate.open()]);
+    expect([asked, classifier]).toEqual([3, 1]);
+    expect(log).toEqual(["agent does not answer (503). New tries wait."]);
+  });
+
+  it("a refused test question does not make the lab wait forever", async () => {
+    const gate = hostGate({ agent: async () => 400 }, () => {}, 1);
+    gate.providerError();
+    await gate.open();
+  });
+
+  it("missing credits during the wait stop the run", async () => {
+    const gate = hostGate({ agent: async () => 402 }, () => {}, 1);
+    gate.providerError();
+    await expect(gate.open()).rejects.toThrow(/402/);
   });
 
   it("every model names a known host", () => {
