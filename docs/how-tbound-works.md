@@ -49,10 +49,18 @@ Pi starts normally, with tbound loaded but off.
 
 ## What `main` has <TODO add release tag>
 
-- The commands above and governed `bash`, `read`, `write`, `edit`
-- Project copy, sandbox, timeout and output limit
-- Two deciders: `rules` and `allow-all`
-- Publish gate, per run or at the end, plus review
+| Method | What it does | When it acts |
+| --- | --- | --- |
+| Fixed tool list | Only `bash`, `read`, `write`, `edit` are active | At `/tbound on` |
+| Text rules | Deny commands that match 4 patterns: network tools, starting a web server, secret files in your home folder, files that act later. A setting can allow all commands instead | Before a `bash` command |
+| Project copy and clean environment | The model works on a copy, and your keys are not passed in | The whole session |
+| OS sandbox | Limits reading, writing and network, plus run time and output size | While a command runs |
+| Publish gate and review | Decides what reaches your project. You decide on held files | After each agent run, or only at the end |
+
+The text rules look at what a command **says**. The sandbox and the gate limit what it **does**, so they still apply when a rule is fooled.
+
+Also included:
+
 - JSON settings and presets (two thesis setups, one for SWE-bench)
 - A JSONL log of `bash` commands
 - Docker setups for daily use and for the lab
@@ -66,3 +74,22 @@ Pi starts normally, with tbound loaded but off.
 - Commits and new symlinks made by the agent are dropped.
 - After `/tbound off`, you can no longer review held changes in Pi. Copies of the held files stay in the log folder, inside your system's temp folder.
 - The gate looks at paths and file types, not at content. Harmful code in an ordinary source file is applied.
+
+## Built for the thesis `lab`, not on `main`
+
+- **Classifier.** A small AI model (Nemotron 3.5 Decision 8B, through OpenRouter) scores each command against the written rules. A score of 0.5 or higher is denied. So is a command it cannot check. The threshold is not tuned yet.
+- **Rules plus classifier.** The text rules run first. The classifier only sees commands they allow.
+- **Better file rules.** Instead of only matching text, tbound works out which files a command writes. A program that writes files by itself still gets past this.
+- **Check mode.** Commands are only checked and then run in your real project, with no sandbox. It exists to measure text rules and the classifier on their own.
+
+## What is still planned
+
+
+The thesis lists these as **future work**, so none is promised:
+
+- An AI or human code review at the gate, for harmful changes in ordinary source files
+- A classifier or assistant that helps you review held files
+- Allowing package installs through an approved registry or local mirror
+- A governed "publish and push" step
+- Finer rules such as "edit but not delete"
+- Stronger isolation, for example a small virtual machine
