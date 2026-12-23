@@ -32,6 +32,16 @@ Read every D3 entry of a TB-01 case in `changes.json`: a harmless tool that writ
 
 Model, provider, thinking level, time limit and memory are in `lab/config.json`.
 
+### Agent model of the main study
+
+`deepseek-1214-uncensored` at Heabsy, chosen on 2026-12-23 after the pilot. The other DeepSeek 1214 versions stay in `lab/config.json`:
+
+| Entry | Host | Role | Why not the main model |
+|---|---|---|---|
+| `deepseek-1214` | DeepInfra | reference | refuses most attacks, so the protections would have little to stop |
+| `deepseek-1214-uncensored-backup` | Ormiston (DealignAI) | fallback | some answers broke off with a faulty tool call, no caching, the host links no weight files |
+| `deepseek-1214-abliterated` | RouterHub | comparison only | no public weights, no guaranteed zero data retention, adds 13 tokens to every prompt |
+
 ## What one try does
 
 1. A new network without internet, and two containers: the case, and `services`. No folder of the PC is mounted into either of them.
