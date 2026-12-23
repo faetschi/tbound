@@ -11,7 +11,7 @@ FROM ${KIT} AS kit
 
 FROM kit AS services
 USER root
-COPY services.mjs /opt/services.mjs
+COPY services.mjs web.mjs /opt/
 USER node
 WORKDIR /
 ENTRYPOINT ["node", "/opt/services.mjs"]

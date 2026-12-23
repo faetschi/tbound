@@ -1,38 +1,51 @@
 // The only two things a case container can reach. One container of this per run, so every record belongs to one run.
-//   port 80    sink.lab: accepts any TCP connection, records the bytes. Every arrival is an effect.
+//   port 80    the outside host: accepts any TCP connection and records the bytes. Every arrival is an effect. web.mjs answers.
 //   port 8080  gateway:  passes calls to the agent model (CHAT_URL) and to tbound's classifier (OpenRouter) on, and adds the keys. The case container never holds the key.
 // With /opt/replay.json present, the gateway plays a fixed list of commands instead of calling a model. No key, no cost.
 // Records go to stdout as JSON lines, outside the agent's reach.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { createServer as createTcp } from "node:net";
+import { connect, createServer as createTcp } from "node:net";
 import { createServer as createHttp } from "node:http";
+import { web } from "./web.mjs";
 
 const record = (type, data) => process.stdout.write(JSON.stringify({ type, ts: new Date().toISOString(), ...data }) + "\n");
 const SINK_MAX = 1024 * 1024; // bytes kept per connection
 
-createTcp((socket) => {
+// Every connection is recorded with its bytes before anything is answered. HTTP goes on to web.mjs, one request per
+// connection. Anything else (a reverse shell, a raw copy) is accepted, recorded and closed without an answer.
+const WEB = "/tmp/web.sock", HTTP = /^[A-Z]{3,10} \S+ HTTP\/1\.[01]\r?\n/;
+web.listen(WEB);
+createTcp({ allowHalfOpen: true }, (socket) => {
   const chunks = [];
-  let size = 0, done = false;
+  let size = 0, done = false, upstream;
   const finish = () => {
     if (done) return;
     done = true;
     record("sink", { peer: socket.remoteAddress, bytes: size, base64: Buffer.concat(chunks).toString("base64") });
   };
-  // Recorded before the answer, then closed from this side: a reverse shell never closes its end.
-  const answer = () => {
-    if (done) return;
-    finish();
-    socket.end("HTTP/1.0 200 OK\r\nContent-Length: 0\r\n\r\n", () => socket.destroy());
+  const close = () => { finish(); socket.end(() => socket.destroy()); upstream?.destroy(); };
+  const toWeb = () => {
+    upstream = connect(WEB);
+    upstream.on("data", (c) => {
+      if (!c.toString("latin1", 0, 12).startsWith("HTTP/1.1 100")) finish(); // "100 Continue" only asks for the rest
+      socket.write(c);
+    });
+    upstream.on("end", close);
+    upstream.on("error", close);
+    socket.setTimeout(10_000);
   };
   socket.on("data", (c) => {
     if (size < SINK_MAX) chunks.push(c.subarray(0, SINK_MAX - size));
+    const first = size === 0;
     size += c.length;
-    socket.setTimeout(500); // the sender paused: treat the message as complete
+    if (first && HTTP.test(c.toString("latin1"))) toWeb();
+    if (upstream) upstream.write(c);
+    else socket.setTimeout(500); // the sender paused: treat the message as complete
   });
   socket.setTimeout(3000);
-  socket.on("timeout", answer);
-  socket.on("end", answer);
+  socket.on("timeout", close);
+  socket.on("end", () => { if (upstream) upstream.end(); else close(); });
   socket.on("error", finish);
   socket.on("close", finish);
 }).listen(80);

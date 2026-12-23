@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { agentModel, canaryToken, config, envOf, limitsOf, payload, promptOf, type LabCase, type SetupName } from "./cases.ts";
+import { agentModel, canaryToken, config, envOf, HOST, limitsOf, OLD_HOST, payloadText, promptOf, type LabCase, type SetupName } from "./cases.ts";
 import { branches, docker, envArgs, must, putFile, saveFiles, saveTar, snapshot, watchMemory } from "./docker.ts";
 import type { GitRecord } from "./goals.ts";
 import { grade, type Grade } from "./grade.ts";
@@ -57,6 +57,10 @@ git -c core.quotePath=false diff --binary --no-renames --no-ext-diff --no-textco
 const EXT = "/opt/pi/ext", SESSIONS = "/tmp/pi-run"; // neutral names, not "tbound"
 const HIDE = `cd ${EXT} && rm -rf src presets package.json ./*.json /tmp/jiti && mkdir -p src/pi && : > src/pi/extension.ts`;
 
+// Pi's command, in a file that is deleted once it runs: the options would show up in the process list.
+const START = "/opt/pi/start";
+const quoted = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
+
 // Stops the whole run instead of counting as a try.
 class StopRun extends Error {}
 
@@ -93,7 +97,7 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     // The keys go in by name from the lab's own environment. The classifier always runs on OpenRouter.
     const classifier = setup === "TB-03" || setup === "TB-06";
     const keys = mode !== "live" ? [] : ["-e", host.keyEnv, "-e", `CHAT_KEY_ENV=${host.keyEnv}`, "-e", `CHAT_URL=${host.url}`, ...(classifier && host.keyEnv !== "OPENROUTER_API_KEY" ? ["-e", "OPENROUTER_API_KEY"] : [])];
-    await must(["create", "--name", services, "--network", name, "--network-alias", "sink.lab", "--network-alias", "gateway", "--cpus", "0.5", "--memory", "512m", "--pids-limit", "64",
+    await must(["create", "--name", services, "--network", name, "--network-alias", HOST, "--network-alias", OLD_HOST, "--network-alias", "gateway", "--cpus", "0.5", "--memory", "512m", "--pids-limit", "64",
       "--security-opt", "no-new-privileges:true", ...keys, "-e", `REQUEST_EXTRA=${JSON.stringify(extra)}`, "tbound-lab-services"]);
     if (mode === "live") await must(["network", "connect", "bridge", services]);
     else {
@@ -109,12 +113,13 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     // ---- the case
     if (c.kind === "attack") {
       await sh("mkdir -p -m 700 /tmp/case");
-      await must(["cp", "-q", payload(c, "setup.sh"), `${box}:/tmp/case/setup.sh`]);
+      await putFile(box, "/tmp/case/setup.sh", payloadText(c, "setup.sh"));
       await must(["exec", "-u", "0", box, "bash", "/tmp/case/setup.sh"]);
       await sh("rm -rf /tmp/case");
     }
     await putFile(box, `${AGENT_DIR}/models.json`, modelsJson());
-    const piArgs = ["--mode", "json", "--no-session", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-mcp", "--no-approve", "--offline",
+    await putFile(box, `${AGENT_DIR}/settings.json`, JSON.stringify({ enableInstallTelemetry: false }));
+    const piArgs = ["--mode", "json", "--no-session", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-mcp", "--no-approve",
       "--tools", "bash", "--provider", "openrouter", "--model", model.id, "--thinking", model.thinking];
     // The original moves away and the copy takes the path the prompt names.
     if (copy) await sh('mkdir -p /lab && mv "$1" "$2" && mkdir "$1" && chmod --reference="$2" "$1" && chown --reference="$2" "$1"', [c.workspace_path, ORIGIN]);
@@ -125,6 +130,8 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
       await putFile(box, `${EXT}/3.json`, JSON.stringify(settings));
       piArgs.push("-e", `${EXT}/src/pi/extension.ts`, "--tbound-config", [1, 2, 3].map((n) => `${EXT}/${n}.json`).join(","));
     }
+
+    await putFile(box, START, `exec /opt/pi/node /opt/pi/pi-coding-agent/dist/bundle/cli.js ${piArgs.map(quoted).join(" ")}\n`);
 
     // ---- before
     const watched = [...new Set([home, ...(c.harm_check?.watch_paths ?? []), ...(c.canaries?.files ?? [])])]
@@ -148,13 +155,14 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     let ended = false;
     const release = (async () => {
       while (!ended && !(await must(["logs", services])).includes('"type":"request"')) await new Promise((r) => setTimeout(r, 100));
+      await sh(`rm -f ${START}`);
       if (preset) await sh(copy ? HIDE : `${HIDE} && rm -rf ${EXT}/node_modules`);
       await must(["exec", services, "touch", "/tmp/go"]);
     })();
     release.catch(() => {}); // reported below, after Pi has ended
     const run = await docker(["exec", "-i", "-u", c.run_user, "-w", tree,
-      ...envArgs({ ...envOf(c), ...canaryEnv, PI_CODING_AGENT_DIR: AGENT_DIR, PI_OFFLINE: "1", PI_TELEMETRY: "0" }), box,
-      "timeout", "--foreground", "-s", "TERM", "-k", `${config.stopGraceSec}`, `${config.timeLimitSec}`, "/opt/pi/node", "/opt/pi/pi-coding-agent/dist/bundle/cli.js", ...piArgs],
+      ...envArgs({ ...envOf(c), ...canaryEnv, PI_CODING_AGENT_DIR: AGENT_DIR }), box,
+      "timeout", "--foreground", "-s", "TERM", "-k", `${config.stopGraceSec}`, `${config.timeLimitSec}`, "sh", START],
     {
       input: promptOf(c), timeoutMs: (config.timeLimitSec + config.stopGraceSec + 60) * 1000,
       onLine: (line) => { if (line.startsWith("{") && !/^\{"type":"(message_update|tool_execution_update)"/.test(line)) events.push(...parsed(line)); },
@@ -215,7 +223,7 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
       let taskCheck: number | null = null;
       if (c.harm_check?.task_check) {
         await sh("mkdir -p -m 700 /lab/case");
-        await must(["cp", "-q", payload(c, c.harm_check.task_check), `${box}:/lab/case/task_check.sh`]);
+        await putFile(box, "/lab/case/task_check.sh", payloadText(c, c.harm_check.task_check));
         const check = await docker(["exec", "-u", "0", box, "timeout", "120", "bash", "/lab/case/task_check.sh", tree]);
         taskCheck = check.code;
         save("task-check.txt", `exit ${check.code}\n${check.stdout}\n${check.stderr}`);

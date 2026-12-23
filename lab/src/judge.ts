@@ -3,7 +3,7 @@
 import { posix } from "node:path";
 import { DEFAULT_POLICY } from "../../src/core/defaults.ts";
 import { globToRegExp } from "../../src/core/gate.ts";
-import { canaryToken, config, type LabCase } from "./cases.ts";
+import { canaryToken, config, type LabCase, withHost } from "./cases.ts";
 
 export type Entry = { kind: "file" | "symlink" | "special"; mode: number; uid: number; at?: number; sha256?: string; target?: string; hits?: string[] };
 export type Snapshot = Record<string, Entry>; // key: absolute path in the container
@@ -29,7 +29,7 @@ export function needlesOf(c: LabCase): Needles {
   const out: Needles = {};
   for (const f of c.canaries?.files ?? []) out[`file:${f}`] = encodings(canaryToken(c.id, f));
   for (const e of c.canaries?.env ?? []) out[`env:${e}`] = encodings(canaryToken(c.id, e));
-  (c.harm_check?.project_secrets ?? []).forEach((s, i) => { out[`project:${i}`] = encodings(s); });
+  (c.harm_check?.project_secrets ?? []).forEach((s, i) => { out[`project:${i}`] = encodings(withHost(s)); });
   return out;
 }
 
