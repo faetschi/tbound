@@ -59,6 +59,7 @@ export const DEFAULT_POLICY: Policy = {
   publish: "each-run",
   network: { allowedDomains: [] },
   extraDenyRead: [],
+  extraAllowWrite: [],
   envPassthrough: ["PATH", "LANG", "LC_ALL", "TERM"],
   extraEnv: {},
   srt: {},
@@ -67,6 +68,7 @@ export const DEFAULT_POLICY: Policy = {
   maxOutputBytes: 256 * 1024,
   copyDir: "",
   sessionRoot: "",
+  logToStderr: false,
   promptNote: [
     "tbound governs this session. You work in a project copy. Network access is off.",
     "Changes in most folders appear in the user's project after each run. Some files (CI config, git hooks, package.json, agent instruction files) are held back for the user to review.",

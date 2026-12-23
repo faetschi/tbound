@@ -43,6 +43,7 @@ describe("loadPolicy", () => {
     expect(() => loadPolicy([file("p.json", { publish: "sometimes" })])).toThrow(/publish/);
     expect(() => loadPolicy([file("r.json", { rules: [{ id: "x", pattern: "(", reason: "r" }] })])).toThrow(/rule "x": bad pattern/);
     expect(() => loadPolicy([file("c.json", { copyDir: "testbed" })])).toThrow(/copyDir must be an absolute path/);
+    expect(() => loadPolicy([file("d.json", { extraAllowWrite: ["tmp"] })])).toThrow(/extraAllowWrite must list absolute paths/);
   });
 
   it("ignores $schema", () => {

@@ -7,7 +7,7 @@
 //   session.settle()       publish allowed changes, report held-back ones. Safe to repeat.
 //   session.applyHeldBack() / discardHeldBack() / diffHeldBack()   a person reviews one held-back change
 //   session.finish()       settle once more, release the sandbox, delete the copy
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, openSync, readdirSync, realpathSync, writeFileSync, writeSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -27,11 +27,14 @@ export type SessionOptions = {
   decider?: Decider; // default: the one named in policy.decider
 };
 
-function openAudit({ sessionId, metaDir }: SessionPaths, conditionId: string): AuditSink {
-  let seq = 0;
+function openAudit({ sessionId, metaDir }: SessionPaths, { conditionId, logToStderr }: Policy): AuditSink {
+  let seq = 0, file: number | undefined;
   return (event) => {
-    // Sync append: the line is on disk before the action it announces runs.
-    appendFileSync(join(metaDir, "audit.jsonl"), JSON.stringify({ seq: seq++, ts: new Date().toISOString(), sessionId, conditionId, event }) + "\n");
+    // Stays open until Pi ends: in check mode a command can delete the log, and that must not stop the session.
+    file ??= openSync(join(metaDir, "audit.jsonl"), "a");
+    const line = JSON.stringify({ seq: seq++, ts: new Date().toISOString(), sessionId, conditionId, event }) + "\n";
+    writeSync(file, line); // sync: the line is on disk before the action it announces runs
+    if (logToStderr) process.stderr.write(line);
   };
 }
 
@@ -83,11 +86,11 @@ export class Session {
     };
     const { apiKeyEnv } = policy.classifier;
     if (!opts.decider && usesClassifier(policy) && apiKeyEnv && !process.env[apiKeyEnv]) throw new Error(`the command checker needs a key in ${apiKeyEnv}`);
-    const audit = openAudit(paths, conditionId);
+    const audit = openAudit(paths, policy);
     const announce = () => {
       writeFileSync(join(paths.metaDir, "policy.json"), JSON.stringify(policy, null, 2));
       // The hashes say which protection ran, so they leave out what differs per project: folders and variables.
-      const { copyDir: _copyDir, sessionRoot: _sessionRoot, extraEnv: _extraEnv, ...protection } = policy;
+      const { copyDir: _copyDir, sessionRoot: _sessionRoot, extraEnv: _extraEnv, logToStderr: _logToStderr, ...protection } = policy;
       audit({
         type: "session.started", conditionId, realProject, workDir: paths.workDir, mode: policy.mode, policyHash: sha256(JSON.stringify(protection)),
         ...(usesClassifier(policy) ? { promptHash: sha256(question({ cwd: "<project>", policy })) } : {}),
@@ -103,6 +106,12 @@ export class Session {
     for (const p of [paths.workDir, paths.tmpDir]) {
       if (isInside(resolve(p), homedir())) throw new Error(`session folder ${p} is inside $HOME`);
       if (isInside(resolve(p), realProject)) throw new Error(`session folder ${p} is inside the project`);
+    }
+    // Commands could change the log or the real project there, past the gate.
+    for (const folder of policy.extraAllowWrite) {
+      const names = [resolve(folder), existsSync(folder) ? realpathSync(folder) : folder];
+      const inside = [resolve(paths.metaDir), realProject].find((p) => names.some((f) => isInside(p, f)));
+      if (inside) throw new Error(`extraAllowWrite ${folder} contains ${inside}`);
     }
     if (realProject === resolve(homedir())) throw new Error("run tbound in a project folder, not in $HOME");
     // A fixed copy folder (lab: /testbed) must not hold the project, and must start empty: the copy is

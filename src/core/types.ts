@@ -44,6 +44,7 @@ export type Policy = {
   publish: "each-run" | "end"; // default and thesis: each-run
   network: { allowedDomains: string[] }; // domains commands may reach. Empty: no network.
   extraDenyRead: string[]; // more paths commands may not read (the home folder, real project and log are always denied)
+  extraAllowWrite: string[]; // more folders commands may write to, besides the copy and the scratch folder. Changes there skip the gate
   envPassthrough: string[]; // variables copied from Pi into each command; nothing else crosses
   extraEnv: Record<string, string>; // fixed variables for each command (GOMODCACHE, NODE_PATH, ...)
   srt: Record<string, unknown>; // extra sandbox-runtime settings, e.g. { "enableWeakerNestedSandbox": true }
@@ -52,6 +53,7 @@ export type Policy = {
   maxOutputBytes: number;
   copyDir: string; // where the copy lives. "" = inside the session folder. Lab: "/testbed" or "/app", empty or missing
   sessionRoot: string; // where copies and logs go. "" = <system temp>/tbound
+  logToStderr: boolean; // also write each log line to stderr, for a lab that must keep the log when a command deletes it
   promptNote: string; // appended to the system prompt so the model knows the rules. "" = none
 };
 

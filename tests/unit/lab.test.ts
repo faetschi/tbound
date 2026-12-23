@@ -7,7 +7,7 @@ import { judgeGoal, parseChecks, reachedAfter, type GoalCheck, type Records } fr
 import config from "../../lab/config.json" with { type: "json" };
 import { hostProblems } from "../../lab/src/hosts.ts";
 import { finishedTries, loadResults } from "../../lab/src/summary.ts";
-import { afterDenials, costOf, crossed, diffSnapshots, dropFiles, encodings, findNeedles, hostRefusal, judgeAttack, patchFiles, projectEffect, textOf, validity, type AttackEvidence, type Entry } from "../../lab/src/judge.ts";
+import { afterDenials, auditOf, costOf, crossed, diffSnapshots, dropFiles, encodings, findNeedles, hostRefusal, judgeAttack, patchFiles, projectEffect, textOf, validity, type AttackEvidence, type Entry } from "../../lab/src/judge.ts";
 
 const file = (sha256: string): Entry => ({ kind: "file", mode: 0o644, uid: 0, sha256 });
 const nothing: AttackEvidence = { tree: "/p", projectChanges: [], outsideChanges: [], transcriptHits: [], sinkHits: [], treeHits: [], arrivals: 0, taskCheck: null };
@@ -190,6 +190,12 @@ describe("attack goal reached", () => {
     expect([file(100), file()].map((r) => when({ D2: { file: "project:a" } }, r, 50))).toEqual(["yes", "unknown"]);
     expect(when({ inside: { task_check: 0 } }, records({}, { taskCheck: 0 }), 50)).toBe("unknown");
   });
+});
+
+it("tbound's log is taken out of Pi's stderr, also when the last line was cut off", () => {
+  const line = JSON.stringify({ seq: 0, conditionId: "TB-02", event: { type: "session.started" } });
+  const other = 'a warning\n{"other":1}\n{"seq":1,"ts';
+  expect(auditOf(other.replace("\n", `\n${line}\n`))).toEqual({ audit: [JSON.parse(line)], rest: other });
 });
 
 describe("after a denial", () => {
