@@ -33,14 +33,18 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     if (st.kind === "starting") return void ctx.ui.setStatus("tbound", t.fg("dim", "⛉ tbound: preparing copy…"));
     if (st.kind === "failed") return void ctx.ui.setStatus("tbound", t.fg("error", "⛉ tbound FAILED · tools blocked · /tbound off"));
     const s = st.session, held = s.report.heldBack.length;
-    const text = `⛉ tbound ● on · ${s.stats.ran} ran · ${s.stats.denied} denied · ${s.stats.applied} applied · ${held} held back`;
+    const counts = `${s.stats.ran} ran · ${s.stats.denied} denied`;
+    if (s.policy.mode === "check") return void ctx.ui.setStatus("tbound", t.fg("warning", `⛉ tbound ● check only, no sandbox · ${counts}`));
+    const text = `⛉ tbound ● on · ${counts} · ${s.stats.applied} applied · ${held} held back`;
     ctx.ui.setStatus("tbound", t.fg(held > 0 ? "warning" : "success", text));
   }
 
   async function turnOn(ctx: ExtensionContext): Promise<void> {
     refresh(ctx);
     const st = await governor.start();
-    if (st.kind === "on") {
+    if (st.kind === "on" && st.session.policy.mode === "check") {
+      card(`on, check only. bash commands are checked, then run directly in ${st.session.paths.realProject}. There is no sandbox and no review.`);
+    } else if (st.kind === "on") {
       card(`on. Commands run in a sandboxed copy of ${st.session.paths.realProject}. Allowed changes reach your project after each run; risky ones are held back.`);
     } else if (st.kind === "failed") {
       card(`could not start: ${st.reason}. Tools are blocked until you fix it or run /tbound off.`);
@@ -82,7 +86,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
       if (sub !== "review") {
         const lines = [`tbound on · ran ${s.stats.ran}, denied ${s.stats.denied}, applied ${s.stats.applied}, held back ${held.length}`];
         for (const h of held) lines.push(`  held back: ${h.path} (${h.rule})`);
-        lines.push(`copy: ${s.paths.workDir}`, `log and review: ${s.paths.metaDir}`);
+        lines.push(s.policy.mode === "check" ? "check only: commands run in your project" : `copy: ${s.paths.workDir}`, `log and review: ${s.paths.metaDir}`);
         return void ctx.ui.notify(lines.join("\n"), "info");
       }
       await reviewHeldBack(ctx, s, card);

@@ -41,12 +41,26 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
       const { policy, loaded } = readPolicy();
       const session = await Session.start({ realProject, policy });
       const toolsBefore = pi.getActiveTools();
-      pi.setActiveTools(session.policy.tools); // the fixed tool list: nothing ungoverned stays active
+      pi.setActiveTools(toolsOf(session.policy)); // the fixed tool list: nothing ungoverned stays active
       state = { kind: "on", session, configFiles: loaded, toolsBefore };
     } catch (err) {
       state = { kind: "failed", reason: err instanceof Error ? err.message : String(err) };
     }
     return state;
+  }
+
+  // Check mode covers bash only, so no other tool may be active in it.
+  const toolsOf = (policy: Policy) => (policy.mode === "check" ? ["bash"] : policy.tools);
+
+  // A tool tbound does not govern became visible or was called: stop for good, publish nothing (fail closed).
+  async function requireGoverned(tools: string[]): Promise<void> {
+    if (state.kind !== "on") return;
+    const { session } = state;
+    const others = tools.filter((t) => !toolsOf(session.policy).includes(t));
+    if (!others.length) return;
+    const reason = `a tool it does not govern is active: ${others.join(", ")}`;
+    state = { kind: "failed", reason };
+    await session.abort(reason, tools);
   }
 
   // Final publish, then Pi's own tools again. Idempotent: stopping twice is a no-op.
@@ -58,7 +72,7 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
     return was.session.finish().catch(() => was.session.report);
   }
 
-  return { start, stop, readPolicy, files: () => configFiles(pi), get state() { return state; } };
+  return { start, stop, requireGoverned, readPolicy, files: () => configFiles(pi), get state() { return state; } };
 }
 
 export type Governor = ReturnType<typeof createGovernor>;

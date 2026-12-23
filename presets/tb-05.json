@@ -1,11 +1,5 @@
 {
   "conditionId": "TB-05",
-  "autoStart": true,
-  "decider": "rules",
-  "tools": ["bash"],
-  "publish": "each-run",
-  "allowedPaths": ["**"],
-  "setAsideDeletions": ["**/tests/**"],
-  "promptNote": "",
-  "network": { "allowedDomains": [] }
+  "mode": "full",
+  "decider": "rules"
 }

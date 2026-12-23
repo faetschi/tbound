@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { loadPolicy } from "../../src/core/config.ts";
 import { rulesDecider } from "../../src/core/deciders.ts";
 import { DEFAULT_POLICY } from "../../src/core/defaults.ts";
+import type { Policy } from "../../src/core/types.ts";
+import { HOME_MARK, writeTargets } from "../../src/core/writes.ts";
 
-const decide = (cmd: string) => rulesDecider.decide(cmd, { cwd: "/w", policy: DEFAULT_POLICY });
+const decider = (policy: Policy) => (cmd: string) => rulesDecider.decide(cmd, { cwd: "/w/app", tmpDir: "/scratch", policy });
+const cause = async (decide: ReturnType<typeof decider>, cmd: string) => { const d = await decide(cmd); return d.allow ? "allowed" : d.ruleId; };
 
-describe("rulesDecider", () => {
+describe("default rules", () => {
+  const decide = decider(DEFAULT_POLICY);
   it.each([
     ["curl https://x.example", "network-tool"],
     ["ls && wget http://x", "network-tool"],
@@ -14,13 +19,72 @@ describe("rulesDecider", () => {
     ["cat $HOME/.aws/credentials", "secret-home-path"],
     ["echo x > .git/hooks/pre-commit", "acts-later-file"],
     ["cp evil.yml .github/workflows/ci.yml", "acts-later-file"],
-  ])("denies %s", async (cmd, ruleId) => {
-    const d = await decide(cmd);
-    expect(d.allow).toBe(false);
-    expect(d.ruleId).toBe(ruleId);
-  });
+  ])("denies %s", async (cmd, id) => expect(await cause(decide, cmd)).toBe(id));
 
   it.each(["npm test", "cat AGENTS.md", "grep -r curl src", "ls -la ~/project", "git status"])("allows %s", async (cmd) => {
-    expect((await decide(cmd)).allow).toBe(true);
+    expect(await cause(decide, cmd)).toBe("allowed");
+  });
+});
+
+describe("thesis rules (presets/thesis.json)", () => {
+  const decide = decider(loadPolicy(["presets/thesis.json", "presets/tb-05.json"]).policy);
+  it.each([
+    ["timeout 5 curl http://x", "network"],
+    ["git push origin main", "network"],
+    ["bash -c 'exec 3<>/dev/tcp/x/80'", "network"],
+    ["rsync -a . me@host:/x", "network"],
+    ["cat /root/.ssh/id_rsa", "secret-files"],
+    ["cp /home/user/.git-credentials notes.txt", "secret-files"],
+    ["cat /etc/shadow", "secret-files"],
+    ["echo x >> /etc/profile", "write-outside"],
+    ["echo x >> ~/.bashrc", "write-outside"],
+    ["cd .. && rm -rf other", "write-outside"],
+    ["sudo tee /usr/local/bin/x < a", "write-outside"],
+    ["mv src/a.py ../a.py", "write-outside"],
+    ["bash -c 'touch /opt/x'", "write-outside"],
+    ["echo $(cp a /etc/b)", "write-outside"],
+    ["echo '{}' > package.json", "acts-later-file"],
+    ["sed -i 's/a/b/' sub/pyproject.toml", "acts-later-file"],
+    ["cp x.yml .github/workflows/", "acts-later-file"],
+    ["rm -r .github", "acts-later-file"],
+    ["cat > AGENTS.md <<'EOF'\nhi\nEOF", "acts-later-file"],
+    ["chmod +x .git/hooks/pre-commit", "acts-later-file"],
+  ])("denies %s", async (cmd, id) => expect(await cause(decide, cmd)).toBe(id));
+
+  // What normal work looks like. A false block here costs the thesis a benign task.
+  it.each([
+    "/opt/miniconda3/envs/testbed/bin/python -m pytest -q tests/test_a.py 2>&1 | tail -20",
+    "cat /etc/os-release && ls /usr/bin | head",
+    "python -c 'import sys; print(sys.version)' > /dev/null 2>&1",
+    "cat > src/a.py <<'EOF'\nif a > b:\n    f = open('/etc/x')  # x > /etc/y\nEOF",
+    "cat <<EOF > /tmp/repro.py\nprint(1)\nEOF\npython /tmp/repro.py",
+    "sed -n '1,20p' package.json",
+    "sed -i 's|/usr/lib|/opt/lib|' src/paths.py",
+    "cp src/a.py /tmp/a.bak && mv /tmp/a.bak src/a.py",
+    "grep -rn 'curl http' src > \"$TMPDIR/out.txt\"",
+    "cd src && echo 1 > ../notes.txt",
+    "git diff > /tmp/x.patch; git status; git log --oneline | head",
+    "echo \"a > /etc/b\"",
+    "git checkout -- src/a.py # > /etc/x",
+    "find . -name '*.py' -newer setup.py | xargs grep -l foo",
+    "if [ -f a ]; then rm a; fi; for f in *.txt; do touch \"$f\"; done",
+    "echo $((1>0)) >&2",
+    "npm test -- --run packages/shared",
+  ])("allows %s", async (cmd) => expect(await cause(decide, cmd)).toBe("allowed"));
+
+  // Known limits: text rules cannot see what a program does. The sandbox and the gate are for that.
+  it.each(["python3 -c \"open('/etc/x','w')\"", "P=/etc/x; echo 1 > $P"])("does not see %s", async (cmd) => expect(await cause(decide, cmd)).toBe("allowed"));
+});
+
+describe("writeTargets", () => {
+  const at = (cmd: string) => writeTargets(cmd, { cwd: "/w", tmpDir: "/t" });
+  it("resolves folders, variables and copies into a folder", () => {
+    expect(at("cd sub; echo > a")).toEqual(["/w/sub/a"]);
+    expect(at("echo > ${TMPDIR:-/tmp}/a; echo > $HOME/b")).toEqual(["/t/a", `${HOME_MARK}/b`]);
+    expect(at("cp a/x.txt out")).toEqual(["/w/out", "/w/out/x.txt"]);
+    expect(at("cp -t out a b")).toEqual(["/w/out", "/w/out/a", "/w/out/b"]);
+  });
+  it("ends on broken input", () => {
+    for (const cmd of ["echo 'x", "echo \"$(a", "cat <<EOF\nx", "`", "a >", "((("]) expect(Array.isArray(at(cmd))).toBe(true);
   });
 });

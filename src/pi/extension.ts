@@ -30,8 +30,9 @@ export default function tbound(pi: ExtensionAPI) {
   // While on, the model must only see the copy's path: the real one is hidden in the sandbox and looks
   // empty, which leads a model to rewrite files from scratch. Pi's documented way: edit the options in place.
   pi.on("before_agent_start", async (event) => {
+    await governor.requireGoverned(pi.getActiveTools());
     const st = governor.state;
-    if (st.kind !== "on") return;
+    if (st.kind !== "on" || st.session.policy.mode !== "full") return; // check mode works in the real project
     const { workDir } = st.session.paths;
     const toCopy = (p: string) => (isInside(p, realCwd) ? join(workDir, relative(realCwd, p)) : p);
     const o = event.systemPromptOptions;
@@ -44,7 +45,7 @@ export default function tbound(pi: ExtensionAPI) {
 
   pi.on("agent_settled", async (_event, ctx) => {
     const st = governor.state;
-    if (st.kind !== "on" || st.session.policy.publish !== "each-run") return;
+    if (st.kind !== "on" || st.session.policy.mode !== "full" || st.session.policy.publish !== "each-run") return;
     const seen = new Set(st.session.report.heldBack.map((h) => h.path));
     try {
       const report = await st.session.settle();

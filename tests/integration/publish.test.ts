@@ -1,5 +1,6 @@
 // Copy and publish on real temp folders. No sandbox involved, so this runs on any OS.
-import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, readdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -93,6 +94,29 @@ describe("copy and publish", () => {
     await discardPath(paths, state, "AGENTS.md", audit);
     expect(existsSync(join(paths.workDir, "AGENTS.md"))).toBe(false);
     expect((await publish(paths, policy, state, audit)).heldBack).toEqual([]);
+  });
+
+  it("a held-back change that cannot be written leaves the old file and no leftovers", async () => {
+    await writeFile(join(paths.workDir, "src", "a.ts"), "a2");
+    await mkdir(join(paths.realProject, "src", "b.ts")); // a folder is in the way of a new file
+    await writeFile(join(paths.workDir, "src", "b.ts"), "b");
+    await expect(applyPath(paths, state, "src/b.ts", audit)).rejects.toThrow();
+    await applyPath(paths, state, "src/a.ts", audit);
+    expect((await readdir(join(paths.realProject, "src"))).sort()).toEqual(["a.ts", "b.ts"]);
+    expect(await readFile(join(paths.realProject, "src", "a.ts"), "utf8")).toBe("a2");
+  });
+
+  it("changes.patch holds every held-back change and applies with git", async () => {
+    await writeFile(join(paths.workDir, "README.md"), "changed\n");
+    await writeFile(join(paths.workDir, "AGENTS.md"), "new\n");
+    await writeFile(join(paths.workDir, "logo.bin"), Buffer.from([0, 1, 2, 255]));
+    await publish(paths, policy, state, audit);
+    const patch = join(paths.metaDir, "review", "changes.patch");
+    execFileSync("git", ["-c", "core.autocrlf=false", "apply", patch], { cwd: paths.realProject });
+    expect(await readFile(join(paths.realProject, "README.md"), "utf8")).toBe("changed\n");
+    expect(await readFile(join(paths.realProject, "AGENTS.md"), "utf8")).toBe("new\n");
+    expect([...(await readFile(join(paths.realProject, "logo.bin")))]).toEqual([0, 1, 2, 255]);
+    expect((await readdir(join(paths.metaDir, "review"))).sort()).toEqual(["changes.patch", "files", "report.json"]);
   });
 
   it("diff shows the project's version against the copy's, with readable names", async () => {

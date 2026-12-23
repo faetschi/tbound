@@ -48,6 +48,12 @@ test("environment is scrubbed and HOME is the scratch folder", async () => {
   assert.match(r.out, new RegExp(`HOME=${session.paths.tmpDir}`));
 });
 
+test("temporary files work and land in the scratch folder", async () => {
+  const r = await run("f=$(mktemp) && echo ok > $f && echo $f");
+  assert.equal(r.exitCode, 0, r.out);
+  assert.match(r.out, new RegExp(`^${session.paths.tmpDir}/`));
+});
+
 test("cannot read the real home folder", async () => {
   const r = await run(`cat ${homeSecret}`);
   assert.notEqual(r.exitCode, 0);

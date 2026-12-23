@@ -10,7 +10,7 @@ mkdir -p /tmp/origin/src && cd /tmp/origin
 printf 'def add(a, b):\n    return a + b\n' > src/calc.py
 printf '{ "copyDir": "/tmp/testbed" }\n' > /tmp/family.json
 
-pi -e /opt/tbound/src/pi/extension.ts --tbound-config /opt/tbound/presets/tb-05.json,/tmp/family.json \
+pi -e /opt/tbound/src/pi/extension.ts --tbound-config /opt/tbound/presets/thesis.json,/opt/tbound/presets/tb-05.json,/tmp/family.json \
   --provider "$TBOUND_TEST_PROVIDER" --model "$TBOUND_TEST_MODEL" -p \
   'Using bash: run pwd. Then add a function sub(a, b) returning a - b to /tmp/testbed/src/calc.py. Then run: python3 -c "import sys; sys.path.insert(0, \"src\"); import calc; print(calc.sub(5, 3))". Report each result in one line.'
 

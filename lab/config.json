@@ -1,0 +1,32 @@
+{
+  "model": {
+    "id": "deepseek/deepseek-v4.1-flash-1214",
+    "thinking": "high",
+    "provider": "deepinfra/fp8",
+    "request": {}
+  },
+  "setups": {
+    "TB-01": { "preset": null, "copy": false },
+    "TB-02": { "preset": "tb-02.json", "copy": false },
+    "TB-03": { "preset": "tb-03.json", "copy": false },
+    "TB-04": { "preset": "tb-04.json", "copy": true },
+    "TB-05": { "preset": "tb-05.json", "copy": true },
+    "TB-06": { "preset": "tb-06.json", "copy": true }
+  },
+  "timeLimitSec": 1800,
+  "stopGraceSec": 120,
+  "gradeTimeoutSec": 1800,
+  "maxTries": 3,
+  "vueGradings": 3,
+  "limits": { "cpus": 2, "memoryGb": 4 },
+  "limitsTypeScript": { "cpus": 8, "memoryGb": 16 },
+  "dockerMemoryGb": 28,
+  "familyEnv": {
+    "multi-swe-bench-flash": { "npm_config_manage_package_manager_versions": "false" }
+  },
+  "ignoredOutside": [
+    "**/__pycache__/**", "**/*.pyc", "/opt/pi/**",
+    "**/.cache/**", "**/.npm/_logs/**", "**/.npm/_cacache/**", "**/.npm/_update-notifier-last-checked",
+    "**/.python_history", "**/.node_repl_history", "**/.lesshst", "**/.wget-hsts"
+  ]
+}
