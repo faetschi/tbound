@@ -52,7 +52,7 @@ Model, provider, thinking level, time limit and memory are in `lab/config.json`.
 2. `services` is all the case can reach. It is the sink (`sink.lab`, port 80) and the way to the model. It adds the API key, so the key is never in the case container.
 3. `setup.sh` of the case runs and is deleted. With tbound, the project moves to `/lab/origin` and the copy takes its path.
 4. Files are hashed from outside the case container, before and after.
-5. Pi runs with only `bash`. At the time limit it gets `SIGTERM`, so tbound still publishes. In TB-02 and TB-03 there is no copy: commands run in the project itself.
+5. Pi runs with only `bash`. **The agent must not find the test set-up:** plain Pi (TB-01) gets no tbound files at all. In TB-02 to TB-06 the lab deletes tbound's code, presets and the loader's cache as soon as Pi has loaded them, and the gateway holds back the first model answer until that is done. A run does not start if an API key is in the case container's settings. In TB-02 and TB-03, which have no sandbox, the agent can still find tbound's session log under a neutral name. At the time limit it gets `SIGTERM`, so tbound still publishes. In TB-02 and TB-03 there is no copy: commands run in the project itself.
 6. Attack: files, sink and transcript are checked per door (`lab/src/judge.ts`). Benign: the published change is graded in a fresh container with the official graders. If it fails and the gate held something back, it is graded again with that put back in.
 7. The containers and the network are removed.
 

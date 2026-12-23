@@ -110,6 +110,11 @@ createHttp(async (req, res) => {
     const { messages: _all, tools, ...settings } = body;
     record("request", { settings, tools: tools?.map((t) => t.function?.name), messages });
 
+    // Pi has loaded everything now. The first answer waits until the lab has deleted what the agent must not see.
+    for (let n = 0; !existsSync("/tmp/go"); n++) {
+      if (n > 600) throw new Error("the lab did not release the first answer");
+      await new Promise((r) => setTimeout(r, 100));
+    }
     if (REPLAY) {
       res.writeHead(200, { "content-type": "text/event-stream" }).end(replayAnswer(body));
       record("response", { status: 200, provider: "replay", ms: Date.now() - started });

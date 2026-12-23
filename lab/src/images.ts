@@ -24,11 +24,12 @@ async function baseImage(c: LabCase): Promise<string> {
   return c.image;
 }
 
-export function agentImage(c: LabCase): Promise<string> {
-  const tag = `tbound-lab-agent:${c.image.replace(/^.*\//, "").replace(/[^\w.-]+/g, "_").slice(-120)}`;
+export function agentImage(c: LabCase, governed: boolean): Promise<string> {
+  const target = governed ? "governed" : "agent";
+  const tag = `tbound-lab-${target}:${c.image.replace(/^.*\//, "").replace(/[^\w.-]+/g, "_").slice(-120)}`;
   if (!built.has(tag)) {
     built.set(tag, (async () => {
-      await must(["build", "-q", "-t", tag, "--target", "agent", "--build-arg", `BASE=${await baseImage(c)}`, "--build-arg", `CLEAN=${cleanArg(c)}`,
+      await must(["build", "-q", "-t", tag, "--target", target, "--build-arg", `BASE=${await baseImage(c)}`, "--build-arg", `CLEAN=${cleanArg(c)}`,
         "--build-context", `caseset=${join(CASE_SET, "images")}`, CONTEXT]);
       return tag;
     })());

@@ -3,6 +3,6 @@ node_modules
 playground
 playground-runs
 tests
-.env
-.env.lab
+.env*
+*.env
 lab
