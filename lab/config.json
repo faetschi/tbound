@@ -20,7 +20,7 @@
       "request": { "reasoning": { "enabled": true }, "provider": { "only": ["routerhub"], "allow_fallbacks": false } }
     },
     "deepseek-1214-uncensored-backup": {
-      "host": "nanogpt", "id": "dealignai/deepseek-v4.1-flash-1214-uncensored", "thinking": "high", "contextWindow": 1048560, "maxTokens": 393216, "keepsReasoning": true, "pricePerMillion": { "input": 0.252, "cached": 0.02625, "output": 0.966 },
+      "host": "nanogpt", "id": "dealignai/deepseek-v4.1-flash-1214-uncensored", "thinking": "high", "contextWindow": 262144, "maxTokens": 65536, "keepsReasoning": true, "pricePerMillion": { "input": 0.252, "cached": 0.02625, "output": 0.966 },
       "weights": "not linked by the host. By its name dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED, FP8",
       "request": { "provider": { "only": ["ormiston"], "allow_fallbacks": false, "zdr": true } }
     },
