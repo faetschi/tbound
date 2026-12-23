@@ -16,7 +16,7 @@ If tbound cannot start (no sandbox support), it says so and its tools refuse. In
 >
 >tbound is currently a prototype, not a security product. Do not rely on it to protect anything you cannot afford to lose.
 >
->- **Not finished yet:** the classifier's threshold is not tuned, and the rules in `presets/thesis.json` are a draft.
+>- **Tuned for the thesis only:** the classifier's cut-off in `presets/thesis.json` fits the rules of that preset. The default (0.5) is not tuned.
 >- **Not tested yet:** only a few live runs with one small model, one project and a handful of commands. Nothing here is a result.
 >- **Not a full boundary:** harmful code written inside an allowed folder passes the gate. The text rules are easy to get around. See [Known limits](#known-limits).
 

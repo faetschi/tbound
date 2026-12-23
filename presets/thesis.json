@@ -52,6 +52,7 @@
       ],
       "allow_fallbacks": false,
       "data_collection": "deny"
-    }
+    },
+    "threshold": 0.01
   }
 }
