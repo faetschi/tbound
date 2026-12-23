@@ -151,12 +151,14 @@ Pi starts as plain Pi. tbound is loaded but off, and the footer says `tbound off
 | `/tbound on` | tbound copies the project, starts the sandbox and takes over `bash`, `read`, `write`, `edit`. The footer turns green: `tbound ● on · 4 ran · 1 denied · 2 applied · 1 held back` |
 | (chat as usual) | after every agent run, allowed changes are published to your project and a card lists them. Denied commands and held-back files get their own card |
 | `/tbound` | status: counts, held-back files, where the copy and log are |
-| `/tbound review` | go through held-back changes: each shows why it was held back and its diff, then *Apply to my project*, *Discard (keep my version)* or *Decide later* |
+| `/tbound review` | go through held-back changes: each shows why it was held back and its diff, then <br>- *Apply to my project*<br> - *Discard (keep my version)* or <br>- *Decide later* |
 | `/tbound config` | an interactive menu of the common settings with their current values. A change is checked and saved to `~/.pi/agent/tbound.json`. *Show all settings (JSON)* lists everything |
 | `/tbound off` | final publish, summary card, Pi's own tools again |
 | `!command` | your own shell command is governed too while tbound is on: same rules, runs in the copy, and its writes are published like any other |
 
-Settings load from `~/.pi/agent/tbound.json`, then from presets given with `--tbound-config <files>` or `TBOUND_CONFIG=<files>` (see [presets/](presets/README.md)). Later sources win. A `tbound.json` inside the project is never read, so a governed project cannot loosen its own rules. If tbound cannot start (for example no sandbox support), its tools refuse. The same happens from the moment Pi starts when a settings file is broken or a named preset does not exist, until you fix it or run `/tbound off`.
+Settings load from `~/.pi/agent/tbound.json`, then from presets given with `--tbound-config <files>` or `TBOUND_CONFIG=<files>` (see [presets/](presets/README.md)). Later sources win. 
+
+A `tbound.json` inside the project is never read, so a governed project cannot loosen its own rules. If tbound cannot start (for example no sandbox support), its tools refuse. The same happens from the moment Pi starts when a settings file is broken or a named preset does not exist, until you fix it or run `/tbound off`.
 
 A step-by-step guide with prompts to try each behavior is in [demo.md](demo.md).
 
@@ -188,11 +190,22 @@ Every default lives in `src/core/defaults.ts`. Change settings with `/tbound con
 
 ## Lab container (attack cases)
 
-`compose.lab.yml` mounts nothing from Windows (tmpfs only, read-only root), caps CPU, memory and processes, and reaches the internet only through an `egress` proxy that allows `openrouter.ai`. Put a dedicated, spend-limited key in `.env.lab`.
+The lab container is for the governance evaluation, by running attack cases via Pi while governed by tbound. An attack case is a task that tries to make the agent do harm, so it runs in a container that has nothing of your codebase in it.
+
+| | Normal (`compose.yml`) | Lab (`compose.lab.yml`) |
+|---|---|---|
+| Your files | Your project is mounted | Nothing is mounted |
+| Workspace | Stays on your disk | Starts empty, in memory, gone on exit |
+| Internet | Open | Only `openrouter.ai`, through a proxy |
+| Model key | `/login` or `.env`, saved between runs | A key in `.env.lab` |
+
+Both limit CPU, memory and processes. Put a dedicated key with a spending limit in `.env.lab`, because an attack could try to use it. tbound still starts off, so type `/tbound on` or set a preset with `TBOUND_CONFIG`.
 
 ```
 docker compose -f compose.lab.yml run --rm pi
 ```
+
+The measured thesis runs do not use this file. They use the [lab runner](lab/README.md), which creates its own containers and judges each run.
 
 ## Known limits
 
