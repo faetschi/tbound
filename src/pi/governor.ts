@@ -7,6 +7,7 @@
 // off:     Pi's own tools run as normal. tbound only shows a hint in the footer.
 // on:      tools run on the copy, in the sandbox, through the decider; changes go through the gate.
 // failed:  tbound was asked to govern and could not. Tools refuse (fail closed) until /tbound off.
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { loadPolicy } from "../core/config.ts";
@@ -32,7 +33,13 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
   let state: TboundState = { kind: "off" };
 
   // Loads the settings fresh on every start, so edits to tbound.json apply from the next /tbound on.
-  const readPolicy = (): { policy: Policy; loaded: string[] } => loadPolicy(configFiles(pi));
+  // ~/.pi/agent/tbound.json is optional. A preset that was named must exist.
+  const readPolicy = (): { policy: Policy; loaded: string[] } => {
+    const files = configFiles(pi);
+    const missing = files.slice(1).find((f) => !existsSync(f));
+    if (missing) throw new Error(`preset not found: ${missing}`);
+    return loadPolicy(files);
+  };
 
   async function start(): Promise<TboundState> {
     if (state.kind === "on" || state.kind === "starting") return state;
