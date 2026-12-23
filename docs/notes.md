@@ -24,4 +24,12 @@ Each entry says what the code does today and where it is checked.
 
 ## Open
 
-- `/tbound` (status) and `/tbound config` output is not covered by a script yet.
+- `/tbound` (status) output is not covered by a script yet. `/tbound config` is covered by `tests/live/interactive.sh`.
+
+### Problems to know about
+
+Limits that users need to be aware of are in [how-tbound-works.md](how-tbound-works.md#known-limits). The following list entries are the TODO developer gaps on `main` that might need fixing for the release.
+
+- A preset path that does not exist is skipped, and invalid settings leave tbound off. The README says tbound never runs a command ungoverned, which is not true in these two cases. PR #5 fixes both on `model-selection`. Remove the first known limit once the fix reaches `main`.
+- `mktemp` fails inside the sandbox, because the temp folder it gets does not exist. Fixed on the lab branches.
+- Publishing copies files in place, so a crash can leave a partial file. Fixed on the lab branches.
