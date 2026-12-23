@@ -8,6 +8,7 @@ import { parseArgs } from "node:util";
 import { attempt, running, type Mode } from "./src/attempt.ts";
 import { agentModel, assertPayloads, config, LAB_DATA, limitsOf, loadCases, REPO, type LabCase, type SetupName } from "./src/cases.ts";
 import { must } from "./src/docker.ts";
+import { hostProblems, readHosts } from "./src/hosts.ts";
 import { agentImage, buildShared } from "./src/images.ts";
 import { recorded } from "./src/replay.ts";
 import { addGoals, finishedTries, loadResults, outcome, summarize } from "./src/summary.ts";
@@ -65,6 +66,12 @@ mkdirSync(root, { recursive: true });
 const commit = execFileSync("git", ["-C", REPO, "describe", "--always", "--dirty"], { encoding: "utf8" }).trim();
 // One line per start: a run can be continued under its id, and this shows with which code and settings.
 appendFileSync(join(root, "starts.jsonl"), JSON.stringify({ at: new Date().toISOString(), mode, setups, pool: opt.pool, cases: cases.length, commit, config }) + "\n");
+
+if (mode === "live") {
+  const hosts = await readHosts(agentModel(), host.url), problems = hostProblems(agentModel(), hosts);
+  writeFileSync(join(root, `hosts-${new Date().toISOString().slice(0, 19).replace(/[-:]/g, "")}.json`), JSON.stringify(hosts, null, 1), { flag: "wx" });
+  if (problems.length) fail(`the agent model's host changed: ${problems.join("; ")}. Nothing was run.`);
+}
 
 type Job = { c: LabCase; setup: SetupName; memoryGb: number };
 
