@@ -6,6 +6,8 @@ The model's tools are pointed at a copy:
 model ── bash, read, write, edit ──> copy of your project
 ```
 
+tbound registers its own tools under the same names as Pi's, so Pi calls those instead. The model still sees a normal `bash`.
+
 `bash` commands are checked first and then run in an OS sandbox:
 
 ```text
@@ -24,6 +26,15 @@ copy ──> gate ──> apply ──> your project
 - **Rules.** Text patterns on the command. A denied command returns the reason to the model. They are easy to get around, so they are only quick feedback. The sandbox and the gate are the protection.
 - **Sandbox.** It cannot read your home folder or the real project. Other folders on your machine stay readable. It can write only to the copy and a temp folder. By default it has no network. Your environment variables and API keys are not passed in, but files in your project are copied and readable, including `.env`.
 - **Gate.** It holds back risky files, newly executable files, and files you also edited. Risky files include lockfiles, `package.json`, CI files and agent instruction files. It never publishes `.git` changes or symlinks. Other changes are applied, **including deletions**.
+
+## Why the model cannot skip it
+
+Checking a command is not enough. An allowed command would still run in your real project, and a harmless-looking one can delete files. So tbound also changes where the command runs.
+
+- Only the tools tbound governs are active. If another tool appears or is called, tbound stops and publishes nothing.
+- If tbound or the sandbox cannot start, the tools are refused. They never run unprotected by surprise.
+
+This assumes you trust Pi and tbound itself, which run in the same process. It does not apply to check mode.
 
 ## Using it in Pi
 
@@ -75,6 +86,8 @@ Also included:
 - Commits and new symlinks made by the agent are dropped.
 - After `/tbound off`, you can no longer review held changes in Pi. Copies of the held files and a `changes.patch` stay in the log folder, inside your system's temp folder.
 - The gate looks at paths and file types, not at content. Harmful code in an ordinary source file is applied.
+- Other extensions run inside Pi with your rights. They can start processes without any tool call, so tbound cannot hold them back.
+- Pi refuses to start when two extensions register the same tool name, but tbound itself compares only names. An extension that loads before tbound and registers `bash` late, for example at session start, could replace tbound's. After `/reload`, Pi may only report the conflict and carry on. Neither case has been tested.
 
 ## Optional checks
 
