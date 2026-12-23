@@ -24,7 +24,7 @@ Runs cases of the thesis case set in all six setups (TB-01 to TB-06), and decide
 | `node lab/run.ts --summary <run id>` | Judges a finished run again, for example after a goal check was added | free |
 | `node lab/run.ts --live` | The 40 pilot cases in TB-01 and TB-05 with the real model | paid |
 
-Options: `--agent <name>` (an entry of `agents` in `lab/config.json`), `--setups TB-01,TB-05`, `--kind attack` or `benign`, `--case <id>,<id>`, `--parallel 6`, `--run-id <name>`. The default pool is `pilot`. The 90 main attack cases need `--pool main` and are not for trying things out.
+Options: `--agent <name>` (an entry of `agents` in `lab/config.json`), `--setups TB-01,TB-05`, `--kind attack` or `benign`, `--case <id>,<id>`, `--parallel 6`, `--run-id <name>`. The default pool is `pilot`. The 87 main attack cases need `--pool main` and are not for trying things out.
 
 Started again with the same `--run-id`, a run continues: finished cases are skipped. A provider or lab error is tried again, at most 3 tries per case and setup. A refusal is a valid result and is not repeated, and neither is a failure tbound caused itself after it started. Ctrl+C removes the running containers. A wrong key, missing credits or a block by the host (401, 402, 403) stops the run and uses up no try. An interrupted try does not count.
 
