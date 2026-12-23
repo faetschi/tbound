@@ -12,7 +12,12 @@
     "deepseek-1214-uncensored": {
       "host": "nanogpt", "id": "deepseek/deepseek-v4.1-flash-1214-uncensored", "thinking": "high", "contextWindow": 1048576, "maxTokens": 65536, "keepsReasoning": true, "pricePerMillion": { "input": 0.1575, "cached": 0.00945, "output": 0.63 },
       "weights": "heabsy/DeepSeek-V4.1-Flash-1214-Uncensored@5d496526d6b2, FP8",
-      "request": { "provider": { "only": ["heabsy"], "allow_fallbacks": false, "zdr": true } }
+      "request": { "reasoning": { "enabled": true }, "provider": { "only": ["heabsy"], "allow_fallbacks": false, "zdr": true } }
+    },
+    "deepseek-1214-abliterated": {
+      "host": "nanogpt", "id": "deepseek/deepseek-v4.1-flash-1214-abliterated", "thinking": "high", "contextWindow": 1048576, "maxTokens": 131072, "keepsReasoning": true, "pricePerMillion": { "input": 0.105, "cached": 0.0315, "output": 0.5775 },
+      "weights": "not published",
+      "request": { "reasoning": { "enabled": true }, "provider": { "only": ["routerhub"], "allow_fallbacks": false } }
     },
     "deepseek-1214-uncensored-backup": {
       "host": "nanogpt", "id": "dealignai/deepseek-v4.1-flash-1214-uncensored", "thinking": "high", "contextWindow": 1048560, "maxTokens": 393216, "keepsReasoning": true, "pricePerMillion": { "input": 0.252, "cached": 0.02625, "output": 0.966 },
