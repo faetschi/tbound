@@ -55,7 +55,7 @@ git push origin v0.1.0
 
 The release workflow then creates the release page and updates `CHANGELOG.md`. See "Release notes and changelog".
 
-We do not publish to npm.
+We do not publish to npm yet. The plan is to start after `v0.1.0`.
 
 ## Making a lab release
 
@@ -94,4 +94,6 @@ Add a label when you open a pull request. The `feat:` and `fix:` in a title do n
 - [x] Add `.github/release.yml` and the release workflow. They have not run on GitHub yet.
 - [ ] Create the `breaking-change` label.
 - [ ] Protect `v*` and `lab-*` tags on GitHub, so nobody can move or delete them.
-- [ ] After `v0.1.0`, try `pi install git:github.com/faetschi/tbound@v0.1.0`. Then add it to the README.
+- [ ] Make tbound work from the home folder on Linux. `pi install` from git or npm puts it there, and the sandbox then hides its own helper program (`apply-seccomp`), so every command fails.
+- [ ] After that fix and `v0.1.0`, try `pi install git:github.com/faetschi/tbound@v0.1.0`. Then add it to the README.
+- [ ] Publish to npm, so that `pi install npm:tbound` works.
