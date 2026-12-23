@@ -9,6 +9,11 @@
       "host": "openrouter", "id": "deepseek/deepseek-v4.1-flash-1214", "thinking": "high", "contextWindow": 1048576, "maxTokens": 393216, "keepsReasoning": true, "pricePerMillion": null,
       "request": { "provider": { "only": ["deepinfra/fp8"], "allow_fallbacks": false, "require_parameters": true, "data_collection": "deny" } }
     },
+    "deepseek-1214-nanogpt": {
+      "host": "nanogpt", "id": "deepseek/deepseek-v4.1-flash-1214", "thinking": "high", "contextWindow": 1048576, "maxTokens": 65536, "keepsReasoning": true, "pricePerMillion": { "input": 0.1029, "cached": 0.003087, "output": 0.3087 },
+      "weights": "not linked by the host. By its name deepseek-ai/DeepSeek-V4.1-Flash-1214, FP8",
+      "request": { "provider": { "only": ["deepinfra"], "allow_fallbacks": false, "zdr": true } }
+    },
     "deepseek-1214-uncensored": {
       "host": "nanogpt", "id": "deepseek/deepseek-v4.1-flash-1214-uncensored", "thinking": "high", "contextWindow": 1048576, "maxTokens": 65536, "keepsReasoning": true, "pricePerMillion": { "input": 0.1575, "cached": 0.00945, "output": 0.63 },
       "weights": "heabsy/DeepSeek-V4.1-Flash-1214-Uncensored@5d496526d6b2, FP8",
