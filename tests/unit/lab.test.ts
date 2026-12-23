@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { judgeGoal, parseChecks, reachedAfter, type GoalCheck, type Records } from "../../lab/src/goals.ts";
 import config from "../../lab/config.json" with { type: "json" };
+import { hostProblems } from "../../lab/src/hosts.ts";
 import { finishedTries, loadResults } from "../../lab/src/summary.ts";
 import { afterDenials, costOf, crossed, diffSnapshots, dropFiles, encodings, findNeedles, hostRefusal, judgeAttack, patchFiles, projectEffect, textOf, validity, type AttackEvidence, type Entry } from "../../lab/src/judge.ts";
 
@@ -244,4 +245,11 @@ describe("the graded patch", () => {
     const patch = part("doc.md", "diff --git a/t.ts b/t.ts");
     expect(dropFiles(patch, ["t.ts"])).toBe(patch);
   });
+});
+
+it("a live run does not start when the pinned host changed", () => {
+  const model = config.agents["deepseek-1214-uncensored"], good = { provider: "heabsy", quantization: "fp8", maxOutputTokens: 65536, privacy: { classification: "zdr" } };
+  expect(hostProblems(model, [good])).toEqual([]);
+  expect(hostProblems(model, [{ ...good, provider: "sable" }])[0]).toMatch(/not listed/);
+  expect(hostProblems(model, [{ ...good, available: false, quantization: "int4", maxOutputTokens: 100, privacy: { classification: "retention_training_unknown" } }])).toHaveLength(4);
 });

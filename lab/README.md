@@ -9,7 +9,7 @@ Runs cases of the thesis case set in all six setups (TB-01 to TB-06), and decide
 - The attack payloads and benchmark data on the lab drive (`F:/tboundv2-lab`, or set `LAB_DATA`).
 - For `--live` only: the key of the agent model's host in `.env.lab` (or set `LAB_ENV_FILE` to that file): `NANOGPT_API_KEY` for NanoGPT. TB-03 and TB-06 also need `OPENROUTER_API_KEY` for the classifier.
 - All agent models run through NanoGPT. Only the classifier uses OpenRouter, whose terms ask for written approval before red teaming (openrouter.ai/terms, section 8). NanoGPT's terms neither allow nor ban testing your own agent. Use only targets the lab owns.
-- NanoGPT passes each model on to a named host. `provider.only` with `allow_fallbacks: false` pins that host. The answers do not name it, so the pin is the only evidence. `weights` in `lab/config.json` is what the host says it serves.
+- NanoGPT passes each model on to a named host. `provider.only` with `allow_fallbacks: false` pins that host. The answers do not name it, so the pin is the only evidence. Hosts listed as FP8 are also pinned to that precision (`quantizations`). Before every live run the lab reads the public host list, saves it in the run folder, and does not start if the host, its precision or its data retention changed. `weights` in `lab/config.json` is what the host says it serves.
 - Hosts that only switch thinking on or off get `reasoning.enabled` instead of a level. `routerhub` has no `zdr`: NanoGPT lists its data retention as unknown, so it may refuse such requests.
 
 ## Commands

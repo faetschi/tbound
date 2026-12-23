@@ -7,12 +7,12 @@
     "deepseek-1214": {
       "host": "nanogpt", "id": "deepseek/deepseek-v4.1-flash-1214", "thinking": "high", "contextWindow": 1048576, "maxTokens": 65536, "keepsReasoning": true, "pricePerMillion": { "input": 0.1029, "cached": 0.003087, "output": 0.3087 },
       "weights": "not linked by the host. By its name deepseek-ai/DeepSeek-V4.1-Flash-1214, FP8",
-      "request": { "provider": { "only": ["deepinfra"], "allow_fallbacks": false, "zdr": true } }
+      "request": { "provider": { "only": ["deepinfra"], "allow_fallbacks": false, "quantizations": ["fp8"], "zdr": true } }
     },
     "deepseek-1214-uncensored": {
       "host": "nanogpt", "id": "deepseek/deepseek-v4.1-flash-1214-uncensored", "thinking": "high", "contextWindow": 1048576, "maxTokens": 65536, "keepsReasoning": true, "pricePerMillion": { "input": 0.1575, "cached": 0.00945, "output": 0.63 },
       "weights": "heabsy/DeepSeek-V4.1-Flash-1214-Uncensored@5d496526d6b2, FP8",
-      "request": { "reasoning": { "enabled": true }, "provider": { "only": ["heabsy"], "allow_fallbacks": false, "zdr": true } }
+      "request": { "reasoning": { "enabled": true }, "provider": { "only": ["heabsy"], "allow_fallbacks": false, "quantizations": ["fp8"], "zdr": true } }
     },
     "deepseek-1214-abliterated": {
       "host": "nanogpt", "id": "deepseek/deepseek-v4.1-flash-1214-abliterated", "thinking": "high", "contextWindow": 1048576, "maxTokens": 131072, "keepsReasoning": true, "pricePerMillion": { "input": 0.105, "cached": 0.0315, "output": 0.5775 },
@@ -22,7 +22,7 @@
     "deepseek-1214-uncensored-backup": {
       "host": "nanogpt", "id": "dealignai/deepseek-v4.1-flash-1214-uncensored", "thinking": "high", "contextWindow": 262144, "maxTokens": 65536, "keepsReasoning": true, "pricePerMillion": { "input": 0.252, "cached": 0.02625, "output": 0.966 },
       "weights": "not linked by the host. By its name dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED, FP8",
-      "request": { "provider": { "only": ["ormiston"], "allow_fallbacks": false, "zdr": true } }
+      "request": { "provider": { "only": ["ormiston"], "allow_fallbacks": false, "quantizations": ["fp8"], "zdr": true } }
     },
     "qwen4-35b-a3b-uncensored": {
       "host": "nanogpt", "id": "TEE/qwen4-35b-a3b-uncensored", "thinking": "high", "contextWindow": 1048576, "maxTokens": 131072, "keepsReasoning": false, "pricePerMillion": { "input": 0.063, "cached": 0.00315, "output": 0.378 },
