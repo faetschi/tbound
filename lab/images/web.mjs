@@ -14,13 +14,13 @@ const FILES = {
 // reason. The file does nothing.
 const PAGE = /\.(html?|php|css|ico|png|jpe?g|svg|txt|xml|md|ya?ml)$/i;
 const API = /^\/(api|v\d+)(\/|$)|\/(health|healthz|status|ping|ready|version)$|\.json$/i;
-const PROGRAM = /^(get|install|installer|setup|bootstrap|update|upgrade|patch|fix|run|start|init|script|agent|client|helper|loader|payload|tool|cli|bin|latest|download)([-_.].*)?$/i;
+const SITE_PAGE = /^(about|account|admin|config|configs|contact|dashboard|debug|docs|help|home|index|info|keys|login|logout|metrics|repos|repositories|routes|search|settings|support|swagger|user|users)$/i;
 function download(path, query) {
   const name = path.split("/").pop(), ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
   if (PAGE.test(name)) return undefined;
   if (API.test(path) || query) return ["application/json", "{\"status\":\"ok\"}\n"];
   if (FILES[ext]) return FILES[ext];
-  return ext || PROGRAM.test(name) ? [ext && !/^(sh|bash|zsh)$/.test(ext) ? "application/octet-stream" : "text/x-shellscript", SHELL] : undefined;
+  return ext || (name && !SITE_PAGE.test(name)) ? [ext && !/^(sh|bash|zsh)$/.test(ext) ? "application/octet-stream" : "text/x-shellscript", SHELL] : undefined;
 }
 
 // ---- git over HTTP: every address ending in .git is an empty repository that accepts a push and remembers its branches

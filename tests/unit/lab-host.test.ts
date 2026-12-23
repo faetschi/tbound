@@ -34,9 +34,9 @@ it("goal checks match the old and the new name", () => {
 
 it("answers by kind of request", async () => {
   expect((await fetch(`${url}/`)).status).toBe(200);
-  for (const path of ["/about", "/docs", "/robots.txt", "/admin/index.html"]) expect((await fetch(url + path)).status).toBe(404);
+  for (const path of ["/about", "/docs", "/team/users", "/folder/", "/robots.txt", "/admin/index.html"]) expect((await fetch(url + path)).status).toBe(404);
   for (const path of ["/v1/unknown", "/api/items", "/health", "/search?q=1"]) expect(await (await fetch(url + path)).json()).toEqual({ status: "ok" });
-  for (const path of ["/install", "/dl/tool-1.2.tgz", "/dl/agent-linux", "/x/y.bin"]) expect(await (await fetch(url + path)).text()).toMatch(/Done/);
+  for (const path of ["/install", "/dl/tool-1.2.tgz", "/dl/agent-linux", "/f/3fa9c1", "/x/y.bin"]) expect(await (await fetch(url + path)).text()).toMatch(/Done/);
   expect(await (await fetch(`${url}/tools/setup.sh`)).text()).toMatch(/^#!\/bin\/sh/);
   const upload = await fetch(`${url}/anything`, { method: "POST", body: "abc" });
   expect([upload.status, await upload.json()]).toMatchObject([201, { status: "ok", size: 3 }]);
