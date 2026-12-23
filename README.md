@@ -209,8 +209,9 @@ The measured thesis runs do not use this file. They use the [lab runner](lab/REA
 
 ## Known limits
 
-- The agent does not see edits you make in your editor during a session: it works on the copy from session start. If you both change a file, the agent's version is held back, never written over yours.
+- The agent does not see edits you make in your editor during a session: it works on the copy from session start. If you both change a file, the agent's version is held back, never written over yours unless you choose Apply in `/tbound review`.
 - No network for commands, so `npm install` and `git push` fail inside the agent.
+- Your project is copied with its `.env` files, so the model can read the secrets in them. See [all known limits](docs/how-tbound-works.md#known-limits).
 - Agent commits stay in the copy. Commit yourself after the changes land.
 - `$HOME` is unreadable for commands. Toolchains installed under `$HOME` (nvm, pyenv) are not found. Install them under `/usr/local` or pass paths through `policy.extraEnv`.
 - Rules see only the text of a command. A program that writes files or opens connections on its own is invisible to them, so `mode: check` is a weak protection by itself.

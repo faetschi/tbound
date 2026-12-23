@@ -32,7 +32,7 @@ A release that fixes a security problem goes out as soon as the fix is tested. O
 
 | Tag | When |
 | --- | --- |
-| `lab-pilot-1` | Before the next paid pilot runs |
+| `lab-pilot-1` | After the agent model is chosen, on the commit the selection runs used |
 | `lab-main-1` | Before the first main run |
 
 ## Why these increments
@@ -59,8 +59,8 @@ We do not publish to npm.
 
 ## Making a lab release
 
-1. Tag the commit that the runs will use, for example `lab-main-1`.
-2. Put the same tag on the private case list.
+1. Tag the commit that the runs use, for example `lab-main-1`. Name the private case commit in the tag message, for example `case list: tbound-thesis 2e799c0`.
+2. Push the case list to the private `tbound-thesis` repo, branch `case-set`, and put the same tag on it there. Never push it to the public repo.
 3. Write down what a git tag cannot freeze: benchmark data checksums, container image digests, model name, model host and run dates.
 
 At thesis submission, archive `lab-main-1` on Zenodo to get a DOI you can cite.
