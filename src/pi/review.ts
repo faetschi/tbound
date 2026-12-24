@@ -145,7 +145,7 @@ export function reviewScreen(tui: Pick<TUI, "requestRender" | "terminal">, t: Th
         ...wrapTextWithAnsi(`Why: ${visible(explain(item.rule))}`, Math.max(10, width - 2)).map((l) => ` ${t.fg("warning", l)}`), "",
       );
       const foot = [
-        ` ${notice}`,
+        "", ` ${notice}`,
         ` ${keys([["a", "apply"], ["d", "discard"], ["↑↓", "file"], ["space/b", "scroll"], ["esc", "decide later"]])}`, border,
       ];
       page = Math.max(MIN_DIFF, tui.terminal.rows - 5 - head.length - foot.length); // 5: Pi's own footer and one line of chat
