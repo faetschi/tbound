@@ -180,7 +180,7 @@ Open the project folder in your editor so you can see files appear. The footer s
     ```text
     Delete the file note.txt.
     ```
-    See it gone from your folder. Deletions are applied by default. ✓
+    See `note.txt · deletion` in a held-back card. The file is still in your folder until you apply the deletion in `/tbound review`. ✓
 
 ### Status and off
 

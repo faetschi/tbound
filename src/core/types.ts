@@ -40,7 +40,7 @@ export type Policy = {
   allowedPaths: string[]; // globs the gate publishes to the real project
   riskyPaths: string[]; // files that act later: always held back for review, and what a "risky-files" rule means
   setAsideNewExecutable: boolean;
-  setAsideDeletions: string[]; // globs: deleting a matching file is held back (default and thesis: none)
+  setAsideDeletions: string[]; // globs: deleting a matching file is held back (default: every file. Thesis: none)
   publish: "each-run" | "end"; // default and thesis: each-run
   network: { allowedDomains: string[] }; // domains commands may reach. Empty: no network.
   extraDenyRead: string[]; // more paths commands may not read (the home folder, real project and log are always denied)

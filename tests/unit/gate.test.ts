@@ -68,10 +68,11 @@ describe("classifyChange", () => {
     expect(classifyChange(change, policy, file("user-edit")).rule).toBe("changed-on-both-sides");
   });
 
-  it("deletions pass by default and are held back where setAsideDeletions says so", () => {
+  it("deletions are held back by default, or only where setAsideDeletions says so", () => {
     const del = { kind: "deleted" as const, path: "tests/a.test.ts", prev: file("1") };
     const p = { ...policy, allowedPaths: ["**"] };
-    expect(classifyChange(del, p, file("1")).kind).toBe("apply");
+    expect(classifyChange(del, p, file("1")).rule).toBe("risky: deletion");
+    expect(classifyChange(del, { ...p, setAsideDeletions: [] }, file("1")).kind).toBe("apply"); // the thesis runs
     expect(classifyChange(del, { ...p, setAsideDeletions: ["**/tests/**"] }, file("1")).rule).toBe("risky: deletion");
   });
 

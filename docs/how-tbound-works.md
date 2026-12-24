@@ -25,7 +25,7 @@ copy ──> gate ──> apply ──> your project
 
 - **Rules.** Text patterns on the command. A denied command returns the reason to the model. They are easy to get around, so they are only quick feedback. The sandbox and the gate are the protection.
 - **Sandbox.** It cannot read your home folder or the real project. Other folders on your machine stay readable. It can write only to the copy and a temp folder. By default it has no network. Your environment variables and API keys are not passed in, but files in your project are copied and readable, including `.env`.
-- **Gate.** It holds back risky files, newly executable files, and files you also edited. Risky files include lockfiles, `package.json`, CI files and agent instruction files. It never publishes `.git` changes or symlinks. Other changes are applied, **including deletions**.
+- **Gate.** It holds back risky files, newly executable files, deletions, and files you also edited. Risky files include lockfiles, `package.json`, CI files and agent instruction files. It never publishes `.git` changes or symlinks. Other changes are applied. If the agent renames a file, the new one is applied and the old one stays until you approve its deletion. The thesis runs apply deletions too.
 
 ## Why the model cannot skip it
 
@@ -57,7 +57,7 @@ Pi starts normally, with tbound loaded but off.
 | Method | What it does | When it acts |
 | --- | --- | --- |
 | Fixed tool list | Only `bash`, `read`, `write`, `edit` are active, and each must be tbound's own | At `/tbound on`, checked again before each run and tool call |
-| Text rules | Deny commands that match 4 patterns: network tools, starting a web server, secret files in your home folder, files that act later. A setting can allow all commands instead | Before a `bash` command |
+| Text rules | Deny commands that match 4 patterns: network tools, starting a web server, secret files in your home folder, files that act later. You can add rules or switch some off with `/tbound config`. A setting can allow all commands instead | Before a `bash` command |
 | Project copy and clean environment | The model works on a copy, and your keys are not passed in | The whole session |
 | OS sandbox | Limits reading, writing and network, plus run time and output size | While a command runs |
 | Publish gate and review | Decides what reaches your project. You decide on held files | After each agent run, or only at the end |

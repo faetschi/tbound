@@ -55,7 +55,7 @@ export const DEFAULT_POLICY: Policy = {
     "**/requirements*.txt", "**/constraints*.txt", "**/Pipfile",
   ],
   setAsideNewExecutable: true,
-  setAsideDeletions: [],
+  setAsideDeletions: ["**"],
   publish: "each-run",
   network: { allowedDomains: [] },
   extraDenyRead: [],

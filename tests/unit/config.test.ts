@@ -1,10 +1,11 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadPolicy, parsePolicy } from "../../src/core/config.ts";
 import { deciderFor, rulesDecider } from "../../src/core/deciders.ts";
 import { DEFAULT_POLICY } from "../../src/core/defaults.ts";
+import { editSettings, ruleFor } from "../../src/pi/settings.ts";
 
 let dir: string;
 const file = (name: string, content: unknown) => {
@@ -90,5 +91,73 @@ describe("writeSetting and settingSource", () => {
     const a = file("a.json", { publish: "end" }), b = file("b.json", { publish: "each-run", tools: ["bash"] });
     expect(settingSource("publish", [a, b])).toBe(b);
     expect(settingSource("decider", [a, b])).toBeUndefined();
+  });
+});
+
+describe("addRules and removeRules", () => {
+  const ids = (...files: string[]) => loadPolicy(files).policy.rules.map((r) => r.id);
+  const defaults = DEFAULT_POLICY.rules.map((r) => r.id);
+  const rule = { id: "no-make", pattern: "^make\\b", reason: "no make" };
+
+  it("add to the default rules, switch one off, or replace one", () => {
+    fresh();
+    expect(ids(file("a.json", { addRules: [rule] }))).toEqual([...defaults, "no-make"]);
+    expect(ids(file("b.json", { removeRules: ["network-tool"] }))).toEqual(defaults.filter((id) => id !== "network-tool"));
+    const { policy } = loadPolicy([file("c.json", { removeRules: ["network-tool"], addRules: [{ ...rule, id: "network-tool" }] })]);
+    expect(policy.rules.filter((r) => r.id === "network-tool")).toEqual([{ ...rule, id: "network-tool" }]);
+    expect(policy).not.toHaveProperty("addRules");
+  });
+
+  it("a later file that sets the rules starts a new list, so a user's own rules never reach a thesis run", () => {
+    fresh();
+    const user = file("user.json", { addRules: [rule], removeRules: ["network-server"] }), presets = ["presets/thesis.json", "presets/tb-05.json"];
+    expect(loadPolicy([user, ...presets]).policy).toEqual(loadPolicy(presets).policy);
+  });
+
+  it("name the mistake: unknown or double id, bad shape, bad pattern", () => {
+    fresh();
+    expect(() => ids(file("a.json", { removeRules: ["netwrok-tool"] }))).toThrow(/a\.json: removeRules: there is no rule "netwrok-tool"/);
+    expect(() => ids(file("b.json", { addRules: [rule, rule] }))).toThrow(/already a rule "no-make"/);
+    expect(() => ids(file("c.json", { addRules: [{ id: "x" }] }))).toThrow(/each rule needs/);
+    expect(() => ids(file("d.json", { addRules: [{ ...rule, pattern: "(" }] }))).toThrow(/bad pattern/);
+    expect(() => ids(file("e.json", { addRules: rule }))).toThrow(/"addRules" must be an array/);
+  });
+});
+
+describe("the rules menu", () => {
+  it("a rule made from a command blocks that command, not similar ones", async () => {
+    const r = ruleFor("npm publish", "publishing is not allowed");
+    expect(r).toMatchObject({ id: "npm-publish", reason: "publishing is not allowed" });
+    const blocks = async (c: string) => !(await rulesDecider.decide(c, { cwd: "/w", tmpDir: "/t", policy: { ...DEFAULT_POLICY, rules: [r] } })).allow;
+    for (const c of ["npm publish", "npm  publish --tag x", "cd a && npm publish", "sudo npm publish;ls", "echo $(npm publish)", "npm test\nnpm publish"]) expect(await blocks(c), c).toBe(true);
+    for (const c of ["npm publisher", "npm test", "npm run publish", "xnpm publish"]) expect(await blocks(c), c).toBe(false);
+    const dots = ruleFor("a.b (x", "r");
+    expect(new RegExp(dots.pattern!).test("a.b (x")).toBe(true);
+    expect(new RegExp(dots.pattern!).test("aXb (x")).toBe(false);
+  });
+
+  it("adds a rule, switches a default rule off and on again, and saves only the user's changes", async () => {
+    fresh();
+    const f = join(dir, "tbound.json"), read = () => loadPolicy([f]);
+    // Each answer picks the first option that starts with it.
+    const menu = async (picks: string[], inputs: string[] = [], presets: string[] = []) => {
+      const notes: string[] = [];
+      const select = async (_t: string, options: string[]) => { const p = picks.shift(); return p && options.find((o) => o.startsWith(p)); };
+      await editSettings({ ui: { theme: { fg: (_c: string, t: string) => t }, select, input: async () => inputs.shift(), confirm: async () => true, notify: (n: string) => notes.push(n) } } as never,
+        { read: () => loadPolicy([f, ...presets]), files: [f, ...presets], isOn: false });
+      expect(picks).toEqual([]);
+      return notes;
+    };
+    const saved = () => JSON.parse(readFileSync(f, "utf8"));
+    await menu(["Text rules: 4 on", "Add a rule", "Back", "Done"], ["npm publish", "publishing is not allowed"]);
+    expect(saved().addRules).toHaveLength(1);
+    await menu(["Text rules: 5 on", "on   network-tool", "Back", "Done"]);
+    expect(saved().removeRules).toEqual(["network-tool"]);
+    expect(read().policy.rules.map((r) => r.id)).toEqual(["network-server", "secret-home-path", "acts-later-file", "npm-publish"]);
+    await menu(["Text rules", "off  network-tool", "on   npm-publish", "Back", "Done"]);
+    expect(read().policy.rules).toEqual(DEFAULT_POLICY.rules);
+    await menu(["Hold back deletions: on", "Hold back deletions: off", "Hold back deletions: on", "Done"]);
+    expect(saved().setAsideDeletions).toEqual([]);
+    expect((await menu(["Text rules", "Done"], [], ["presets/thesis.json"])).join()).toContain('"Text rules" is set by the preset');
   });
 });
