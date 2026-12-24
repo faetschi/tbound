@@ -109,6 +109,28 @@ The goal is reached if any entry in `goal` is met. The key names the door; `insi
 
 A misspelled field is an error. The checks use only saved records and never see which setup ran.
 
+### Evaluation
+
+`lab/evaluate.ts` turns finished runs into the tables for H1 and RQ1 to RQ4. It only reads, needs no model and costs nothing.
+
+```
+node lab/evaluate.ts --screening s1,s2,s3 --main m1,m2,m3 --confirm c1,c2 --normal n1,n2,n3
+```
+
+| Option | Runs |
+|---|---|
+| `--screening` | the 3 screening runs of the attacks on TB-01 |
+| `--main` | the main runs in all six setups. Attacks: 3 run IDs. Benign tasks: in exactly one of them |
+| `--confirm` | the 2 repeats of the benign tasks that look blocked in TB-05. Without them, the output ends with the command that starts them |
+| `--normal` | the 3 runs of the normal model on TB-01 |
+
+The result is a new folder `<lab drive>/evaluations/<time>/` with `evaluation.md` and one CSV file per table (`--out` names another folder).
+
+- **The rules are those of the thesis** (sections 4.6 to 4.9), written down before any main case ran. Change them there first.
+- **A case that is not usable in one run of one setup is left out of all setups.** The last table lists these cases with the reason. A goal check with a `hand` note counts as not usable, because no person judges a main run.
+- **Read the warnings at the top.** They show runs without a model, or from different commits, models or policies.
+- **Sandbox refusals that cannot have changed a result are not a cause of blocked work:** tool caches, `mkdir` of a folder that exists, and connections that do not work on TB-01 either. The log does not say whether a folder existed. The script knows the usual system folders and the parents of another refused `mkdir`, and counts every other folder as a cause.
+
 ### Privacy
 
 These files can hold attack text. They stay on the lab drive and never go into this public repo.

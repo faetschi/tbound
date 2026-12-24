@@ -1,7 +1,7 @@
 # Is tbound ready for the H1 runs?
 
 Reviewed on 2026-12-23, `main` at `7993ef5` (after PR #19), against `proposal.md` and `tbound-thesis.md` in the thesis repo.
-This is a plan. TB-101 to TB-103 are built, the rest is not. The author decided the open questions on 2026-12-23 (see [Decisions](#decisions)).
+**Status and open work are in the [GitHub issues](https://github.com/faetschi/tbound/issues), not here.** This file explains the problems and the decisions. Where the two differ, the issue counts. The author decided the open questions on 2026-12-23 (see [Decisions](#decisions)).
 
 ## Answer
 
