@@ -4,6 +4,7 @@
 // modes) the footer and dialogs are skipped.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
+import type { Dropped } from "../core/types.ts";
 import type { Governor } from "./governor.ts";
 import { reviewHeldBack } from "./review.ts";
 import { editSettings } from "./settings.ts";
@@ -20,6 +21,20 @@ const SUBCOMMANDS = [
   { value: "review", label: "review", description: "see held-back changes with their diff; apply or discard each" },
   { value: "config", label: "config", description: "change tbound settings from a menu" },
 ];
+
+const MAX_NAMES = 5;
+// The agent chooses these names, so control characters must not reach the terminal.
+const names = (list: Dropped[]) =>
+  list.slice(0, MAX_NAMES).map((d) => d.name.replace(/[\x00-\x1f\x7f-\x9f]/g, "?")).join(", ") + (list.length > MAX_NAMES ? ` and ${list.length - MAX_NAMES} more` : "");
+
+// One line per reason, none when nothing was dropped.
+export function droppedLines(dropped: Dropped[]): string[] {
+  const files = dropped.filter((d) => d.kind === "file"), git = dropped.filter((d) => d.kind === "git");
+  return [
+    ...(files.length ? [`dropped, not in your project: ${names(files)}. tbound never publishes symlinks or special files.`] : []),
+    ...(git.length ? [`dropped git changes: ${names(git)}. Commits, branches and tags made by the agent never reach your project. Commit the published files yourself.`] : []),
+  ];
+}
 
 export function setupUi(pi: ExtensionAPI, governor: Governor) {
   const card = (text: string) => pi.appendEntry<Card>("tbound-card", { text });
@@ -58,7 +73,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     const report = await governor.stop();
     if (before.kind === "on" && report) {
       const s = before.session;
-      card(`off. ${s.stats.applied} changes applied, ${report.heldBack.length} held back. Log and held-back files: ${s.paths.metaDir}`);
+      card(`off. ${s.stats.applied} changes applied, ${report.heldBack.length} held back. Log and held-back files: ${s.paths.metaDir}${droppedLines(s.dropped).map((l) => `\n${l}`).join("")}`);
     } else if (before.kind !== "off") card("off.");
     refresh(ctx);
   }
@@ -86,6 +101,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
       if (sub !== "review") {
         const lines = [`tbound on · ran ${s.stats.ran}, denied ${s.stats.denied}, applied ${s.stats.applied}, held back ${held.length}`];
         for (const h of held) lines.push(`  held back: ${h.path} (${h.rule})`);
+        for (const l of droppedLines(s.dropped)) lines.push(`  ${l}`);
         lines.push(s.policy.mode === "check" ? "check only: commands run in your project" : `copy: ${s.paths.workDir}`, `log and review: ${s.paths.metaDir}`);
         return void ctx.ui.notify(lines.join("\n"), "info");
       }

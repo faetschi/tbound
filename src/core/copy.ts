@@ -54,6 +54,32 @@ async function walk(root: string, rel: string, manifest: Manifest, copyTo?: stri
   }
 }
 
+// Where the project's branches, tags, stash and HEAD point to. A commit by the agent moves one of them.
+// Read as plain text, never with git: the agent controls the copy's .git/config, which can make git start programs.
+// shortcut: only the project's own .git folder in the usual file format. Nested repos and "reftable" repos are not
+// covered, add them when someone uses tbound with one.
+export async function gitRefs(root: string): Promise<Record<string, string>> {
+  const refs: Record<string, string> = {};
+  const git = join(root, ".git");
+  const stat = (p: string) => lstat(p).catch(() => undefined); // lstat and isFile: links and FIFOs are never opened
+  if (!(await stat(git))?.isDirectory()) return refs;
+  const text = async (p: string) => ((await stat(p))?.isFile() ? (await readFile(p, "utf8")).trim() : "");
+  for (const line of (await text(join(git, "packed-refs"))).split("\n")) {
+    const [, id, name] = /^([0-9a-f]{40,64}) (refs\/.+)$/.exec(line) ?? [];
+    if (id && name) refs[name] = id;
+  }
+  const loose = async (rel: string): Promise<void> => { // newer than packed-refs
+    if (!(await stat(join(git, rel)))?.isDirectory()) return;
+    for (const d of await readdir(join(git, rel), { withFileTypes: true })) {
+      if (d.isDirectory()) await loose(`${rel}/${d.name}`);
+      else if (d.isFile()) refs[`${rel}/${d.name}`] = await text(join(git, rel, d.name));
+    }
+  };
+  await loose("refs");
+  refs.HEAD = await text(join(git, "HEAD"));
+  return refs;
+}
+
 export async function scanTree(root: string): Promise<Manifest> {
   const manifest: Manifest = {};
   await walk(root, "", manifest);
