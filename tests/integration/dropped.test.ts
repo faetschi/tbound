@@ -118,6 +118,6 @@ it.skipIf(process.platform === "win32")("does not follow links or open pipes in 
 it("shortens long lists and shows no control characters", () => {
   const files = Array.from({ length: 7 }, (_, i) => ({ kind: "file" as const, name: `l${i}`, version: "" }));
   expect(droppedLines(files)).toEqual([expect.stringContaining("l0, l1, l2, l3, l4 and 2 more.")]);
-  expect(droppedLines([{ kind: "file", name: "a\x1b[2Jb\n", version: "" }])[0]).toContain("a?[2Jb?.");
+  expect(droppedLines([{ kind: "file", name: "a\x1b[2Jb\n", version: "" }])[0]).toContain("a␛[2Jb␊.");
   expect(droppedLines([])).toEqual([]);
 });

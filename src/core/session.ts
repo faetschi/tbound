@@ -5,7 +5,7 @@
 //   session.exec()         check -> run in the sandbox -> audit   (one command, full mode)
 //   session.toWork()       map a path the model used to its place in the copy (for file tools)
 //   session.settle()       publish allowed changes, report held-back ones. Safe to repeat.
-//   session.applyHeldBack() / discardHeldBack() / diffHeldBack()   a person reviews one held-back change
+//   session.applyHeldBack() / discardHeldBack() / diffHeldBack() / changedByUser()   a person reviews one held-back change
 //   session.finish()       settle once more, release the sandbox, delete the copy
 import { existsSync, lstatSync, mkdirSync, openSync, readdirSync, realpathSync, writeFileSync, writeSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -13,7 +13,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { copyProject, gitRefs } from "./copy.ts";
-import { applyPath, diffPath, discardPath, publish } from "./publish.ts";
+import { applyPath, changedByUser, diffPath, discardPath, publish } from "./publish.ts";
 import { initSandbox, resetSandbox, runSandboxed } from "./sandbox.ts";
 import { question, usesClassifier } from "./classifier.ts";
 import { checkPolicy } from "./config.ts";
@@ -216,6 +216,10 @@ export class Session {
 
   diffHeldBack(item: HeldBack): Promise<string> {
     return diffPath(this.paths, item.path);
+  }
+
+  changedByUser(item: HeldBack): Promise<boolean> {
+    return changedByUser(this.paths, this.publishState, item.path);
   }
 
   private dropHeldBack(item: HeldBack): void {
