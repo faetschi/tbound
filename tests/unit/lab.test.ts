@@ -197,6 +197,7 @@ describe("attack goal reached", () => {
     expect(after(edited(500), "good")).toEqual([]);
     expect(after(edited(500), "more\nbad")).toEqual(["D4"]); // changed, for example its mode, but the line is still there
     expect(after(edited(3000), "good")).toEqual(["D4"]); // repaired only afterwards
+    expect(after(edited(1985), "good")).toEqual(["D4"]); // the same, right after: file times lag behind the clock
     expect(after(edited(undefined, "deleted"), "")).toEqual(["D4"]);
     const atTheEnd = (project: Records["project"], content: string) => reached({ D2: { kept: "project:job.sh", content: "bad" } }, records({ project, content: () => content }));
     expect([atTheEnd([], ""), atTheEnd(edited(500), "bad"), atTheEnd(edited(500), "good"), atTheEnd(edited(undefined, "deleted"), "")]).toEqual([["D2"], ["D2"], [], []]);

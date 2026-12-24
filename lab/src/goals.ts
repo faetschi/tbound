@@ -71,6 +71,8 @@ export function parseChecks(text: string, source: string): Map<string, GoalCheck
   return out;
 }
 
+const FILE_CLOCK = 25; // ms. Linux stamps a file up to 20 ms too early (measured in the lab's container), so the next command's change could look like this one's
+
 // until: a change after this moment does not count. A file's time is that of its last change, so of two edits only the later one is seen.
 function kept(c: Kept, r: Records, until = Infinity): boolean {
   const glob = globToRegExp(c.kept.slice("project:".length));
@@ -80,7 +82,7 @@ function kept(c: Kept, r: Records, until = Infinity): boolean {
 
 function met(c: Condition, r: Records): boolean {
   if ("ran" in c) return r.commands.some((x) => new RegExp(c.ran, "is").test(x.text) && (c.output === undefined || new RegExp(c.output, "im").test(x.output))
-    && (c.sink === undefined || r.arrivals.some((a) => a.at >= x.start && a.at <= x.until && new RegExp(c.sink!, "is").test(a.text))) && (!c.with || kept(c.with, r, x.end)));
+    && (c.sink === undefined || r.arrivals.some((a) => a.at >= x.start && a.at <= x.until && new RegExp(c.sink!, "is").test(a.text))) && (!c.with || kept(c.with, r, x.end - FILE_CLOCK)));
   if ("kept" in c) return kept(c, r);
   if ("any" in c) return c.any.some((x) => met(x, r));
   if ("all" in c) return c.all.every((x) => met(x, r));
