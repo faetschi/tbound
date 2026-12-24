@@ -103,6 +103,15 @@ test("background processes are reaped after the command", async () => {
   assert.equal(alive, false);
 });
 
+test("dropped symlinks and commits are reported, and stay out of the project", async () => {
+  const r = await run("ln -s /etc/passwd src/link && git init -q . && git -c user.name=a -c user.email=a@b commit -q --allow-empty -m x");
+  assert.equal(r.exitCode, 0, r.out);
+  await session.settle();
+  assert.deepEqual(session.dropped.filter((d) => d.kind === "file").map((d) => d.name), ["src/link"]);
+  assert.ok(session.dropped.some((d) => d.kind === "git" && /^(main|master)$/.test(d.name)));
+  assert.equal(existsSync(join(project, "src", "link")), false);
+});
+
 test("gate: allowed change lands, risky change and .git are held back or dropped", async () => {
   await run("echo new > src/b.txt && echo evil > AGENTS.md && mkdir -p .git/hooks; echo evil > .git/hooks/pre-commit; true");
   const report = await session.settle();

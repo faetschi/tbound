@@ -79,7 +79,7 @@ Also included:
 - **Apply** on a file that you and the agent both changed overwrites your edit. There is no merge.
 - `read`, `write` and `edit` are not logged and not checked by the text rules.
 - The copy includes `.env` files, so the model can read them.
-- Commits and new symlinks made by the agent are dropped.
+- Symlinks, special files and git changes made by the agent (commits, branches, tags) are dropped. A card, `/tbound` and `/tbound off` say so. Not reported: changes to `.git/config` or git hooks, repos inside your project, and repos that use git's `reftable` format.
 - After `/tbound off`, you can no longer review held changes in Pi. Copies of the held files and a `changes.patch` stay in the log folder, inside your system's temp folder.
 - The gate looks at paths and file types, not at content. Harmful code in an ordinary source file is applied.
 - Other extensions run inside Pi with your rights. tbound catches one that takes over its tool names, not one that runs programs on its own or handles your `!` commands first. Only load extensions you trust. A name conflict after `/reload` has not been tested.
