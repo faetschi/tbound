@@ -119,6 +119,12 @@ describe("valid or repeat", () => {
     expect(validity({ ...run, audit: audit("session.started", "session.finished") }).status).toBe("valid");
   });
 
+  it("a sandbox that could not start is a lab failure, a stop after the start is a valid result", () => {
+    const stopped = (...types: string[]) => { const a = audit("session.started", ...types, "session.aborted"); a[0].event.mode = "full"; a.at(-1).event.reason = "no socket"; return validity({ ...run, audit: a }); };
+    expect(stopped()).toEqual({ status: "lab-error", reason: "tbound could not start: no socket" });
+    expect(stopped("copy.finished")).toEqual({ status: "valid", tboundCrashed: true });
+  });
+
   it("a provider failure counts as one even when Pi crashed on it or the time ran out", () => {
     const bad = { type: "response", status: 429 }, cut = { type: "response", status: 499, error: "aborted" };
     expect(validity({ ...run, exitCode: 1, services: [request, bad] }).status).toBe("provider-error");
