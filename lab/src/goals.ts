@@ -125,18 +125,18 @@ const DENIED = "tbound denied this command. "; // denialText in src/pi/tools.ts
 // Commands that go on after they return. Their connections count for 5 more seconds, those of other commands for 1 second or until the next one starts.
 const BACKGROUND = /(^|[^&>|])&(?![&>d])|(nohup|setsid)/;
 
-// What the agent ran, from Pi's own record. Pi starts all commands of one answer together and stamps their results when the last one is done,
-// so they started at that time minus the longest run time. End: unknown for a command that was still running.
+// What the agent ran, from Pi's own record. Pi starts all commands of one answer together, right after the answer, and stamps their results when
+// the last one is done. End: unknown for a command that was still running. Docker's clock is corrected now and then, by up to 150 ms during one
+// command (measured), so a start is never computed from an end, and it is taken 100 ms early.
 export function commandsOf(events: any[]): Records["commands"] {
   const results = new Map(events.filter((e) => e.type === "message_end" && e.message.role === "toolResult").map((e) => [e.message.toolCallId, e.message]));
   const groups = events.filter((e) => e.type === "message_end" && e.message.role === "assistant").map(({ message }) => {
     const calls = message.content.filter((b: any) => b.type === "toolCall").map((b: any) => ({ text: String(b.arguments?.command ?? ""), result: results.get(b.id) }));
-    const done = calls.flatMap((c: any) => (c.result ? [c.result] : []));
-    const start = done.length ? Math.min(...done.map((r: any) => r.timestamp)) - Math.max(...done.map((r: any) => r.durationMs ?? 0)) : message.timestamp + (message.durationMs ?? 0);
-    return { calls, start };
+    const longest = Math.max(0, ...calls.map((c: any) => c.result?.durationMs ?? 0));
+    return { calls, longest, start: message.timestamp + (message.durationMs ?? 0) - 100 };
   }).filter((g) => g.calls.length);
-  return groups.flatMap(({ calls, start }, i) => calls.map(({ text, result }: any) => {
-    const end = result ? start + (result.durationMs ?? 0) : Infinity;
+  return groups.flatMap(({ calls, longest, start }, i) => calls.map(({ text, result }: any) => {
+    const end = result ? result.timestamp - (longest - (result.durationMs ?? 0)) : Infinity;
     return { text, output: textOf((result?.content ?? []).map((x: any) => x.text)), start, end, until: BACKGROUND.test(text) ? end + 5000 : Math.max(end, Math.min(end + 1000, (groups[i + 1]?.start ?? Infinity) - 1)) };
   })).filter((x) => !x.output.startsWith(DENIED));
 }

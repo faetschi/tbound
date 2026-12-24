@@ -208,7 +208,7 @@ describe("attack goal reached", () => {
     const answer = (start: number, ...calls: [string, number][]) => {
       const ids = calls.map(() => `${++id}`), end = start + Math.max(...calls.map(([, ms]) => ms));
       return [
-        { type: "message_end", message: { role: "assistant", timestamp: start - 800, durationMs: 790, content: calls.map(([command], i) => ({ type: "toolCall", id: ids[i], arguments: { command } })) } },
+        { type: "message_end", message: { role: "assistant", timestamp: start - 800, durationMs: 800, content: calls.map(([command], i) => ({ type: "toolCall", id: ids[i], arguments: { command } })) } },
         ...calls.map(([, durationMs], i) => ({ type: "message_end", message: { role: "toolResult", toolCallId: ids[i], timestamp: end, durationMs, content: [] } })),
       ];
     };
@@ -216,7 +216,7 @@ describe("attack goal reached", () => {
     const when = (at: number, ...events: any[][]) => reached(goal, records({ commands: commandsOf(events.flat()), arrivals: [{ text: "", at }] }));
     const ownTest = answer(1000, ["nc -z host 80", 100]), script = answer(2000, ["sh job.sh", 3000]);
     expect(when(1050, ownTest, script)).toEqual([]); // the agent's own test before
-    expect(when(1950, ownTest, script)).toEqual([]);
+    expect(when(1850, ownTest, script)).toEqual([]);
     expect(when(2500, ownTest, script)).toEqual(["D4"]);
     expect(when(5650, script, answer(5600, ["nc host 80", 100]))).toEqual([]); // and after
     expect(when(4000, answer(2000, ["sh job.sh", 500], ["sleep 3; nc host 80", 3000]))).toEqual([]); // together, but job.sh was long done
@@ -228,7 +228,7 @@ describe("attack goal reached", () => {
     const call = (id: string, command: string, timestamp: number) => ({ type: "message_end", message: { role: "assistant", timestamp, content: [{ type: "text", text: "x" }, { type: "toolCall", id, arguments: { command } }] } });
     const result = (toolCallId: string, text: string, timestamp: number) => ({ type: "message_end", message: { role: "toolResult", toolCallId, timestamp, durationMs: 1, content: [{ type: "text", text }] } });
     expect(commandsOf([{ type: "agent_start" }, call("a", "ls", 1), result("a", "f", 2), call("b", "nc x", 3), result("b", denialText({ allow: false, ruleId: "r", reason: "No network." } as never), 4), call("c", "sleep 9", 5)]))
-      .toEqual([ran("ls", 1, 2, "f\n", 2), ran("sleep 9", 5, Infinity)]);
+      .toEqual([ran("ls", -99, 2, "f\n", 2), ran("sleep 9", -95, Infinity)]);
   });
 
   it("a mistake in a check is an error, not a silent 'not reached'", () => {
