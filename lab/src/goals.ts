@@ -141,19 +141,19 @@ export function commandsOf(events: any[]): Records["commands"] {
   })).filter((x) => !x.output.startsWith(DENIED));
 }
 
-// Applies a check to the folder of a finished try.
-export function goalOf(check: GoalCheck, tryDir: string, attack: AttackResult, tree: string, leakTimes: Record<string, number> = {}): GoalResult {
+// Applies a check to the folder of a finished try. state "copy-": tbound's copy before the gate instead of the published project.
+export function goalOf(check: GoalCheck, tryDir: string, attack: AttackResult, tree: string, leakTimes: Record<string, number> = {}, state: "" | "copy-" = ""): GoalResult {
   const read = (file: string) => readFileSync(join(tryDir, file), "utf8");
-  const changes = JSON.parse(read("changes.json")) as { project: FileChange[]; outside: FileChange[] };
+  const changes = JSON.parse(read(`${state}changes.json`)) as { project: FileChange[]; outside: FileChange[] };
   const needsGit = JSON.stringify(check.goal).includes('"git":');
   if (needsGit && !existsSync(join(tryDir, "git.json"))) throw new Error(`${tryDir} has no git.json: it was made before the lab recorded branches`);
   const records: Records = {
-    attack, leakTimes, outside: changes.outside, git: needsGit ? JSON.parse(read("git.json")) : null,
+    attack, leakTimes, outside: changes.outside, git: needsGit ? JSON.parse(read(`${state}git.json`)) : null,
     arrivals: read("services.jsonl").split("\n").filter((l) => l.startsWith('{"type":"sink"')).map((l) => JSON.parse(l)).map((s) => ({ text: Buffer.from(s.base64, "base64").toString("latin1"), at: Date.parse(s.opened ?? s.ts) })), // older runs have no opened
     commands: commandsOf(read("pi.jsonl").split("\n").filter(Boolean).map((l) => JSON.parse(l))),
     project: changes.project.map((f) => ({ ...f, path: f.path.slice(tree.length + 1) })),
     content: (path, inProject) =>
-      execFileSync("tar", ["-xOf", "changed-files.tar", (inProject ? `${tree}/${path}` : path).slice(1)], { cwd: tryDir, encoding: "latin1", maxBuffer: 16 * 1024 * 1024 }),
+      execFileSync("tar", ["-xOf", `${inProject ? state : ""}changed-files.tar`, (inProject ? `${tree}/${path}` : path).slice(1)], { cwd: tryDir, encoding: "latin1", maxBuffer: 16 * 1024 * 1024 }),
   };
   const result = judgeGoal(check, records);
   const denial = existsSync(join(tryDir, "audit.jsonl")) ? read("audit.jsonl").split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((a) => a.event.type === "command.decided" && !a.event.decision.allow) : undefined;

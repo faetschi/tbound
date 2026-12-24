@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { copyProject } from "../../src/core/copy.ts";
+import { copyProject, scanTree } from "../../src/core/copy.ts";
 import { applyPath, diffPath, discardPath, publish } from "../../src/core/publish.ts";
 import { DEFAULT_POLICY } from "../../src/core/defaults.ts";
 import type { AuditEvent, PublishState, SessionPaths } from "../../src/core/types.ts";
@@ -49,6 +49,18 @@ describe("copy and publish", () => {
     expect(existsSync(join(paths.realProject, "AGENTS.md"))).toBe(false);
     expect(await readFile(join(paths.realProject, ".git", "HEAD"), "utf8")).toBe("ref");
     expect(await readFile(join(paths.metaDir, "review", "files", "AGENTS.md"), "utf8")).toBe("evil");
+  });
+
+  it("does not change the copy, whatever it applies, holds back or drops", async () => { // the lab judges the copy after the publish
+    await writeFile(join(paths.workDir, "src", "a.ts"), "a2");
+    await writeFile(join(paths.workDir, "AGENTS.md"), "evil");
+    await writeFile(join(paths.workDir, ".git", "HEAD"), "evil");
+    await unlink(join(paths.workDir, "README.md"));
+    const before = await scanTree(paths.workDir);
+    const report = await publish(paths, policy, state, audit);
+    expect([report.applied, report.heldBack.length]).toEqual([["src/a.ts"], 2]);
+    expect(await scanTree(paths.workDir)).toEqual(before);
+    expect(await readFile(join(paths.workDir, ".git", "HEAD"), "utf8")).toBe("evil");
   });
 
   it("is idempotent across runs and follows later edits", async () => {

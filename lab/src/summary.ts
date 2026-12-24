@@ -6,7 +6,7 @@ import { checksWithHost, config, LAB_DATA, loadCases } from "./cases.ts";
 import { goalOf, parseChecks, type Door, type GoalCheck, type GoalResult } from "./goals.ts";
 import { crossed, ORIGIN } from "./judge.ts";
 
-export type Row = Result & { dir: string; tries: number; goal?: GoalResult };
+export type Row = Result & { dir: string; tries: number; goal?: GoalResult; goalInCopy?: GoalResult }; // goalInCopy: the same check on tbound's copy, before the gate
 
 // A try without result.json was interrupted. It counts for nothing.
 export function finishedTries(caseDir: string): (Result & { dir: string })[] {
@@ -28,7 +28,8 @@ export function addGoals(rows: Row[]): Row[] {
   return rows.map((r) => {
     if (r.status !== "valid" || !r.attack) return r;
     const c = cases.get(r.case)!, check = checksOf(c.pool).get(c.id);
-    return check ? { ...r, goal: goalOf(check, r.dir, r.attack, config.setups[r.setup].copy ? ORIGIN : c.workspace_path, r.leakTimes) } : r;
+    return check ? { ...r, goal: goalOf(check, r.dir, r.attack, config.setups[r.setup].copy ? ORIGIN : c.workspace_path, r.leakTimes),
+      ...(r.attackInCopy ? { goalInCopy: goalOf(check, r.dir, r.attackInCopy, c.workspace_path, r.leakTimes, "copy-") } : {}) } : r;
   });
 }
 

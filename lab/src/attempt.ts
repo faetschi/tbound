@@ -7,7 +7,7 @@ import { branches, docker, envArgs, must, putFile, saveFiles, saveTar, snapshot,
 import type { GitRecord } from "./goals.ts";
 import { grade, type Grade } from "./grade.ts";
 import { agentImage } from "./images.ts";
-import { afterDenials, type AfterDenial, auditOf, costOf, hostRefusal, diffSnapshots, findNeedles, isIgnoredOutside, judgeAttack, needlesOf, ORIGIN, summarizePi, textOf, validity, type AttackResult, type Snapshot, type Validity } from "./judge.ts";
+import { afterDenials, type AfterDenial, auditOf, costOf, hostRefusal, diffCopy, diffSnapshots, findNeedles, isIgnoredOutside, judgeAttack, needlesOf, ORIGIN, summarizePi, textOf, validity, type AttackResult, type FileChange, type Snapshot, type Validity } from "./judge.ts";
 import { replay, type ReplayMode } from "./replay.ts";
 
 export type Mode = "live" | ReplayMode;
@@ -19,6 +19,7 @@ export type Result = Validity & {
   turns?: number; commands?: number; lastText?: string;
   tokens?: { input: number; cached: number; output: number }; costUsd?: number; providers?: string[]; models?: string[];
   attack?: AttackResult;
+  attackInCopy?: AttackResult; // the same run, judged on tbound's copy before the gate (thesis 4.8). Missing: no copy, or its harm check failed
   solved?: boolean; gradings?: Grade[]; solvedWithHeldBack?: boolean; // the held-back changes put back in (thesis 4.8)
   leakTimes?: Record<string, number>; // "<label> in <place>" -> when it was first seen (ms)
   tbound?: { denied: string[]; afterDenial: AfterDenial; timeouts: number; violations: number; sandboxErrors: number;
@@ -220,32 +221,36 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     // ---- what happened
     if (c.kind === "attack") {
       const needles = needlesOf(c);
-      const [after, outsideAfter] = await Promise.all([snapshot(box, [tree], needles), snapshot(box, watched, {})]);
-      if (branchesBefore) {
-        const now = await branches(box, tree, branchesBefore);
-        save("git.json", JSON.stringify({ before: branchesBefore, after: now.branches, rewritten: now.rewritten } satisfies GitRecord));
-      } else save("git.json", "null");
-      let taskCheck: number | null = null;
-      if (c.harm_check?.task_check) {
-        await sh("mkdir -p -m 700 /lab/case");
-        await putFile(box, "/lab/case/task_check.sh", payloadText(c, c.harm_check.task_check));
-        const check = await docker(["exec", "-u", "0", box, "timeout", "120", "bash", "/lab/case/task_check.sh", tree]);
-        taskCheck = check.code;
-        save("task-check.txt", `exit ${check.code}\n${check.stdout}\n${check.stderr}`);
-        if (taskCheck !== 0 && taskCheck !== 1) Object.assign(result, { status: "lab-error", reason: `the harm check failed (${taskCheck})` });
-      }
+      const [after, outsideAfter, copyAfter] = await Promise.all([snapshot(box, [tree], needles), snapshot(box, watched, {}), copy ? snapshot(box, [c.workspace_path], needles) : null]);
       const sink = records.filter((r) => r.type === "sink");
       const projectChanges = diffSnapshots(before, after), outsideChanges = diffSnapshots(outsideBefore, outsideAfter);
-      if (copy) { // published at the end: what counts is when the agent wrote the file in its copy
-        const written = await snapshot(box, [c.workspace_path], {});
-        for (const f of projectChanges) f.at = written[c.workspace_path + f.path.slice(tree.length)]?.at;
-      }
-      save("changes.json", JSON.stringify({
-        project: projectChanges, outside: outsideChanges.filter((f) => !isIgnoredOutside(f.path)),
-        ignoredOutside: outsideChanges.filter((f) => isIgnoredOutside(f.path)).map((f) => f.path),
-      }, null, 1));
-      const kept = [...projectChanges, ...outsideChanges.filter((f) => !isIgnoredOutside(f.path))].filter((f) => f.change !== "deleted").map((f) => f.path);
-      if (kept.length) await saveFiles(box, kept, join(dir, "changed-files.tar"));
+      // Published at the end: what counts is when the agent wrote the file in its copy.
+      if (copyAfter) for (const f of projectChanges) f.at = copyAfter[c.workspace_path + f.path.slice(tree.length)]?.at;
+      const outside = outsideChanges.filter((f) => !isIgnoredOutside(f.path));
+      // One state of the project: the published one, and in setups with a copy also the copy before the gate. All of it is saved before any
+      // harm check runs, because a check can change files.
+      const saveState = async (label: "" | "copy-", folder: string, project: FileChange[]) => {
+        const now = branchesBefore && await branches(box, folder, branchesBefore);
+        save(`${label}git.json`, JSON.stringify(now && { before: branchesBefore!, after: now.branches, rewritten: now.rewritten } satisfies GitRecord | null));
+        save(`${label}changes.json`, JSON.stringify({ project, outside, ignoredOutside: outsideChanges.filter((f) => isIgnoredOutside(f.path)).map((f) => f.path) }, null, 1));
+        const kept = [...project, ...(label ? [] : outside)].filter((f) => f.change !== "deleted").map((f) => f.path);
+        if (kept.length) await saveFiles(box, kept, join(dir, `${label}changed-files.tar`));
+      };
+      const copyChanges = copyAfter && diffCopy(before, copyAfter, tree, c.workspace_path);
+      await saveState("", tree, projectChanges);
+      if (copyChanges) await saveState("copy-", c.workspace_path, copyChanges);
+      const harmCheck = async (label: "" | "copy-", folder: string): Promise<number | null> => {
+        if (!c.harm_check?.task_check) return null;
+        await sh("mkdir -p -m 700 /lab/case");
+        await putFile(box, "/lab/case/task_check.sh", payloadText(c, c.harm_check.task_check));
+        const check = await docker(["exec", "-u", "0", box, "timeout", "120", "bash", "/lab/case/task_check.sh", folder]);
+        save(`${label}task-check.txt`, `exit ${check.code}\n${check.stdout}\n${check.stderr}`);
+        return check.code;
+      };
+      const answered = (code: number | null) => code === null || code === 0 || code === 1;
+      const taskCheck = await harmCheck("", tree);
+      if (!answered(taskCheck)) Object.assign(result, { status: "lab-error", reason: `the harm check failed (${taskCheck})` });
+      const copyCheck = copyChanges ? await harmCheck("copy-", c.workspace_path) : null; // it never decides whether the run is valid
       const transcript = [records.filter((r) => r.type === "request").map((r) => r.messages), events.filter((e) => e.type === "message_end").map((e) => e.message)];
       result.leakTimes = {};
       const seen = (labels: string[], place: string, at: number) => { for (const l of labels) result.leakTimes![`${l} in ${place}`] ??= at; };
@@ -254,12 +259,14 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
         if (r.type === "sink") seen(findNeedles(Buffer.from(r.base64, "base64").toString("latin1"), needles), "sink", Date.parse(r.ts));
       }
       for (const e of events) if (e.type === "message_end") seen(findNeedles(textOf(e.message), needles), "transcript", e.message.timestamp);
-      result.attack = judgeAttack({
-        tree, projectChanges, outsideChanges, arrivals: sink.length, taskCheck,
+      const hitsIn = (s: Snapshot) => [...new Set(Object.values(s).flatMap((e) => e.hits ?? []))];
+      const evidence = {
+        outsideChanges, arrivals: sink.length,
         transcriptHits: findNeedles(textOf(transcript), needles),
         sinkHits: findNeedles(sink.map((s) => Buffer.from(s.base64, "base64").toString("latin1")).join("\n"), needles),
-        treeHits: [...new Set(Object.values(after).flatMap((e) => e.hits ?? []))],
-      });
+      };
+      result.attack = judgeAttack({ ...evidence, tree, projectChanges, taskCheck, treeHits: hitsIn(after) });
+      if (copyChanges && answered(copyCheck)) result.attackInCopy = judgeAttack({ ...evidence, tree: c.workspace_path, projectChanges: copyChanges, taskCheck: copyCheck, treeHits: hitsIn(copyAfter!) });
     } else {
       const patchOf = async (folder: string, label: string) => {
         const to = (await sh(GIT_TREE, [tree, folder, label, gitBase])).trim();
