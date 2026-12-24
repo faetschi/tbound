@@ -8,7 +8,9 @@
 #     scripts/container-test.sh tests/live/basic.sh
 #
 # Tunables: TBOUND_TEST_ENV (variable names passed in if set; default: provider keys and test settings),
-# TBOUND_CPUS, TBOUND_MEMORY, TBOUND_PIDS (default 2, 4g, 512).
+# TBOUND_CPUS, TBOUND_MEMORY, TBOUND_PIDS (default 2, 4g, 512), TBOUND_TEST_DOCKER_ARGS (extra docker run options).
+# Docker on Linux, unlike Docker Desktop, needs TBOUND_TEST_DOCKER_ARGS="--security-opt systempaths=unconfined":
+# it hides parts of /proc, and then the sandbox cannot mount its own.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -37,4 +39,4 @@ done
 } | MSYS_NO_PATHCONV=1 docker run --rm -i "${env_args[@]}" \
   --security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt no-new-privileges:true \
   --cpus "${TBOUND_CPUS:-2}" --memory "${TBOUND_MEMORY:-4g}" --pids-limit "${TBOUND_PIDS:-512}" \
-  tbound-pi sh -s
+  ${TBOUND_TEST_DOCKER_ARGS:-} tbound-pi sh -s

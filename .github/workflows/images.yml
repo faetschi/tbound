@@ -26,6 +26,8 @@ jobs:
       # Ubuntu blocks what the sandbox needs, also inside a container.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Build the image and test its sandbox
+        env:
+          TBOUND_TEST_DOCKER_ARGS: --security-opt systempaths=unconfined
         run: bash scripts/container-test.sh tests/container/smoke.sh
       - name: Publish the tested image
         if: github.event_name == 'push'
