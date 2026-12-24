@@ -3,6 +3,14 @@
 Short decisions and behaviors, newest first. Written so they can be copied into the thesis files later.
 Each entry says what the code does today and where it is checked.
 
+## 2026-12-24: the user sees what was dropped
+
+- The gate never publishes symlinks, special files or anything in `.git`. Until now it did not say so: the paths were only in `report.json`, and commits were nowhere.
+- Now a card names each dropped change once after the agent run. `/tbound` and the `/tbound off` card list all of them, at most 5 names per kind.
+- Commits are found by comparing where branches, tags, the stash and `HEAD` point to at the start and after the run. tbound reads these files as text and never runs `git` on the copy, because the agent controls its `.git/config`.
+- Thesis runs are not affected: what is applied, held back or dropped, the log and what the model sees stay the same.
+- Where: `src/core/copy.ts` (`gitRefs`), `src/core/session.ts` (`dropped`), `src/pi/ui.ts` (`droppedLines`). Checked by `tests/integration/dropped.test.ts` and `tests/sandbox/smoke.ts`.
+
 ## 2026-12-23: a governed tool must be tbound's own
 
 - tbound used to check only which tool names were active. The `pi` command exits at startup when two extensions register the same tool name while loading. That check does not cover a tool registered later. An extension loaded before tbound that registered `bash` in `session_start` ran its own code in a governed session.

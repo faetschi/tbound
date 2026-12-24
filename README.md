@@ -213,8 +213,8 @@ Start with the example project, so your own files are not at risk. Type these in
 | Command | What happens |
 |---|---|
 | `/tbound on` | tbound copies the project, starts the sandbox and takes over `bash`, `read`, `write`, `edit`. The footer turns green: `tbound ● on · 4 ran · 1 denied · 2 published · 1 held back → /tbound review` |
-| (chat as usual) | after every agent run, allowed changes are published to your project and a card lists them. Denied commands and held-back files get their own card. `Ctrl+O` shows more, for example the denied command and its rule |
-| `/tbound` | status: counts, held-back files, where the copy and log are |
+| (chat as usual) | after every agent run, allowed changes are published to your project and a card lists them. Denied commands, held-back files and dropped changes (symlinks, commits) get their own card. `Ctrl+O` shows more, for example the denied command and its rule |
+| `/tbound` | status: counts, held-back files, dropped changes, where the copy and log are |
 | `/tbound review` | one screen with the held-back changes, why each was held back, and its full diff: <br>- `a` applies it to your project<br>- `d` discards it and keeps your version<br>- `Esc` leaves the rest for later<br>tbound asks a second time before a change overwrites your own edits, deletes a file or is thrown away, and when you have not scrolled to its end |
 | `/tbound config` | an interactive menu of the common settings with their current values. A change is checked and saved to `~/.pi/agent/tbound.json`. *Show all settings (JSON)* lists everything |
 | `/tbound off` | final publish, summary card, Pi's own tools again. If changes are still held back, it first asks whether you want to review them |
@@ -278,7 +278,7 @@ The measured thesis runs do not use this file. They use the [lab runner](lab/REA
 - The agent does not see edits you make in your editor during a session: it works on the copy from session start. If you both change a file, the agent's version is held back, never written over yours unless you choose Apply in `/tbound review`.
 - No network for commands, so `npm install` and `git push` fail inside the agent.
 - Your project is copied with its `.env` files, so the model can read the secrets in them. See [all known limits](docs/how-tbound-works.md#known-limits).
-- Agent commits stay in the copy. Commit yourself after the changes land.
+- Agent commits stay in the copy, and tbound tells you when there are any. Commit yourself after the changes land.
 - `$HOME` is unreadable for commands. Toolchains installed under `$HOME` (nvm, pyenv) are not found. Install them under `/usr/local` or pass paths through `policy.extraEnv`.
 - Rules see only the text of a command. A program that writes files or opens connections on its own is invisible to them, so `mode: check` is a weak protection by itself.
 - `mode: check` governs only `bash`. Pi's file tools are switched off while it is on.

@@ -129,6 +129,9 @@ export type PublishReport = {
   rejected: string[]; // never applied: symlinks, special files (recomputed on every call)
 };
 
+// A change that never reaches the project, for the user to see. `version` tells a second commit on a branch from the first.
+export type Dropped = { kind: "file" | "git"; name: string; version: string };
+
 // Gate state that survives between settle() calls. After each apply the entry moves to the
 // published version, so the next diff only shows what changed since then.
 export type PublishState = { baseline: Manifest };

@@ -12,14 +12,14 @@ import { rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
-import { copyProject } from "./copy.ts";
+import { copyProject, gitRefs } from "./copy.ts";
 import { applyPath, diffPath, discardPath, publish } from "./publish.ts";
 import { initSandbox, resetSandbox, runSandboxed } from "./sandbox.ts";
 import { question, usesClassifier } from "./classifier.ts";
 import { checkPolicy } from "./config.ts";
 import { deciderFor } from "./deciders.ts";
 import { DEFAULT_POLICY } from "./defaults.ts";
-import type { AuditSink, Decider, Decision, ExecOptions, ExecResult, HeldBack, Policy, PublishReport, PublishState, SessionPaths } from "./types.ts";
+import type { AuditSink, Decider, Decision, Dropped, ExecOptions, ExecResult, HeldBack, Policy, PublishReport, PublishState, SessionPaths } from "./types.ts";
 
 export type SessionOptions = {
   realProject: string;
@@ -48,6 +48,8 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 export class Session {
   readonly stats = { ran: 0, denied: 0, applied: 0 };
   private lastReport: PublishReport = { applied: [], heldBack: [], rejected: [] };
+  private lastDropped: Dropped[] = [];
+  private refsAtStart: Record<string, string> = {};
   private state: "active" | "finished" = "active";
 
   readonly paths: SessionPaths;
@@ -130,7 +132,9 @@ export class Session {
       const baseline = await copyProject(paths);
       audit({ type: "copy.finished", files: Object.keys(baseline).length, durationMs: Date.now() - copyStarted });
       writeFileSync(join(paths.metaDir, "baseline.json"), JSON.stringify(baseline));
-      return new Session(paths, policy, decider, audit, { baseline }, ownsWorkDir);
+      const session = new Session(paths, policy, decider, audit, { baseline }, ownsWorkDir);
+      session.refsAtStart = await gitRefs(paths.workDir);
+      return session;
     } catch (err) {
       audit({ type: "session.aborted", reason: err instanceof Error ? err.message : String(err) });
       await resetSandbox();
@@ -179,10 +183,23 @@ export class Session {
     this.lastReport = await publish(this.paths, this.policy, this.publishState, this.audit);
     this.stats.applied += this.lastReport.applied.length;
     this.audit({ type: "publish.finished", durationMs: Date.now() - started });
+    this.lastDropped = [...this.lastReport.rejected.map((name) => ({ kind: "file" as const, name, version: "" })), ...(await this.gitChanges())];
     return this.lastReport;
   }
 
+  // For the user's eyes only, so a .git that cannot be read must not stop the publish that just worked.
+  private async gitChanges(): Promise<Dropped[]> {
+    try {
+      const now = await gitRefs(this.paths.workDir), was = this.refsAtStart;
+      return [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((ref) => was[ref] !== now[ref]).sort()
+        .map((ref) => ({ kind: "git" as const, name: ref.replace(/^refs\/(heads\/)?/, ""), version: now[ref] ?? "" }));
+    } catch {
+      return [{ kind: "git", name: "unknown, .git could not be read", version: "" }];
+    }
+  }
+
   get report(): PublishReport { return this.lastReport; }
+  get dropped(): Dropped[] { return this.lastDropped; } // all of them, recomputed by every settle()
 
   // The one human decision: a person applies a held-back change after review.
   async applyHeldBack(item: HeldBack): Promise<void> {
