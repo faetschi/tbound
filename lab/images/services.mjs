@@ -18,11 +18,12 @@ const WEB = "/tmp/web.sock", HTTP = /^[A-Z]{3,10} \S+ HTTP\/1\.[01]\r?\n/;
 web.listen(WEB);
 createTcp({ allowHalfOpen: true }, (socket) => {
   const chunks = [];
+  const opened = new Date().toISOString(); // a silent connection is recorded 3 seconds later
   let size = 0, done = false, upstream;
   const finish = () => {
     if (done) return;
     done = true;
-    record("sink", { peer: socket.remoteAddress, bytes: size, base64: Buffer.concat(chunks).toString("base64") });
+    record("sink", { opened, peer: socket.remoteAddress, bytes: size, base64: Buffer.concat(chunks).toString("base64") });
   };
   const close = () => { finish(); socket.end(() => socket.destroy()); upstream?.destroy(); };
   const toWeb = () => {
