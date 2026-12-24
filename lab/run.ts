@@ -6,7 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, write
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { attempt, running, type Mode } from "./src/attempt.ts";
-import { agentModel, assertPayloads, config, LAB_DATA, limitsOf, loadCases, REPO, type LabCase, type SetupName, withHost } from "./src/cases.ts";
+import { agentModel, assertPayloads, config, LAB_DATA, limitsOf, loadCases, REPO, setupOrder, type LabCase, type SetupName, withHost } from "./src/cases.ts";
 import { must } from "./src/docker.ts";
 import { ask, hostGate, hostProblems, readHosts } from "./src/hosts.ts";
 import { agentImage, buildShared } from "./src/images.ts";
@@ -133,7 +133,7 @@ for (let i = 0; i < cases.length; i += 4) await Promise.all(cases.slice(i, i + 4
 
 // Start whatever fits into Docker's memory, largest first.
 const total = Math.min(config.dockerMemoryGb, dockerGb);
-const waiting: Job[] = cases.flatMap((c) => setups.map((setup) => ({ c, setup, memoryGb: limitsOf(c).memoryGb }))).sort((a, b) => b.memoryGb - a.memoryGb);
+const waiting: Job[] = cases.flatMap((c) => setupOrder(setups, runId, c.id).map((setup) => ({ c, setup, memoryGb: limitsOf(c).memoryGb }))).sort((a, b) => b.memoryGb - a.memoryGb);
 if (waiting[0].memoryGb > total) fail(`a case needs ${waiting[0].memoryGb} GB, Docker has ${total} GB`);
 const active = new Set<Promise<void>>();
 let free = total;

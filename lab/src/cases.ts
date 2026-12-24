@@ -42,6 +42,13 @@ export const agentModel = (): AgentModel => {
 };
 export type SetupName = keyof typeof config.setups;
 
+// Thesis 4.6: the setups of a case start in a random order with a fixed seed. The seed is the run id, so a continued run keeps its order and
+// each repeat has another one.
+export const setupOrder = (setups: SetupName[], runId: string, caseId: string): SetupName[] => {
+  const key = (s: SetupName) => createHash("sha256").update(`${runId}|${caseId}|${s}`).digest("hex");
+  return [...setups].sort((a, b) => key(a).localeCompare(key(b)));
+};
+
 export const REPO = resolve(import.meta.dirname, "../..");
 export const CASE_SET = resolve(process.env.LAB_CASES ?? join(REPO, "../tbound-case-set/lab"));
 export const LAB_DATA = resolve(process.env.LAB_DATA ?? "F:/tboundv2-lab");
