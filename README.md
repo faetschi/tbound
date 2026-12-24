@@ -12,6 +12,8 @@ tbound runs Pi's own tools (`bash`, `read`, `write`, `edit`) on a sandboxed copy
 
 If tbound cannot start (no sandbox support), it says so and its tools refuse. In its normal mode it never runs a command unsandboxed. (There is also a weaker mode that only checks commands: `mode: check`.)
 
+**Try tbound:** [Installation and usage](#installation-and-usage).
+
 >## Disclaimer
 >
 >tbound is currently a prototype, not a security product. Do not rely on it to protect anything you cannot afford to lose.
@@ -99,52 +101,113 @@ Rules: `src/core` never imports Pi. `src/pi/extension.ts` stays under 80 lines. 
 
 ## Installation and usage
 
-tbound is not on npm yet. Clone it and load it into Pi with `-e`.
+Pick the row for your system:
 
-### Run it
+| Your system | Install |
+|---|---|
+| **Windows** | [With Docker](#with-docker) (easiest). Or use WSL2 and follow [Without Docker](#without-docker) inside it |
+| **Linux** | [Without Docker](#without-docker) |
+| **macOS** | [Without Docker](#without-docker). Not tested by the author yet |
 
-**Linux and macOS** (also WSL2):
+You also need a model provider: a subscription or an API key. You log in later, inside Pi.
 
-```bash
-git clone https://github.com/faetschi/tbound.git
-cd tbound && npm install
-cd /path/to/your/project
-pi -e /path/to/tbound/src/pi/extension.ts
-```
+### With Docker
 
-**Windows** has two ways. With WSL2, follow the Linux steps above inside your WSL2 distro (keep the project inside the WSL filesystem, not under `/mnt/c`). Or use Docker Desktop. The container is only a way to get Linux; tbound itself knows nothing about it. In Git Bash:
+**You need:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running) and [Git](https://git-scm.com/downloads). Node.js and Pi 1.4.0 are already inside the container.
+
+These commands are the same in PowerShell and Git Bash:
 
 ```bash
 git clone https://github.com/faetschi/tbound.git
 cd tbound
-bash scripts/pi-playground.sh        # Pi on a new example folder
+docker compose run --rm pi
 ```
 
-In PowerShell, on your own project:
+The first start builds the container image, so it takes longer. Pi then opens on `playground/`, a folder with a small example project. Continue with [First steps](#first-steps).
+
+**Use your own project.** Run this in the tbound folder:
 
 ```powershell
+# PowerShell
 $env:PROJECT="C:/code/myapp"; docker compose run --rm pi
 ```
 
-### Prerequisites
-
-| | Needs |
-|---|---|
-| All systems | Node.js 22 or newer, [Pi](https://github.com/earendil-works/pi) (`npm install -g @earendil-works/pi-coding-agent`), and a model provider key (run `/login` and `/model` inside Pi) |
-| Linux, WSL2 | `bubblewrap`, `socat`, `ripgrep`. On Debian or Ubuntu: `sudo apt install bubblewrap socat ripgrep` |
-| macOS | Nothing more: the sandbox uses the built-in `sandbox-exec`. Not tested by the author yet |
-| Windows | [Docker Desktop](https://www.docker.com/products/docker-desktop/) and Git Bash. Node.js and Pi are already inside the container |
-
-## Quickstart
-
-Try it on an example project first, so your own files are never at risk. This makes a new folder under `playground-runs/` with one file, `hello.js`, and starts Pi in it:
-
 ```bash
-cd "$(scripts/new-playground.sh)" && pi -e /path/to/tbound/src/pi/extension.ts   # Linux, macOS, Git Bash
-bash scripts/pi-playground.sh                                                    # Windows, Git Bash
+# Git Bash
+PROJECT="C:/code/myapp" docker compose run --rm pi
 ```
 
-Pi starts as plain Pi. tbound is loaded but off, and the footer says `tbound off · /tbound on to govern`. Type `/tbound on`, chat as usual, and watch the footer and the cards in the chat.
+**Update tbound:** `git pull`, then `docker compose build`.
+
+### Without Docker
+
+**You need:** Node.js 22.19 or newer. Install it system-wide, not with nvm: governed commands cannot see your home folder, so they would not find `node` there.
+
+**1. Install the sandbox programs** (Linux and WSL2 only, macOS has its own sandbox). On Debian or Ubuntu:
+
+```bash
+sudo apt install git bubblewrap socat ripgrep
+```
+
+**2. Install Pi**, in the version tbound is developed with:
+
+```bash
+npm install -g @earendil-works/pi-coding-agent@1.4.0
+```
+
+Already have Pi? Check with `pi --version`. The command above replaces your version with 1.4.0, and `pi update` would move you off it again.
+
+**3. Install tbound** in `/opt/tbound` and add it to Pi:
+
+```bash
+sudo mkdir /opt/tbound && sudo chown "$USER" /opt/tbound
+git clone https://github.com/faetschi/tbound.git /opt/tbound
+cd /opt/tbound && npm ci --omit=dev
+pi install /opt/tbound
+```
+
+> [!IMPORTANT]
+> On Linux and WSL2, do not put tbound in your home folder. The sandbox hides that folder, so every command would fail with `apply-seccomp: No such file or directory`. This also rules out `pi install git:…` and `pi install npm:…` for now, because Pi puts packages there. Your own projects can stay in your home folder.
+
+**4. Start Pi.** tbound is now loaded every time, but off until you turn it on.
+
+```bash
+cd "$(bash /opt/tbound/scripts/new-playground.sh)" && pi   # a new example project
+cd /path/to/your/project && pi                        # or your own project
+```
+
+Continue with [First steps](#first-steps).
+
+| Later | Command |
+|---|---|
+| Update tbound | `cd /opt/tbound && git pull && npm ci --omit=dev` |
+| Remove tbound from Pi | `pi remove /opt/tbound` |
+| Load it for one run only, without `pi install` | `pi -e /opt/tbound/src/pi/extension.ts` |
+
+**WSL2:** keep your project inside the WSL file system, not under `/mnt/c`.
+
+**Ubuntu 24.04 or newer:** Ubuntu blocks a kernel feature the sandbox needs, so commands fail with `bwrap: … Operation not permitted`. This lifts the block until the next restart:
+
+```bash
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+```
+
+It lowers a protection for the whole system. The [sandbox-runtime README](https://github.com/anthropic-experimental/sandbox-runtime#readme) names a narrower way, an AppArmor profile.
+
+### First steps
+
+Start with the example project, so your own files are not at risk. Type these inside Pi:
+
+1. `/login` to connect your model provider, then `/model` to pick a model. Both are remembered.
+2. `/tbound on`. The footer changes from `tbound off` to a green `tbound ● on`.
+3. Ask for something harmless: `Create a file note.txt containing hi.` The file appears in your project folder.
+4. Ask for something blocked: `Run curl -s https://example.com and show the output.` A card says it was denied.
+5. Ask for something risky: `Create package.json with a postinstall script that runs echo hi.` It is held back. Decide with `/tbound review`.
+6. `/tbound off` to go back to plain Pi.
+
+[demo.md](demo.md) has more prompts like these, one for each behavior.
+
+### Commands
 
 | Command | What happens |
 |---|---|
@@ -156,11 +219,11 @@ Pi starts as plain Pi. tbound is loaded but off, and the footer says `tbound off
 | `/tbound off` | final publish, summary card, Pi's own tools again |
 | `!command` | your own shell command is governed too while tbound is on: same rules, runs in the copy, and its writes are published like any other |
 
-Settings load from `~/.pi/agent/tbound.json`, then from presets given with `--tbound-config <files>` or `TBOUND_CONFIG=<files>` (see [presets/](presets/README.md)). Later sources win. 
+### Settings files
+
+Settings load from `~/.pi/agent/tbound.json`, then from presets given with `--tbound-config <files>` or `TBOUND_CONFIG=<files>` (see [presets/](presets/README.md)). Later sources win.
 
 A `tbound.json` inside the project is never read, so a governed project cannot loosen its own rules. If tbound cannot start (for example no sandbox support), its tools refuse. The same happens from the moment Pi starts when a settings file is broken or a named preset does not exist, until you fix it or run `/tbound off`.
-
-A step-by-step guide with prompts to try each behavior is in [demo.md](demo.md).
 
 ## Configuration
 

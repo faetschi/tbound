@@ -38,13 +38,7 @@ This assumes you trust Pi and tbound itself, which run in the same process. It d
 
 ## Using it in Pi
 
-Run `npm install` in the tbound folder once. Then start Pi in your project:
-
-```bash
-pi -e /path/to/tbound/src/pi/extension.ts
-```
-
-The sandbox needs Linux or macOS. macOS is not tested yet. On Linux, install `bubblewrap`, `socat` and `ripgrep`. On Windows, use WSL2 or Docker, as described in the [README](../README.md).
+Install tbound as described in the [README](../README.md#installation-and-usage). The sandbox needs Linux or macOS (macOS is not tested yet). On Windows, use Docker or WSL2.
 
 Pi starts normally, with tbound loaded but off.
 
