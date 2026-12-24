@@ -27,7 +27,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); process.chdir(cwd); rm
 const agentWrites = (file: string, text: string) => writeFileSync(join(s.paths.workDir, file), text);
 const KEYS: Record<string, string> = { esc: "tui.select.cancel", up: "tui.select.up", down: "tui.select.down" };
 
-async function open(rows = 40, width = 100) {
+async function open(rows = 40, width = 100, settle = true) {
   await s.settle();
   const theme = { fg: (_c: string, text: string) => text, bold: (text: string) => text };
   let closed: Reviewed | undefined;
