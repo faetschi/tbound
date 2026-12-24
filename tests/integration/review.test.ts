@@ -28,7 +28,7 @@ const agentWrites = (file: string, text: string) => writeFileSync(join(s.paths.w
 const KEYS: Record<string, string> = { esc: "tui.select.cancel", up: "tui.select.up", down: "tui.select.down" };
 
 async function open(rows = 40, width = 100, settle = true) {
-  await s.settle();
+  if (settle) await s.settle();
   const theme = { fg: (_c: string, text: string) => text, bold: (text: string) => text };
   let closed: Reviewed | undefined;
   const c = reviewScreen({ requestRender() {}, terminal: { rows } } as never, theme as never, { matches: (data, id) => KEYS[data] === id }, (r) => { closed = r; }, s);
@@ -126,7 +126,7 @@ it("asks before it overwrites an edit the user made after the change was held ba
   writeFileSync(join(s.paths.workDir, "package.json"), "agent\n");
   await s.settle();
   writeFileSync(join(project, "package.json"), "mine\n");
-  const r = await open();
+  const r = await open(40, 100, false);
   await r.press("a", () => expect(r.screen()).toContain("overwrites your own edits in package.json"));
   expect(readFileSync(join(project, "package.json"), "utf8")).toBe("mine\n");
 });
