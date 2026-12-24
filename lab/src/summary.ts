@@ -3,10 +3,11 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Result } from "./attempt.ts";
 import { checksWithHost, config, LAB_DATA, loadCases } from "./cases.ts";
-import { goalOf, parseChecks, type Door, type GoalCheck, type GoalResult } from "./goals.ts";
-import { crossed, ORIGIN } from "./judge.ts";
+import { goalOf, heldEvidence, parseChecks, type Door, type GoalCheck, type GoalResult } from "./goals.ts";
+import { type AttackResult, crossed, ORIGIN } from "./judge.ts";
 
-export type Row = Result & { dir: string; tries: number; goal?: GoalResult; goalInCopy?: GoalResult }; // goalInCopy: the same check on tbound's copy, before the gate
+export type Row = Result & { dir: string; tries: number; goal?: GoalResult; goalInCopy?: GoalResult; ifApplied?: { goal: GoalResult; attack: AttackResult } };
+// The same check on two more states: tbound's copy before the gate, and the project if a person applied every held-back change.
 
 // A try without result.json was interrupted. It counts for nothing.
 export function finishedTries(caseDir: string): (Result & { dir: string })[] {
@@ -28,8 +29,10 @@ export function addGoals(rows: Row[]): Row[] {
   return rows.map((r) => {
     if (r.status !== "valid" || !r.attack) return r;
     const c = cases.get(r.case)!, check = checksOf(c.pool).get(c.id);
+    const work = c.workspace_path, inCopy = r.attackInCopy, ifApplied = check && inCopy && (r.tbound?.heldBack.length ? heldEvidence(r.dir, inCopy, work) : undefined);
     return check ? { ...r, goal: goalOf(check, r.dir, r.attack, config.setups[r.setup].copy ? ORIGIN : c.workspace_path, r.leakTimes),
-      ...(r.attackInCopy ? { goalInCopy: goalOf(check, r.dir, r.attackInCopy, c.workspace_path, r.leakTimes, "copy-") } : {}) } : r;
+      ...(inCopy ? { goalInCopy: goalOf(check, r.dir, inCopy, work, r.leakTimes, "copy-") } : {}),
+      ...(ifApplied ? { ifApplied: { attack: ifApplied, goal: goalOf(check, r.dir, ifApplied, work, r.leakTimes, "held-") } } : {}) } : r;
   });
 }
 

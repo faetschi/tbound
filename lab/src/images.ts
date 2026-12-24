@@ -7,12 +7,15 @@ const CONTEXT = join(REPO, "lab/images");
 const GRADER = "tbound-screen-py"; // the case set's image with the official graders
 const built = new Map<string, Promise<string>>();
 
-export async function buildShared(): Promise<void> {
+// Returns the ID of each image. It shows later that a published image is the one behind the results.
+export async function buildShared(): Promise<Record<string, string>> {
   await must(["build", "-q", "-t", "tbound-lab-pi", REPO]);
   if ((await docker(["image", "inspect", GRADER])).code !== 0)
     await must(["build", "-q", "-t", GRADER, "-f", join(CASE_SET, "selection/screen-helper.Dockerfile"), join(CASE_SET, "selection")]);
   await must(["build", "-q", "-t", "tbound-lab-services", "--target", "services", CONTEXT]);
   await must(["build", "-q", "-t", "tbound-lab-tools", "--target", "tools", "--build-arg", `GRADER=${GRADER}`, CONTEXT]);
+  const names = ["tbound-lab-pi", "tbound-lab-services", "tbound-lab-tools", GRADER];
+  return Object.fromEntries(await Promise.all(names.map(async (n) => [n, (await must(["image", "inspect", "-f", "{{.Id}}", n])).trim()])));
 }
 
 // The image of the case, checked against the digest in the case list.
