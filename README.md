@@ -235,6 +235,7 @@ Every default lives in `src/core/defaults.ts`. Change settings with `/tbound con
 | `mode` | `full` (sandboxed copy and publish gate) or `check` (only check bash commands, which then run directly in your project: no sandbox, no review) |
 | `decider` | what checks each command: `rules`, `classifier` (a small AI model on OpenRouter), `composite` (rules, then the classifier) or `allow-all` |
 | `rules` | text rules: `{ id, reason }` plus either `pattern` (regex on the command) or `writes` (`outside-project` or `risky-files`). `reason` says in plain words what is not allowed: the model reads it on a denial, and the classifier gets all of them as its policy |
+| `addRules`, `removeRules` | add rules to the ones that apply so far, or switch some off by their `id`. Example below |
 | `classifier` | model, address, `apiKeyEnv` (name of the variable with your key), `threshold` (0 to 1, lower blocks more). Each command is sent to that provider. Without a clear answer the command is denied |
 | `tools` | the fixed tool list (`bash`, `read`, `write`, `edit`) |
 | `allowedPaths` | globs published to your project |
@@ -253,6 +254,27 @@ Every default lives in `src/core/defaults.ts`. Change settings with `/tbound con
 | `logToStderr` | also write each log line to stderr. The lab uses it, because a command can delete the log in `check` mode |
 | `promptNote` | text added to the system prompt (empty: none). Thesis: the same in every condition |
 | `conditionId` | label in the audit log |
+
+### Your own rules
+
+The quickest way is `/tbound config`, then *Text rules*. There you switch a rule off or on, or add one by typing a command such as `npm publish`.
+
+The same in `~/.pi/agent/tbound.json`. The default rules stay, one is added and one is switched off:
+
+```json
+{
+  "addRules": [
+    { "id": "no-publish", "pattern": "\\bnpm\\s+publish\\b", "reason": "publishing packages is not allowed" }
+  ],
+  "removeRules": ["network-server"]
+}
+```
+
+- `reason` says what is not allowed. The model reads it, and the classifier gets it as policy.
+- To replace a rule, name its `id` in `removeRules` and add your own version in `addRules`.
+- `rules` replaces the whole list. Use it only if you want none of the defaults. The ids are in `src/core/defaults.ts`.
+- A mistake in the file, such as an unknown `id`, blocks the agent's tools and says what is wrong.
+- A rule only reads the text of a command. The sandbox and the gate are the protection.
 
 ## Lab container (attack cases)
 

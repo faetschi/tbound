@@ -1,8 +1,8 @@
 // /tbound config: change the common settings from inside Pi. One row per setting; a new setting is a new row.
 // Changes go to ~/.pi/agent/tbound.json (checked before writing); its path is shown for hand or scripted edits.
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { settingSource, writeSetting } from "../core/config.ts";
-import type { Policy } from "../core/types.ts";
+import { ruleChanges, settingSource, writeSetting } from "../core/config.ts";
+import type { Policy, TextRule } from "../core/types.ts";
 
 type Row = {
   key: keyof Policy;
@@ -50,6 +50,39 @@ export const ROWS: Row[] = [
 ];
 
 const SHOW_ALL = "Show all settings (JSON)";
+
+// "npm publish" -> a rule for that command, also after "sudo", "&&", "|" or inside "$(...)", with any options behind it.
+export function ruleFor(command: string, reason: string): TextRule {
+  const words = command.trim().split(/\s+/);
+  const text = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
+  return { id: words.join("-").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), pattern: `(^|[;&|(\`\\n]|\\$\\()\\s*(sudo\\s+)?${text}(?=$|[\\s;&|)\`])`, reason };
+}
+
+// The rules one by one: switch one off or on again, or add one. Only the user's own file changes.
+async function editRules(ctx: ExtensionContext, read: () => { policy: Policy }, file: string): Promise<void> {
+  const ADD = "Add a rule", BACK = "Back";
+  for (;;) {
+    const active = read().policy.rules, { addRules, removeRules } = ruleChanges(file);
+    const labels = [...active.map((r) => `on   ${r.id}: ${r.reason}`), ...removeRules.filter((id) => !active.some((r) => r.id === id)).map((id) => `off  ${id}`)];
+    const pick = await ctx.ui.select("Text rules: pick one to switch it off or on", [...labels, ADD, BACK]);
+    const at = labels.indexOf(pick ?? ""), rule = active[at];
+    try {
+      if (pick === ADD) {
+        const command = (await ctx.ui.input("Command to block, for example: npm publish", "npm publish"))?.trim();
+        const reason = command && (await ctx.ui.input("What is not allowed, in plain words. The model reads this.", `${command} is not allowed`))?.trim();
+        if (command && reason) writeSetting(file, "addRules", [...addRules, ruleFor(command, reason)]);
+      } else if (at < 0) return;
+      else if (!rule) writeSetting(file, "removeRules", removeRules.filter((id) => `off  ${id}` !== pick));
+      else if (await ctx.ui.confirm(`Switch off the rule "${rule.id}"?`, `${rule.reason}\n\nCommands like this will no longer be denied by a rule.`)) {
+        if (addRules.some((r) => r.id === rule.id)) writeSetting(file, "addRules", addRules.filter((r) => r.id !== rule.id));
+        else writeSetting(file, "removeRules", [...removeRules, rule.id]);
+      }
+    } catch (err) {
+      ctx.ui.notify(`not saved: ${err instanceof Error ? err.message : err}`, "error");
+    }
+  }
+}
+
 const DONE = "Done";
 
 export async function editSettings(ctx: ExtensionContext, opts: {
@@ -63,25 +96,28 @@ export async function editSettings(ctx: ExtensionContext, opts: {
   for (;;) {
     const { policy } = opts.read();
     const fromPreset = (key: keyof Policy) => settingSource(key, presets);
-    const labels = ROWS.map((r) => {
-      const preset = fromPreset(r.key);
-      return `${r.label}: ${r.show(policy)}${preset ? `  (set by preset ${preset})` : ""}`;
-    });
+    const label = (name: string, key: keyof Policy, value: string) => `${name}: ${value}${fromPreset(key) ? `  (set by preset ${fromPreset(key)})` : ""}`;
+    const labels = ROWS.map((r) => label(r.label, r.key, r.show(policy)));
+    const RULES = label("Text rules", "rules", `${policy.rules.length} on`);
     const header = [
       "tbound settings",
       t.fg("dim", `Saved to ${userFile}. Edit that file by hand or with a script for everything else.`),
       t.fg("dim", opts.isOn ? "Changes apply the next time tbound turns on (/tbound off, then /tbound on)." : "Changes apply at the next /tbound on."),
     ].join("\n");
-    const pick = await ctx.ui.select(header, [...labels, SHOW_ALL, DONE]);
+    const pick = await ctx.ui.select(header, [...labels, RULES, SHOW_ALL, DONE]);
     if (pick === SHOW_ALL) {
       ctx.ui.notify(`${JSON.stringify(policy, null, 2)}\n\nUser settings: ${userFile}${presets.length ? `\nPresets: ${presets.join(", ")}` : ""}`, "info");
       continue;
     }
-    const row = ROWS[labels.indexOf(pick ?? "")];
+    const row = pick === RULES ? { key: "rules" as const, label: "Text rules", edit: undefined } : ROWS[labels.indexOf(pick ?? "")];
     if (!row) return;
     const preset = fromPreset(row.key);
     if (preset) {
       ctx.ui.notify(`"${row.label}" is set by the preset ${preset}, which overrides ${userFile}. Change it there.`, "warning");
+      continue;
+    }
+    if (!row.edit) {
+      await editRules(ctx, opts.read, userFile);
       continue;
     }
     const value = await row.edit(ctx, policy);
