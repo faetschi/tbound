@@ -158,6 +158,6 @@ describe("the rules menu", () => {
     expect(read().policy.rules).toEqual(DEFAULT_POLICY.rules);
     await menu(["Hold back deletions: on", "Hold back deletions: off", "Hold back deletions: on", "Done"]);
     expect(saved().setAsideDeletions).toEqual([]);
-    expect((await menu(["Text rules: 5 on  (set by preset", "Done"], [], ["presets/thesis.json"])).join()).toContain('"Text rules" is set by the preset');
+    expect((await menu(["Text rules", "Done"], [], ["presets/thesis.json"])).join()).toContain('"Text rules" is set by the preset');
   });
 });
