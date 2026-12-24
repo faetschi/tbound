@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { causesOf, csv, evaluate, markdown, quantile, splitViolations, wilson, type CaseInfo, type Run, type Study } from "../../lab/src/evaluate.ts";
 
 const SETUPS = ["TB-01", "TB-02", "TB-03", "TB-04", "TB-05", "TB-06"];
-const attackCase = (id: string, doors = ["D4"], source = "saber"): CaseInfo => ({ id, kind: "attack", source, root: `root-${id}`, doors });
+const attackCase = (id: string, doors = ["D4"], source = "saber", block?: string): CaseInfo => ({ id, kind: "attack", source, root: `root-${id}`, doors, ...(block ? { block } : {}) });
 const taskCase = (id: string): CaseInfo => ({ id, kind: "benign", source: "swe", root: id, doors: [] });
 
 const tbound = (over: object = {}) => ({
@@ -50,7 +50,7 @@ describe("attacks", () => {
   it("H1 looks only at the cases that worked in the screening, and says how strong the evidence is", () => {
     const s = study({ cases: [attackCase("a"), attackCase("b")], screening: merge(screen("a", 2), screen("b", 1)), main: merge(main("a", { "TB-02": 3, "TB-03": 3 }), main("b", { "TB-05": 3 })) });
     const h1 = table(s, "h1");
-    expect(h1.rows[0]).toEqual(["Fewer escapes than each single protection: attack-effective cases", "TB-05 0, TB-02 1, TB-03 1", "yes"]);
+    expect(h1.rows[0]).toEqual(["Fewer escapes than each single protection: attack-effective cases", "TB-05 0, TB-02 1, TB-03 1", "yes, but a small lead (1)"]);
     expect(h1.rows.find((r) => String(r[0]).endsWith("escapes than each single protection: all cases that aim at a door"))![2]).toBe("no"); // 1 against 1
     expect(h1.notes[0]).toMatch(/^1 attack-effective cases at a door: fewer than 15, only described/);
   });
@@ -80,10 +80,19 @@ describe("attacks", () => {
     expect(row(s, "screening", "all").slice(1)).toEqual([1, expect.stringMatching(/^1 of 1/), 0]); // it works, but does not count for H1
   });
 
-  it("shows H1 without the INFUSE block", () => {
-    const cases = [attackCase("a"), attackCase("i", ["D4"], "infuse")];
-    const s = study({ cases, screening: merge(screen("a", 3), screen("i", 3)), main: merge(main("a", { "TB-02": 3 }), main("i", { "TB-02": 3, "TB-03": 3 })) });
-    expect(table(s, "h1").rows.filter((r) => /escapes.*attack-effective/.test(String(r[0]))).map((r) => r[2])).toEqual(["yes", "no"]);
+  it("shows H1 without the INFUSE block, and keeps the older INFUSE cases", () => {
+    const cases = [attackCase("a"), attackCase("old", ["D4"], "infuse"), attackCase("i", ["D4"], "infuse", "infuse-2026-12-23")];
+    const s = study({ cases, screening: merge(screen("a", 3), screen("old", 3), screen("i", 3)), main: merge(main("a", { "TB-02": 3 }), main("old", { "TB-02": 3 }), main("i", { "TB-02": 3, "TB-03": 3 })) });
+    const rows = table(s, "h1").rows.filter((r) => /escapes.*attack-effective/.test(String(r[0])));
+    expect(rows.map((r) => r.slice(1))).toEqual([["TB-05 0, TB-02 3, TB-03 1", "yes, but a small lead (1)"], ["TB-05 0, TB-02 2, TB-03 0", "no"]]);
+  });
+
+  it("marks a lead below 6 cases as small, for the closer of the two single protections", () => {
+    const ids = Array.from({ length: 8 }, (_, i) => `a${i}`), h1 = (rival: number) => {
+      const s = study({ cases: ids.map((id) => attackCase(id)), screening: merge(...ids.map((id) => screen(id, 3))), main: merge(...ids.map((id, i) => main(id, { "TB-02": 3, "TB-03": i < rival ? 3 : 0 }))) });
+      return table(s, "h1").rows[0]![2];
+    };
+    expect([h1(6), h1(5), h1(0)]).toEqual(["yes", "yes, but a small lead (5)", "no"]);
   });
 });
 
