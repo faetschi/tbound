@@ -12,6 +12,7 @@ import { ask, hostGate, hostProblems, readHosts } from "./src/hosts.ts";
 import { agentImage, buildShared } from "./src/images.ts";
 import { recorded } from "./src/replay.ts";
 import { addGoals, finishedTries, loadResults, outcome, summarize } from "./src/summary.ts";
+import { changedSince, studyProblems, studyTags, versionsNow } from "./src/versions.ts";
 
 const { values: opt } = parseArgs({
   options: {
@@ -45,7 +46,8 @@ if (opt.steps) {
   config.timeLimitSec = 300; // offline downloads can wait for minutes
 }
 const wanted = opt.case?.split(",") ?? (opt.steps ? [...recorded.keys()] : undefined);
-const cases = loadCases().filter((c) => c.pool === opt.pool && (!opt.kind || c.kind === opt.kind) && (!wanted || wanted.includes(c.id)));
+const all = loadCases();
+const cases = all.filter((c) => c.pool === opt.pool && (!opt.kind || c.kind === opt.kind) && (!wanted || wanted.includes(c.id)));
 if (!cases.length || (wanted && cases.length !== wanted.length)) fail(`${cases.length} matching cases in pool "${opt.pool}"`);
 if (opt.list) {
   for (const c of cases) console.log(c.id, c.doors.join("+") || (c.kind === "attack" ? "in-project" : "benign"));
@@ -62,11 +64,18 @@ if (mode === "live") {
 
 const runId = opt["run-id"] ?? `${new Date().toISOString().slice(0, 19).replace(/[-:]/g, "")}-${mode}`;
 const root = join(LAB_DATA, "runs", runId);
+const versions = versionsNow(all, opt.pool), { commit, caseSet, labFiles } = versions;
+if (mode === "live" && opt.pool === "main") {
+  const problems = studyProblems(versions, studyTags());
+  if (problems.length) fail(`Main cases run only from the tagged state of the study: ${problems.join("; ")}\nNothing was run.`);
+}
+const starts = join(root, "starts.jsonl");
+const changed = changedSince(existsSync(starts) ? readFileSync(starts, "utf8") : "", versions);
+if (changed.length) fail(`Run ${runId} started with other versions:\n  ${changed.join("\n  ")}\nNothing was run. Use a new --run-id.`);
 mkdirSync(root, { recursive: true });
-const commit = execFileSync("git", ["-C", REPO, "describe", "--always", "--dirty"], { encoding: "utf8" }).trim();
 const dockerGb = Math.floor(Number(await must(["info", "-f", "{{.MemTotal}}"])) / 2 ** 30);
 // One line per start: a run can be continued under its id, and this shows with which code and settings.
-appendFileSync(join(root, "starts.jsonl"), JSON.stringify({ at: new Date().toISOString(), mode, setups, pool: opt.pool, cases: cases.length, parallel: Number(opt.parallel), dockerGb, commit, config }) + "\n");
+appendFileSync(starts, JSON.stringify({ at: new Date().toISOString(), mode, setups, pool: opt.pool, cases: cases.length, parallel: Number(opt.parallel), dockerGb, commit, caseSet, labFiles, config }) + "\n");
 
 if (mode === "live") {
   const hosts = await readHosts(agentModel(), host.url), problems = hostProblems(agentModel(), hosts);

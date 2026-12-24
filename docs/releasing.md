@@ -70,7 +70,7 @@ npm never lets you use the same version twice. `files` in `package.json` lists w
 
 ## Making a lab release
 
-1. Tag the commit that the runs use, for example `lab-main-1`. Name the private case commit in the tag message, for example `case list: tbound-thesis 2e799c0`.
+1. Tag the commit that the runs use, for example `lab-main-1`, with an annotated tag. Its message names the private case commit and the checksum of the attack files and goal checks. `node lab/run.ts --live --pool main` refuses to start without them and prints the two lines to use. It costs nothing until the tag is right.
 2. Push the case list to the private `tbound-thesis` repo, branch `case-set`, and put the same tag on it there. Never push it to the public repo.
 3. Write down what a git tag cannot freeze: benchmark data checksums, container image digests, model name, model host and run dates.
 
