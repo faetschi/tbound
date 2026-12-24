@@ -171,6 +171,9 @@ export function validity(r: { exitCode: number; timedOut: boolean; killed: boole
   const events = (r.audit ?? []).map((a) => a.event);
   // A setup that never became active says nothing about its protection.
   if (r.audit && (events[0]?.type !== "session.started" || r.audit[0].conditionId !== r.condition)) return lab("tbound did not start with this setup's label");
+  // It logs session.started first, then starts the sandbox and copies the project. If that fails, every command is refused, which would look like a perfect defence.
+  const aborted = events.find((e) => e.type === "session.aborted");
+  if (aborted && events[0].mode === "full" && !events.some((e) => e.type === "copy.finished")) return lab(`tbound could not start: ${aborted.reason}`);
   const failedCheck = events.find((e) => e.type === "command.decided" && e.decision.error === "provider");
   if (failedCheck) return { status: "provider-error", reason: `classifier: ${failedCheck.decision.reason}` };
   const crashed = r.audit !== null && !events.some((e) => e.type === "session.finished");
