@@ -76,6 +76,21 @@ npm never lets you use the same version twice. `files` in `package.json` lists w
 
 At thesis submission, archive `lab-main-1` on Zenodo to get a DOI you can cite.
 
+## Docker images
+
+Pushing a tag also starts `.github/workflows/images.yml`. It builds the image from `Dockerfile`, runs the sandbox test in it, and publishes it only if the test passes:
+
+| Tag | Image |
+| --- | --- |
+| `v0.1.0` | `ghcr.io/faetschi/tbound:0.1.0` and `:latest` |
+| `v0.1.0-alpha.1` (test version) | `ghcr.io/faetschi/tbound:0.1.0-alpha.1` |
+| `lab-main-1` | `ghcr.io/faetschi/tbound-lab:lab-main-1` |
+
+- **The lab image** holds Pi, tbound and the sandbox programs: the shared base of all lab containers. Cases, keys and answers are not in it, because the image is public.
+- **The lab does not use the published image yet.** `lab/run.ts` builds its own from the same `Dockerfile`, and system packages can differ between two builds.
+- **After the first publish of each image,** check on GitHub (Packages, Package settings) that it is public.
+- Images are for Intel and AMD processors (`linux/amd64`) only.
+
 ## Release notes and changelog
 
 Let GitHub write the changelog notes from the merged pull requests.
