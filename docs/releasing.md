@@ -55,7 +55,18 @@ git push origin v0.1.0
 
 The release workflow then creates the release page and updates `CHANGELOG.md`. See "Release notes and changelog".
 
-We do not publish to npm yet. The plan is to start after `v0.1.0`.
+## Publishing to npm
+
+For now only test versions such as `0.1.0-alpha.1` go to npm, by hand. A normal version has to wait until tbound works from the home folder on Linux ([issue 32](https://github.com/faetschi/tbound/issues/32)), because `pi install npm:tbound` puts it there.
+
+In a clean checkout of `main`, with the new version in `package.json`:
+
+```bash
+npm login
+npm publish --tag alpha
+```
+
+npm never lets you use the same version twice. `files` in `package.json` lists what goes into the package. Check it with `npm pack --dry-run`.
 
 ## Making a lab release
 
@@ -96,4 +107,4 @@ Add a label when you open a pull request. The `feat:` and `fix:` in a title do n
 - [ ] Protect `v*` and `lab-*` tags on GitHub, so nobody can move or delete them.
 - [ ] Make tbound work from the home folder on Linux. `pi install` from git or npm puts it there, and the sandbox then hides its own helper program (`apply-seccomp`), so every command fails.
 - [ ] After that fix and `v0.1.0`, try `pi install git:github.com/faetschi/tbound@v0.1.0`. Then add it to the README.
-- [ ] Publish to npm, so that `pi install npm:tbound` works.
+- [ ] Publish a normal version to npm, so that `pi install npm:tbound` works ([issue 33](https://github.com/faetschi/tbound/issues/33)).
