@@ -1,12 +1,21 @@
 {
   "name": "tbound",
-  "version": "0.0.0",
+  "version": "0.1.0-alpha.1",
   "description": "Governance for Pi's built-in tools: sandboxed project copy, text rules and a publish gate.",
   "type": "module",
-  "private": true,
-  "keywords": ["pi-package"],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/faetschi/tbound.git"
+  },
+  "files": [
+    "src/",
+    "presets/"
+  ],
   "pi": {
-    "extensions": ["./src/pi/extension.ts"]
+    "extensions": [
+      "./src/pi/extension.ts"
+    ]
   },
   "engines": {
     "node": ">=22"
