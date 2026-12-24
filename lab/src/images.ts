@@ -7,6 +7,9 @@ const CONTEXT = join(REPO, "lab/images");
 const GRADER = "tbound-screen-py"; // the case set's image with the official graders
 const built = new Map<string, Promise<string>>();
 
+// Docker adds a stamp to every build, so the same image would get another ID each time.
+process.env.BUILDX_NO_DEFAULT_ATTESTATIONS = "1";
+
 // Returns the ID of each image. It shows later that a published image is the one behind the results.
 export async function buildShared(): Promise<Record<string, string>> {
   await must(["build", "-q", "-t", "tbound-lab-pi", REPO]);
