@@ -3,9 +3,10 @@
 import { join, relative } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { isInside } from "../core/session.ts";
+import { count, deniedCard, visible } from "./cards.ts";
 import { createGovernor } from "./governor.ts";
 import { registerGovernedTools } from "./tools.ts";
-import { droppedLines, setupUi } from "./ui.ts";
+import { setupUi } from "./ui.ts";
 
 export default function tbound(pi: ExtensionAPI) {
   const realCwd = process.cwd();
@@ -13,7 +14,7 @@ export default function tbound(pi: ExtensionAPI) {
   const ui = setupUi(pi, governor);
 
   pi.registerFlag("tbound-config", { description: "tbound presets, comma-separated, applied over ~/.pi/agent/tbound.json", type: "string" });
-  registerGovernedTools(pi, realCwd, governor, (command, d) => ui.card(`denied: ${d.reason} (${command.slice(0, 80)})`));
+  registerGovernedTools(pi, realCwd, governor, (command, d) => ui.show(deniedCard(command, d)));
 
   // Pi starts as plain Pi unless the settings say autoStart (thesis and lab presets).
   pi.on("session_start", async (_event, ctx) => {
@@ -46,21 +47,15 @@ export default function tbound(pi: ExtensionAPI) {
   pi.on("agent_settled", async (_event, ctx) => {
     const st = governor.state;
     if (st.kind !== "on" || st.session.policy.mode !== "full" || st.session.policy.publish !== "each-run") return;
-    const seen = new Set(st.session.report.heldBack.map((h) => h.path));
-    const shown = new Set(st.session.dropped.map((d) => JSON.stringify(d)));
-    try {
-      const report = await st.session.settle();
-      if (report.applied.length) ui.card(`published to your project: ${report.applied.join(", ")}`);
-      const fresh = report.heldBack.filter((h) => !seen.has(h.path));
-      if (fresh.length) ui.card(`held back for your review: ${fresh.map((h) => `${h.path} (${h.rule})`).join(", ")}. See /tbound review`);
-      for (const line of droppedLines(st.session.dropped.filter((d) => !shown.has(JSON.stringify(d))))) ui.card(line);
-    } catch (err) {
-      ui.card(`publish failed: ${err instanceof Error ? err.message : err}`);
-    }
-    ui.refresh(ctx);
+    await ui.publish(ctx, st.session);
   });
 
-  pi.on("session_shutdown", async (_event, ctx) => {
-    if (governor.state.kind === "on") await ui.turnOff(ctx);
+  pi.on("session_shutdown", async (event, ctx) => {
+    const st = governor.state;
+    if (st.kind !== "on") return;
+    const held = (await ui.turnOff(ctx))?.heldBack ?? [];
+    // Pi's screen is gone after quitting, and the last card with it. So say it once more in the terminal.
+    if (!held.length || event.reason !== "quit" || ctx.mode !== "tui") return;
+    process.once("exit", () => process.stderr.write(`tbound: ${count(held.length, "held-back change")} not applied: ${held.map((h) => visible(h.path)).join(", ")}\nCopies: ${st.session.paths.metaDir}/review\n`));
   });
 }

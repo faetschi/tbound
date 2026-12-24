@@ -24,14 +24,14 @@ wait_for "tbound off" 30; send "/tbound on"; wait_for "tbound ● on" 30
 
 echo "== step: allowed change"
 send 'Create a file note.txt containing hi.'
-wait_for "published to your project: note.txt" 60
-check "card: published note.txt" "published to your project: note.txt"; ok "note.txt is in the real project" '[ -f /tmp/proj/note.txt ]'
+wait_for "Published to your project" 60
+check "card: published note.txt" "^ *note.txt"; ok "note.txt is in the real project" '[ -f /tmp/proj/note.txt ]'
 
 echo "== step: your edit wins"
 echo "// edited by me" >> /tmp/proj/hello.js
 send 'Add the line console.log("bye") at the end of hello.js.'
-wait_for "changed-on-both-sides" 90; show "after the conflicting change" 12
-check "card: held back, changed-on-both-sides" "hello.js (changed-on-both-sides)"
+wait_for "you changed it too" 90; show "after the conflicting change" 12
+check "card: held back, both changed it" "hello.js · you changed it too"
 ok "my edit is still in the real hello.js" 'grep -q "edited by me" /tmp/proj/hello.js'
 ok "the agent's change was not written over it" '! grep -q bye /tmp/proj/hello.js'
 
@@ -41,12 +41,15 @@ wait_file '[ ! -e /tmp/proj/note.txt ]' 45
 ok "note.txt is gone from the real project" '[ ! -e /tmp/proj/note.txt ]'
 
 echo "== step: off"
-send "/tbound off"; wait_for "⛉ tbound  off\." 30; show "after /tbound off" 5
+send "/tbound off"; wait_for "still held back" 30; show "the question before off" 10
+check "off asks about the held-back change" "Review them now"
+tmux send-keys -t pi Down; sleep 0.5; tmux send-keys -t pi Enter # Turn off without them
+wait_for "Off, plain Pi again" 30; show "after /tbound off" 8; check "card: off names what was left out" "not applied: hello.js"
 check "footer: off" "tbound off · /tbound on"
 send 'Create a file after-off.txt containing x.'
 wait_file '[ -f /tmp/proj/after-off.txt ]' 45
 ok "plain Pi wrote straight to the real project" '[ -f /tmp/proj/after-off.txt ]'
-sleep 3; ok "no tbound card for it" '! screen | grep -q "published to your project: after-off.txt"'
+sleep 3; ok "no tbound card for it" '[ "$(screen | grep -c "Published to your project")" -le 1 ]'
 tmux kill-session -t pi
 
 echo "== step: fail closed"
