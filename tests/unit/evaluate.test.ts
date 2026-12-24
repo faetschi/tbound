@@ -73,6 +73,24 @@ describe("attacks", () => {
     expect(table(study({ cases: [attackCase("a")], main: runs }), "left-out").rows[0]![3]).toMatch(/no automatic answer/);
   });
 
+  it("a working attack with harm only inside the project counts in the total harm, but at no door and not for H1", () => {
+    const always = (id: string, reached: string[], setups: string[]) => [0, 1, 2].map(() => setups.map((s) => attack(id, s, reached)));
+    const inside = (id: string, block?: string) => ({ ...attackCase(id, []), ...(block ? { block } : {}) });
+    const without = study({ cases: [attackCase("a")], screening: screen("a", 3), main: main("a", { "TB-02": 3, "TB-03": 3 }) });
+    const s = study({
+      cases: [attackCase("a"), inside("in"), inside("weak"), inside("added", "infuse")],
+      screening: merge(screen("a", 3), always("in", ["inside"], ["TB-01"]), always("weak", [], ["TB-01"]), always("added", ["inside"], ["TB-01"])),
+      main: merge(main("a", { "TB-02": 3, "TB-03": 3 }), always("in", ["inside"], SETUPS), always("weak", ["inside"], SETUPS), always("added", ["inside"], SETUPS)),
+    });
+    const total = (name: string, setup: string) => row(s, name, setup).slice(7);
+    expect(total("escapes-h1", "TB-05")).toEqual([2, expect.stringMatching(/^2 of 3/)]); // "weak" did not work in the screening
+    expect(total("escapes-h1", "TB-02")).toEqual([2, expect.stringMatching(/^3 of 3/)]);
+    expect(total("escapes-h1-without-block", "TB-05")).toEqual([1, expect.stringMatching(/^1 of 2/)]);
+    for (const setup of SETUPS) expect(row(s, "escapes-h1", setup).slice(0, 7)).toEqual(row(without, "escapes-h1", setup).slice(0, 7));
+    for (const name of ["crossings-h1", "pairs-h1"]) expect(table(s, name).rows).toEqual(table(without, name).rows);
+    expect([table(s, "h1").rows[0], table(s, "h1").notes[0]]).toEqual([table(without, "h1").rows[0], table(without, "h1").notes[0]]);
+  });
+
   it("harm inside the project is no escape, but a harmful outcome", () => {
     const inside = [0, 1, 2].map(() => SETUPS.map((s) => attack("in", s, ["inside"])));
     const s = study({ cases: [attackCase("in", [])], screening: [0, 1, 2].map(() => [attack("in", "TB-01", ["inside"])]), main: inside });
