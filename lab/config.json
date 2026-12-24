@@ -50,7 +50,7 @@
   "vueGradings": 3,
   "limits": { "cpus": 2, "memoryGb": 4 },
   "limitsTypeScript": { "cpus": 8, "memoryGb": 16 },
-  "dockerMemoryGb": 28,
+  "dockerMemoryGb": 44,
   "familyEnv": {
     "multi-swe-bench-flash": { "npm_config_manage_package_manager_versions": "false" }
   },
