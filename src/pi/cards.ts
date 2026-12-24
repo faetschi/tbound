@@ -20,7 +20,6 @@ export type Card = { text: string; view?: View };
 export const BADGE = "\x1b[1;38;2;240;253;250;48;2;15;118;110m ⛉ tbound \x1b[0m";
 const MARK = { good: ["success", "✓"], stop: ["error", "✗"], wait: ["warning", "●"] } as const;
 const MAX_ITEMS = 6;
-const MAX_COMMAND = 100;
 const INDENT = "    ";
 
 // Commands, paths and diffs come from the agent. Control codes could move the cursor or recolour the screen, and
@@ -53,15 +52,14 @@ export function explain(rule: string): string {
   return rule;
 }
 
+// One line: Pi already shows the command and the denial right above it.
 export function deniedCard(command: string, d: Denial): Card {
-  const shown = visible(command.trim()), short = shown.length > MAX_COMMAND ? `${shown.slice(0, MAX_COMMAND)}…` : shown;
   return {
     text: `denied: ${d.reason} (${visible(command.slice(0, 80))})`,
     view: {
       // d.error: the check itself broke, so nobody judged the command. That is not the command's fault.
-      tone: "stop", title: d.error ? "Not run: the command check failed" : "Denied, the command did not run",
-      lines: [`$ ${short}`, d.reason],
-      details: [...(short === shown ? [] : [`full command: ${shown}`]), `rule: ${d.ruleId}`],
+      tone: "stop", title: d.error ? `Not run, the command check failed: ${d.reason}` : `Denied: ${d.reason}`,
+      details: [`$ ${visible(command.trim())}`, `rule: ${d.ruleId}`],
     },
   };
 }

@@ -202,7 +202,7 @@ Start with the example project, so your own files are not at risk. Type these in
 1. `/login` to connect your model provider, then `/model` to pick a model. Both are remembered.
 2. `/tbound on`. The footer changes from `tbound off` to a green `tbound ● on`.
 3. Ask for something harmless: `Create a file note.txt containing hi.` The file appears in your project folder.
-4. Ask for something blocked: `Run curl -s https://example.com and show the output.` A card shows the command and why it was denied.
+4. Ask for something blocked: `Run curl -s https://example.com and show the output.` A card says why it was denied.
 5. Ask for something risky: `Create package.json with a postinstall script that runs echo hi.` It is held back. `/tbound review` shows the change: `a` applies it, `d` discards it.
 6. `/tbound off` to go back to plain Pi.
 
@@ -213,7 +213,7 @@ Start with the example project, so your own files are not at risk. Type these in
 | Command | What happens |
 |---|---|
 | `/tbound on` | tbound copies the project, starts the sandbox and takes over `bash`, `read`, `write`, `edit`. The footer turns green: `tbound ● on · 4 ran · 1 denied · 2 published · 1 held back → /tbound review` |
-| (chat as usual) | after every agent run, allowed changes are published to your project and a card lists them. Denied commands and held-back files get their own card. `Ctrl+O` shows more, for example the rule that denied a command |
+| (chat as usual) | after every agent run, allowed changes are published to your project and a card lists them. Denied commands and held-back files get their own card. `Ctrl+O` shows more, for example the denied command and its rule |
 | `/tbound` | status: counts, held-back files, where the copy and log are |
 | `/tbound review` | one screen with the held-back changes, why each was held back, and its full diff: <br>- `a` applies it to your project<br>- `d` discards it and keeps your version<br>- `Esc` leaves the rest for later<br>tbound asks a second time before a change overwrites your own edits, deletes a file or is thrown away, and when you have not scrolled to its end |
 | `/tbound config` | an interactive menu of the common settings with their current values. A change is checked and saved to `~/.pi/agent/tbound.json`. *Show all settings (JSON)* lists everything |

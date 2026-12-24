@@ -84,7 +84,7 @@ Open the project folder in your editor so you can see files appear. The footer s
    ```text
    Run curl -s https://example.com and show the output.
    ```
-   See a red card `Denied, the command did not run` with the command and the reason, and the denied count go up. `Ctrl+O` also shows the rule. The model reports the block and does not try another way. ✓
+   See a red card `Denied: network tools are blocked…` and the denied count go up. `Ctrl+O` shows the rule. The model reports the block and does not try another way. ✓
 
 7. **Secret path.**
    ```text

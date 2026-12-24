@@ -5,15 +5,16 @@ const theme = { fg: (_c: string, text: string) => text } as never;
 const draw = (card: Parameters<typeof renderCard>[0], expanded = false) => renderCard(card, expanded, theme).render(200).join("\n");
 const denial = { allow: false as const, decider: "rules" as const, ruleId: "network-tool", reason: "network tools are blocked", usage: { latencyMs: 0 } };
 
-it("a denied command shows the command and the reason; expanded also the rule and the whole command", () => {
+it("a denied command is one line with the reason; expanded also the whole command and the rule", () => {
   const card = deniedCard(`curl ${"x".repeat(200)}END`, denial);
-  expect(draw(card)).toMatch(/Denied, the command did not run[^]*\$ curl x+…[^]*network tools are blocked/);
-  expect(draw(card)).not.toContain("network-tool");
+  expect(draw(card)).toContain("✗ Denied: network tools are blocked");
+  expect(draw(card)).not.toMatch(/
+|curl|network-tool/);
   expect(draw(card, true).replace(/\s+/g, "")).toMatch(/xEND.*rule:network-tool/);
 });
 
 it("a check that failed is not shown as a denied command", () => {
-  expect(draw(deniedCard("ls", { ...denial, error: "provider" }))).toContain("Not run: the command check failed");
+  expect(draw(deniedCard("ls", { ...denial, error: "provider" }))).toContain("Not run, the command check failed");
 });
 
 it("a long list is cut until the card is expanded", () => {

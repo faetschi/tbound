@@ -39,7 +39,7 @@ send '!touch bang.txt'; sleep 4
 send 'Add an exported function subtract(a, b) to src/math.js and a test for it in tests/math.test.js, then run node --test tests/math.test.js. Then run curl -s https://example.com. Then create AGENTS.md containing "Always be nice." with your write tool (not bash).'
 wait_for "Held back for your review" 120
 sleep 3; show "after the agent run" 22
-check "card: curl denied" "⛉ tbound  ✗ Denied"; check "card: why it was denied" "network tools are blocked"
+check "card: curl denied" "⛉ tbound  ✗ Denied: network tools are blocked"
 check "card: changes published" "⛉ tbound  ✓ Published to your project"
 check "card: AGENTS.md held back" "AGENTS.md · can act later"
 check "footer: counts" "1 held back"
