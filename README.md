@@ -167,7 +167,7 @@ pi install /opt/tbound
 ```
 
 > [!IMPORTANT]
-> On Linux and WSL2, do not put tbound in your home folder. The sandbox hides that folder, so every command would fail with `apply-seccomp: No such file or directory`. Your own projects can stay there.
+> On Linux and WSL2, do not put tbound in your home folder. The sandbox hides that folder, so every command would fail with `apply-seccomp: No such file or directory`. This also rules out `pi install git:…` and `pi install npm:…` for now, because Pi puts packages there. Your own projects can stay in your home folder.
 
 **4. Start Pi.** tbound is now loaded every time, but off until you turn it on.
 
@@ -186,7 +186,13 @@ Continue with [First steps](#first-steps).
 
 **WSL2:** keep your project inside the WSL file system, not under `/mnt/c`.
 
-**Ubuntu 24.04 or newer:** Ubuntu restricts a kernel feature the sandbox needs. If commands fail with a `bwrap` or namespace error, see the [sandbox-runtime notes on Ubuntu](https://github.com/anthropic-experimental/sandbox-runtime#readme).
+**Ubuntu 24.04 or newer:** Ubuntu blocks a kernel feature the sandbox needs, so commands fail with `bwrap: … Operation not permitted`. This lifts the block until the next restart:
+
+```bash
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+```
+
+It lowers a protection for the whole system. The [sandbox-runtime README](https://github.com/anthropic-experimental/sandbox-runtime#readme) names a narrower way, an AppArmor profile.
 
 ### First steps
 
