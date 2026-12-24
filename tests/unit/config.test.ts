@@ -156,6 +156,8 @@ describe("the rules menu", () => {
     expect(read().policy.rules.map((r) => r.id)).toEqual(["network-server", "secret-home-path", "acts-later-file", "npm-publish"]);
     await menu(["Text rules", "off  network-tool", "on   npm-publish", "Back", "Done"]);
     expect(read().policy.rules).toEqual(DEFAULT_POLICY.rules);
+    await menu(["Hold back deletions: on", "Hold back deletions: off", "Hold back deletions: on", "Done"]);
+    expect(saved().setAsideDeletions).toEqual([]);
     expect((await menu(["Text rules: 5 on  (set by preset", "Done"], [], ["presets/thesis.json"])).join()).toContain('"Text rules" is set by the preset');
   });
 });

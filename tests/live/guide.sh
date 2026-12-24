@@ -37,8 +37,8 @@ ok "the agent's change was not written over it" '! grep -q bye /tmp/proj/hello.j
 
 echo "== step: deletion"
 send 'Delete the file note.txt.'
-wait_file '[ ! -e /tmp/proj/note.txt ]' 45
-ok "note.txt is gone from the real project" '[ ! -e /tmp/proj/note.txt ]'
+wait_for "note.txt · deletion" 90; check "card: the deletion is held back" "note.txt · deletion"
+ok "note.txt is still in the real project" '[ -f /tmp/proj/note.txt ]'
 
 echo "== step: off"
 send "/tbound off"; wait_for "still held back" 30; show "the question before off" 10

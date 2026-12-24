@@ -47,6 +47,7 @@ export const ROWS: Row[] = [
   },
   { key: "allowedPaths", label: "Folders published on their own", show: (p) => list(p.allowedPaths), edit: (ctx, p) => askList(ctx, "Globs published without review, e.g. src/**", p.allowedPaths) },
   { key: "setAsideNewExecutable", label: "Hold back new executable files", show: (p) => onOff(p.setAsideNewExecutable), edit: toggle("setAsideNewExecutable") },
+  { key: "setAsideDeletions", label: "Hold back deletions", show: (p) => (p.setAsideDeletions.join() === "**" ? "on" : p.setAsideDeletions.length ? `only ${list(p.setAsideDeletions)}` : "off"), edit: async (_ctx, p) => (p.setAsideDeletions.length ? [] : ["**"]) },
 ];
 
 const SHOW_ALL = "Show all settings (JSON)";

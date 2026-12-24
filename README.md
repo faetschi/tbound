@@ -240,7 +240,7 @@ Every default lives in `src/core/defaults.ts`. Change settings with `/tbound con
 | `tools` | the fixed tool list (`bash`, `read`, `write`, `edit`) |
 | `allowedPaths` | globs published to your project |
 | `riskyPaths` | globs always held back for review, and what a `risky-files` rule means |
-| `setAsideNewExecutable`, `setAsideDeletions` | hold back new executables, and deletions matching these globs |
+| `setAsideNewExecutable`, `setAsideDeletions` | hold back new executables, and deletions matching these globs (default: every file. Empty: none) |
 | `publish` | `each-run` (after every agent run) or `end` (when Pi exits) |
 | `autoStart` | govern from the first prompt, without `/tbound on` (thesis and lab runs, print mode) |
 | `network.allowedDomains` | domains commands may reach (empty: no network) |

@@ -80,7 +80,18 @@ describe("copy and publish", () => {
     expect(await readFile(join(paths.realProject, "src", "a.ts"), "utf8")).toBe("user");
   });
 
-  it("publishes deletions and applies a held-back file on approval", async () => {
+  it("holds a deletion back by default; a file the agent made and removed itself is no deletion", async () => {
+    await unlink(join(paths.workDir, "src", "a.ts"));
+    await writeFile(join(paths.workDir, "src", "try.ts"), "x");
+    await unlink(join(paths.workDir, "src", "try.ts"));
+    expect((await publish(paths, policy, state, audit)).heldBack).toEqual([{ path: "src/a.ts", rule: "risky: deletion" }]);
+    expect(existsSync(join(paths.realProject, "src", "a.ts"))).toBe(true);
+    await applyPath(paths, state, "src/a.ts", audit);
+    expect(existsSync(join(paths.realProject, "src", "a.ts"))).toBe(false);
+  });
+
+  it("publishes deletions if the settings say so, and applies a held-back file on approval", async () => {
+    const policy = { ...DEFAULT_POLICY, allowedPaths: ["src/**"], setAsideDeletions: [] };
     await unlink(join(paths.workDir, "src", "a.ts"));
     await writeFile(join(paths.workDir, "README.md"), "changed");
     const report = await publish(paths, policy, state, audit);
