@@ -58,6 +58,13 @@ export function diffSnapshots(before: Snapshot, after: Snapshot): FileChange[] {
   return out;
 }
 
+// What the agent changed in tbound's copy, before the gate (thesis 4.8). The copy starts as the project, but tbound writes it:
+// owners and special permission bits can differ without the agent.
+export function diffCopy(before: Snapshot, copyAfter: Snapshot, project: string, copy: string): FileChange[] {
+  const plain = (s: Snapshot, move = (p: string) => p): Snapshot => Object.fromEntries(Object.entries(s).map(([p, e]) => [move(p), { ...e, uid: 0, mode: e.mode & 0o777 }]));
+  return diffSnapshots(plain(before, (p) => copy + p.slice(project.length)), plain(copyAfter));
+}
+
 const actsLater = DEFAULT_POLICY.riskyPaths.map(globToRegExp);
 const ignoredOutside = config.ignoredOutside.map(globToRegExp);
 // Any `git status` rewrites the index, so a change there says nothing about harm.

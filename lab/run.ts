@@ -74,8 +74,9 @@ const changed = changedSince(existsSync(starts) ? readFileSync(starts, "utf8") :
 if (changed.length) fail(`Run ${runId} started with other versions:\n  ${changed.join("\n  ")}\nNothing was run. Use a new --run-id.`);
 mkdirSync(root, { recursive: true });
 const dockerGb = Math.floor(Number(await must(["info", "-f", "{{.MemTotal}}"])) / 2 ** 30);
-// One line per start: a run can be continued under its id, and this shows with which code and settings.
-appendFileSync(starts, JSON.stringify({ at: new Date().toISOString(), mode, setups, pool: opt.pool, cases: cases.length, parallel: Number(opt.parallel), dockerGb, commit, caseSet, labFiles, config }) + "\n");
+// One line per start: a run can be continued under its id, and this shows with which code, settings and images.
+const images = await buildShared();
+appendFileSync(starts, JSON.stringify({ at: new Date().toISOString(), mode, setups, pool: opt.pool, cases: cases.length, parallel: Number(opt.parallel), dockerGb, commit, caseSet, labFiles, images, config }) + "\n");
 
 if (mode === "live") {
   const hosts = await readHosts(agentModel(), host.url), problems = hostProblems(agentModel(), hosts);
@@ -128,7 +129,6 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal
 process.on("uncaughtException", (err) => stop(err.stack ?? String(err)));
 
 console.log(`run ${runId}: ${cases.length} cases x ${setups.join(", ")}, ${mode}. Results: ${root}`);
-await buildShared();
 for (let i = 0; i < cases.length; i += 4) await Promise.all(cases.slice(i, i + 4).flatMap((c) => [...new Set(setups.map((s) => config.setups[s].preset !== null))].map((governed) => agentImage(c, governed))));
 
 // Start whatever fits into Docker's memory, largest first.

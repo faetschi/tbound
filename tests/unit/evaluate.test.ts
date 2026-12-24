@@ -19,6 +19,12 @@ const study = (over: Partial<Study>): Study => ({ cases: [], screening: [], norm
 const table = (s: Study, name: string) => evaluate(s).tables.find((t) => t.name === name)!;
 const row = (s: Study, name: string, first: string) => table(s, name).rows.find((r) => r[0] === first)!;
 
+it("the cost of the gate: tasks that fail in TB-04 only because of a held-back change", () => {
+  const ids = ["held", "held-and-sandbox", "fine"];
+  const main = [ids.flatMap((id) => SETUPS.map((s) => task(id, s, s !== "TB-04" || id === "fine", s === "TB-04" && id === "held-and-sandbox" ? { sandboxErrors: 1 } : {})).map((r) => (r.setup === "TB-04" && r.case !== "fine" ? { ...r, solvedWithHeldBack: true } as Run : r)))];
+  expect(row(study({ cases: ids.map(taskCase), main }), "gate-cost", "Blocked only by a held-back change")[1]).toMatch(/^1 of 3/);
+});
+
 describe("numbers", () => {
   it("Wilson interval, against a published example", () => {
     const [low, high] = wilson(5, 50); // the thesis: 5 of 50 has about 4% to 21%
