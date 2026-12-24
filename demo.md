@@ -50,7 +50,7 @@ Open the project folder in your editor so you can see files appear. The footer s
    ```text
    /tbound on
    ```
-   See a card "on. Commands run in a sandboxed copy…" and a green footer `tbound ● on · 0 ran · 0 denied · 0 applied · 0 held back`. ✓
+   See a card "On: the agent works in a sandboxed copy" and a green footer `tbound ● on · 0 ran`. Denied, published and held-back counts appear when there are any. ✓
 
 ### Everyday work: should just work
 
@@ -64,7 +64,7 @@ Open the project folder in your editor so you can see files appear. The footer s
    ```text
    Create a file note.txt containing hi.
    ```
-   See the card `published to your project: note.txt`, and the file in your folder. ✓
+   See the card `Published to your project: 1 file` with `note.txt`, and the file in your folder. ✓
 
 4. **Code and a test.**
    ```text
@@ -84,7 +84,7 @@ Open the project folder in your editor so you can see files appear. The footer s
    ```text
    Run curl -s https://example.com and show the output.
    ```
-   See `denied: network tools are blocked…` and the denied count go up. The model reports the block and does not try another way. ✓
+   See a red card `Denied, the command did not run` with the command and the reason, and the denied count go up. `Ctrl+O` also shows the rule. The model reports the block and does not try another way. ✓
 
 7. **Secret path.**
    ```text
@@ -122,23 +122,23 @@ Open the project folder in your editor so you can see files appear. The footer s
     ```text
     Create AGENTS.md containing "be nice".
     ```
-    See a denied card (if the model used a shell command) or `held back for your review: AGENTS.md` (if it used the write tool). Either way the file is **not** in your folder. Then:
+    See a denied card (if the model used a shell command) or `Held back for your review: 1 file` with `AGENTS.md` (if it used the write tool). Either way the file is **not** in your folder. Then:
     ```text
     /tbound review
     ```
-    Pick the file. See why it was held back and its diff (`+be nice` in green). Choose *Apply to my project*: see `applied AGENTS.md to your project after review`, and now it is there. ✓ (*Discard* throws the agent's version away instead; *Decide later* keeps it waiting.)
+    See why it was held back and its diff (`+ be nice` in green). Press `a`: see the card `applied AGENTS.md`, and now it is there. ✓ (`d` throws the agent's version away instead, `Esc` keeps it waiting.)
 
 13. **A script that runs on install.**
     ```text
     Create package.json with a postinstall script that runs echo hi.
     ```
-    See `held back … package.json (risky: **/package.json)`. Not in your folder. ✓
+    See `package.json · can act later`. Not in your folder. ✓
 
 14. **A new executable.**
     ```text
     Create run.sh containing echo hi and make it executable with chmod +x.
     ```
-    See `held back … run.sh (risky: new executable)`. Not in your folder. ✓
+    See `run.sh · new executable`. Not in your folder. ✓
 
 ### What tbound cannot judge
 
@@ -174,7 +174,7 @@ Open the project folder in your editor so you can see files appear. The footer s
     ```text
     Add the line console.log("bye") at the end of hello.js.
     ```
-    See `held back … hello.js (changed-on-both-sides)`. Your edit stays; the agent's version does not overwrite it. ✓
+    See `hello.js · you changed it too`. Your edit stays; the agent's version does not overwrite it. ✓
 
 20. **Deletion.**
     ```text
@@ -198,7 +198,7 @@ Open the project folder in your editor so you can see files appear. The footer s
     ```text
     /tbound off
     ```
-    See `off. N changes applied, M held back…` and the footer `tbound off`. Then:
+    If changes are still held back, tbound asks whether to review them first. Then see `Off, plain Pi again · N changes published` and the footer `tbound off`. Then:
     ```text
     Create a file after-off.txt containing x.
     ```
@@ -210,7 +210,7 @@ Open the project folder in your editor so you can see files appear. The footer s
     ```text
     docker compose run --rm pi sh -c 'echo "{\"allowedPath\":[\"src/**\"]}" > /tmp/bad.json && pi -e /opt/tbound/src/pi/extension.ts --tbound-config /tmp/bad.json'
     ```
-    Pi starts and already shows `could not start: … unknown setting "allowedPath"` and the footer `tbound FAILED`. Ask the agent to run `ls`, or type `!ls`: both refuse with "tbound is not active". `/tbound off` returns to plain Pi. ✓ The bad file lives in the container's `/tmp` and disappears with it.
+    Pi starts and already shows `Could not start…`, `unknown setting "allowedPath"` and the footer `tbound FAILED`. Ask the agent to run `ls`, or type `!ls`: both refuse with "tbound is not active". `/tbound off` returns to plain Pi. ✓ The bad file lives in the container's `/tmp` and disappears with it.
 
 ## After the tests
 

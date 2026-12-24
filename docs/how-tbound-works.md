@@ -45,9 +45,9 @@ Pi starts normally, with tbound loaded but off.
 | Command | What it does |
 | --- | --- |
 | `/tbound on` | Copies the project and governs the tools |
-| (chat as usual) | The footer counts run, denied, applied and held. Cards in the chat explain each |
+| (chat as usual) | The footer counts run, denied, published and held. Cards in the chat explain each |
 | `/tbound` | Shows status, held files and log location |
-| `/tbound review` | Shows each held file's diff: apply, discard or decide later |
+| `/tbound review` | Shows each held file's diff on one screen: apply (`a`), discard (`d`) or decide later |
 | `/tbound config` | Settings menu, effective at the next `on` |
 | `/tbound off` | Publishes a last time and gives Pi its own tools back |
 | `!command` | Your own command goes through the same rules and sandbox |
@@ -80,7 +80,7 @@ Also included:
 - `read`, `write` and `edit` are not logged and not checked by the text rules.
 - The copy includes `.env` files, so the model can read them.
 - Commits and new symlinks made by the agent are dropped.
-- After `/tbound off`, you can no longer review held changes in Pi. Copies of the held files and a `changes.patch` stay in the log folder, inside your system's temp folder.
+- After `/tbound off`, you can no longer review held changes in Pi, so it asks first. Quitting Pi does not ask: it prints which changes were not applied. Copies of the held files and a `changes.patch` stay in the log folder, inside your system's temp folder.
 - The gate looks at paths and file types, not at content. Harmful code in an ordinary source file is applied.
 - Other extensions run inside Pi with your rights. tbound catches one that takes over its tool names, not one that runs programs on its own or handles your `!` commands first. Only load extensions you trust. A name conflict after `/reload` has not been tested.
 

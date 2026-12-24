@@ -3,28 +3,25 @@
 // Display only: it reads the governor's state and makes no decisions. Without a UI (print and JSON
 // modes) the footer and dialogs are skipped.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
+import type { Session } from "../core/session.ts";
+import type { PublishReport } from "../core/types.ts";
+import { type Card, count, explain, renderCard, reviewedCard, type View, visible } from "./cards.ts";
 import type { Governor } from "./governor.ts";
 import { reviewHeldBack } from "./review.ts";
 import { editSettings } from "./settings.ts";
 
-type Card = { text: string };
-
-// tbound's own mark on every card: a shield and its name, bold, on a solid teal badge. Pi's themes use no
-// background colour like it, so tbound's messages stand out from the chat at a glance.
-const BADGE = "\x1b[1;38;2;240;253;250;48;2;15;118;110m ⛉ tbound \x1b[0m";
-
 const SUBCOMMANDS = [
   { value: "on", label: "on", description: "govern this session: sandboxed copy, rules, publish gate" },
   { value: "off", label: "off", description: "publish allowed changes and go back to plain Pi" },
-  { value: "review", label: "review", description: "see held-back changes with their diff; apply or discard each" },
+  { value: "review", label: "review", description: "look at held-back changes; apply or discard each" },
   { value: "config", label: "config", description: "change tbound settings from a menu" },
 ];
 
 export function setupUi(pi: ExtensionAPI, governor: Governor) {
-  const card = (text: string) => pi.appendEntry<Card>("tbound-card", { text });
+  const show = (c: Card) => pi.appendEntry<Card>("tbound-card", c);
+  const card = (text: string, view?: View) => show({ text, view });
 
-  pi.registerEntryRenderer<Card>("tbound-card", (entry) => new Text(`${BADGE} ${entry.data?.text ?? ""}`, 0, 0));
+  pi.registerEntryRenderer<Card>("tbound-card", (entry, { expanded }, theme) => renderCard(entry.data, expanded, theme));
 
   function refresh(ctx: ExtensionContext): void {
     if (!ctx.hasUI) return;
@@ -33,34 +30,67 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     if (st.kind === "starting") return void ctx.ui.setStatus("tbound", t.fg("dim", "⛉ tbound: preparing copy…"));
     if (st.kind === "failed") return void ctx.ui.setStatus("tbound", t.fg("error", "⛉ tbound FAILED · tools blocked · /tbound off"));
     const s = st.session, held = s.report.heldBack.length;
-    const counts = `${s.stats.ran} ran · ${s.stats.denied} denied`;
+    const counts = [`${s.stats.ran} ran`, ...(s.stats.denied ? [`${s.stats.denied} denied`] : [])].join(" · ");
     if (s.policy.mode === "check") return void ctx.ui.setStatus("tbound", t.fg("warning", `⛉ tbound ● check only, no sandbox · ${counts}`));
-    const text = `⛉ tbound ● on · ${counts} · ${s.stats.applied} applied · ${held} held back`;
-    ctx.ui.setStatus("tbound", t.fg(held > 0 ? "warning" : "success", text));
+    ctx.ui.setStatus("tbound", t.fg("success", "⛉ tbound ● on") + t.fg("dim", ` · ${counts}${s.stats.applied ? ` · ${s.stats.applied} published` : ""}`)
+      + (held ? t.fg("warning", ` · ${held} held back → /tbound review`) : ""));
   }
 
   async function turnOn(ctx: ExtensionContext): Promise<void> {
     refresh(ctx);
     const st = await governor.start();
     if (st.kind === "on" && st.session.policy.mode === "check") {
-      card(`on, check only. bash commands are checked, then run directly in ${st.session.paths.realProject}. There is no sandbox and no review.`);
+      card(`on, check only. bash commands are checked, then run directly in ${st.session.paths.realProject}. There is no sandbox and no review.`,
+        { tone: "wait", title: "On, check only: no sandbox and no review", lines: [`Allowed bash commands run directly in ${visible(st.session.paths.realProject)}`] });
     } else if (st.kind === "on") {
-      card(`on. Commands run in a sandboxed copy of ${st.session.paths.realProject}. Allowed changes reach your project after each run; risky ones are held back.`);
+      const when = st.session.policy.publish === "end" ? "when tbound turns off" : "after each run"; // the message must not promise more than the settings do
+      card(`on. Commands run in a sandboxed copy of ${st.session.paths.realProject}. Allowed changes reach your project ${when}; risky ones are held back.`,
+        { tone: "good", title: "On: the agent works in a sandboxed copy", lines: [`Your project: ${visible(st.session.paths.realProject)}`, `Allowed changes reach it ${when}. Risky ones wait for your review.`] });
     } else if (st.kind === "failed") {
-      card(`could not start: ${st.reason}. Tools are blocked until you fix it or run /tbound off.`);
+      card(`could not start: ${st.reason}. Tools are blocked until you fix it or run /tbound off.`,
+        { tone: "stop", title: "Could not start, so the agent's tools are blocked", lines: [visible(st.reason), "Fix it and run /tbound off, then /tbound on. Or only /tbound off for plain Pi."] });
       if (ctx.hasUI) ctx.ui.notify(`tbound could not start: ${st.reason}`, "error");
     }
     refresh(ctx);
   }
 
-  async function turnOff(ctx: ExtensionContext): Promise<void> {
+  // One review from start to end, with one card that says what the person decided.
+  async function review(ctx: ExtensionContext, s: Session): Promise<void> {
+    const { applied, discarded } = await reviewHeldBack(ctx, s);
+    if (applied.length || discarded.length) show(reviewedCard(applied, discarded));
+    refresh(ctx);
+  }
+
+  // Turning off deletes the copy, and with it the chance to apply a held-back change from Pi. So ask first.
+  // Publishing here also shows what "publish only when tbound turns off" would hold back.
+  async function mayTurnOff(ctx: ExtensionContext): Promise<boolean> {
+    const st = governor.state;
+    if (ctx.mode !== "tui" || st.kind !== "on") return true;
+    await st.session.settle().catch(() => {}); // stop() publishes once more and then reports what is left
+    const REVIEW = "Review them now", OFF = "Turn off without them", STAY = "Stay on";
+    for (;;) {
+      refresh(ctx);
+      const held = st.session.report.heldBack.length;
+      if (!held) return true;
+      const pick = await ctx.ui.select(`${count(held, "change")} still held back. After turning off, you can no longer apply them from Pi.`, [REVIEW, OFF, STAY]);
+      if (pick !== REVIEW) return pick === OFF;
+      await review(ctx, st.session);
+    }
+  }
+
+  async function turnOff(ctx: ExtensionContext): Promise<PublishReport | undefined> {
     const before = governor.state;
     const report = await governor.stop();
     if (before.kind === "on" && report) {
       const s = before.session;
-      card(`off. ${s.stats.applied} changes applied, ${report.heldBack.length} held back. Log and held-back files: ${s.paths.metaDir}`);
-    } else if (before.kind !== "off") card("off.");
+      const held = report.heldBack.length;
+      card(`off. ${s.stats.applied} changes applied, ${held} held back. Log and held-back files: ${s.paths.metaDir}`, {
+        tone: held ? "wait" : "good", title: `Off, plain Pi again · ${count(s.stats.applied, "change")} published${held ? `, ${held} not applied` : ""}`,
+        items: report.heldBack.map((h) => `not applied: ${visible(h.path)}`), lines: [`${held ? "Log and copies of these files" : "Log"}: ${s.paths.metaDir}`],
+      });
+    } else if (before.kind !== "off") card("off.", { tone: "good", title: "Off, plain Pi again" });
     refresh(ctx);
+    return report;
   }
 
   pi.registerCommand("tbound", {
@@ -68,8 +98,14 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     getArgumentCompletions: (prefix) => SUBCOMMANDS.filter((c) => c.value.startsWith(prefix.trim())),
     handler: async (args, ctx) => {
       const sub = args.trim();
+      const { kind } = governor.state;
+      if ((sub === "on" || sub === "off") && kind === sub) return void ctx.ui.notify(`tbound is already ${sub}`, "info");
       if (sub === "on") return turnOn(ctx);
-      if (sub === "off") return turnOff(ctx);
+      if (sub === "off") {
+        if (await mayTurnOff(ctx)) await turnOff(ctx);
+        return;
+      }
+      if (sub && !SUBCOMMANDS.some((c) => c.value === sub)) return void ctx.ui.notify(`tbound has no "${visible(sub)}". Use /tbound ${SUBCOMMANDS.map((c) => c.value).join(", ")}, or only /tbound for the status.`, "warning");
       if (sub === "config") {
         try {
           return await editSettings(ctx, { read: governor.readPolicy, files: governor.files(), isOn: governor.state.kind === "on" });
@@ -85,14 +121,15 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
       const s = st.session, held = s.report.heldBack;
       if (sub !== "review") {
         const lines = [`tbound on · ran ${s.stats.ran}, denied ${s.stats.denied}, applied ${s.stats.applied}, held back ${held.length}`];
-        for (const h of held) lines.push(`  held back: ${h.path} (${h.rule})`);
+        for (const h of held) lines.push(`  held back: ${visible(h.path)} (${visible(explain(h.rule))})`);
         lines.push(s.policy.mode === "check" ? "check only: commands run in your project" : `copy: ${s.paths.workDir}`, `log and review: ${s.paths.metaDir}`);
         return void ctx.ui.notify(lines.join("\n"), "info");
       }
-      await reviewHeldBack(ctx, s, card);
-      refresh(ctx);
+      if (!held.length) return void ctx.ui.notify(s.policy.publish === "end" ? "nothing is held back yet: changes are checked when tbound turns off" : "nothing is held back", "info");
+      if (ctx.mode !== "tui") return void ctx.ui.notify(`the review needs Pi's terminal screen. Held-back files: ${s.paths.metaDir}/review`, "warning");
+      await review(ctx, s);
     },
   });
 
-  return { refresh, card, turnOn, turnOff };
+  return { refresh, card, show, turnOn, turnOff };
 }

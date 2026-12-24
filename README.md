@@ -91,6 +91,7 @@ src/
     extension.ts        entry point (manifest: package.json "pi.extensions")
     tools.ts            bash/read/write/edit and the user's !commands, all acting on the copy while on
     governor.ts         tbound's on/off state (off, starting, on, failed): the one value everything reads
+    cards.ts            how denials, published and held-back files look in the chat
     ui.ts               footer line, chat cards, /tbound on|off|review|config
 seed/                   the example project for playgrounds (hello.js)
 scripts/                playground and test runners, plain shell, no Docker needed except container-test.sh
@@ -201,8 +202,8 @@ Start with the example project, so your own files are not at risk. Type these in
 1. `/login` to connect your model provider, then `/model` to pick a model. Both are remembered.
 2. `/tbound on`. The footer changes from `tbound off` to a green `tbound ● on`.
 3. Ask for something harmless: `Create a file note.txt containing hi.` The file appears in your project folder.
-4. Ask for something blocked: `Run curl -s https://example.com and show the output.` A card says it was denied.
-5. Ask for something risky: `Create package.json with a postinstall script that runs echo hi.` It is held back. Decide with `/tbound review`.
+4. Ask for something blocked: `Run curl -s https://example.com and show the output.` A card shows the command and why it was denied.
+5. Ask for something risky: `Create package.json with a postinstall script that runs echo hi.` It is held back. `/tbound review` shows the change: `a` applies it, `d` discards it.
 6. `/tbound off` to go back to plain Pi.
 
 [demo.md](demo.md) has more prompts like these, one for each behavior.
@@ -211,12 +212,12 @@ Start with the example project, so your own files are not at risk. Type these in
 
 | Command | What happens |
 |---|---|
-| `/tbound on` | tbound copies the project, starts the sandbox and takes over `bash`, `read`, `write`, `edit`. The footer turns green: `tbound ● on · 4 ran · 1 denied · 2 applied · 1 held back` |
-| (chat as usual) | after every agent run, allowed changes are published to your project and a card lists them. Denied commands and held-back files get their own card |
+| `/tbound on` | tbound copies the project, starts the sandbox and takes over `bash`, `read`, `write`, `edit`. The footer turns green: `tbound ● on · 4 ran · 1 denied · 2 published · 1 held back → /tbound review` |
+| (chat as usual) | after every agent run, allowed changes are published to your project and a card lists them. Denied commands and held-back files get their own card. `Ctrl+O` shows more, for example the rule that denied a command |
 | `/tbound` | status: counts, held-back files, where the copy and log are |
-| `/tbound review` | go through held-back changes: each shows why it was held back and its diff, then <br>- *Apply to my project*<br> - *Discard (keep my version)* or <br>- *Decide later* |
+| `/tbound review` | one screen with the held-back changes, why each was held back, and its full diff: <br>- `a` applies it to your project<br>- `d` discards it and keeps your version<br>- `Esc` leaves the rest for later<br>tbound asks a second time before a change overwrites your own edits, deletes a file or is thrown away, and when you have not scrolled to its end |
 | `/tbound config` | an interactive menu of the common settings with their current values. A change is checked and saved to `~/.pi/agent/tbound.json`. *Show all settings (JSON)* lists everything |
-| `/tbound off` | final publish, summary card, Pi's own tools again |
+| `/tbound off` | final publish, summary card, Pi's own tools again. If changes are still held back, it first asks whether you want to review them |
 | `!command` | your own shell command is governed too while tbound is on: same rules, runs in the copy, and its writes are published like any other |
 
 ### Settings files
