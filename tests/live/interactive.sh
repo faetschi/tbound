@@ -47,7 +47,7 @@ check "footer: counts" "1 held back"
 # Review: one screen with the list, the reason and the diff. One key applies.
 send "/tbound review"; sleep 3; show "review" 18; check "review lists AGENTS.md with a reason" "Why: files like this act later"
 check "diff shows the agent's new line" "1 + Always be nice"
-check "review offers apply, discard, later" "a apply to my project   d discard, keep my version"
+check "review offers apply, discard, later" "a apply   d discard"
 tmux send-keys -t pi a; sleep 3; show "after approving" 8
 check "card: applied after review, and the review closed" "applied AGENTS.md"
 send "/tbound review"; sleep 2; check "nothing is left to review" "nothing is held back"

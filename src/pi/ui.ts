@@ -5,7 +5,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Session } from "../core/session.ts";
 import type { PublishReport } from "../core/types.ts";
-import { type Card, count, explain, renderCard, reviewedCard, type View, visible } from "./cards.ts";
+import { type Card, count, renderCard, reviewedCard, shortReason, type View, visible } from "./cards.ts";
 import type { Governor } from "./governor.ts";
 import { reviewHeldBack } from "./review.ts";
 import { editSettings } from "./settings.ts";
@@ -56,7 +56,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
 
   // One review from start to end, with one card that says what the person decided.
   async function review(ctx: ExtensionContext, s: Session): Promise<void> {
-    const { applied, discarded } = await reviewHeldBack(ctx, s);
+    const { applied, discarded } = await reviewHeldBack(ctx, s, () => refresh(ctx));
     if (applied.length || discarded.length) show(reviewedCard(applied, discarded));
     refresh(ctx);
   }
@@ -120,8 +120,8 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
       }
       const s = st.session, held = s.report.heldBack;
       if (sub !== "review") {
-        const lines = [`tbound on · ran ${s.stats.ran}, denied ${s.stats.denied}, applied ${s.stats.applied}, held back ${held.length}`];
-        for (const h of held) lines.push(`  held back: ${visible(h.path)} (${visible(explain(h.rule))})`);
+        const lines = [`tbound is on · ${s.stats.ran} ran · ${s.stats.denied} denied · ${s.stats.applied} published · ${held.length} held back`];
+        for (const h of held) lines.push(`  held back: ${visible(h.path)} · ${visible(shortReason(h.rule))}`);
         lines.push(s.policy.mode === "check" ? "check only: commands run in your project" : `copy: ${s.paths.workDir}`, `log and review: ${s.paths.metaDir}`);
         return void ctx.ui.notify(lines.join("\n"), "info");
       }

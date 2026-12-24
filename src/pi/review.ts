@@ -50,7 +50,7 @@ function diffRows(snap: Snapshot, t: Theme, width: number): { rows: string[]; ad
   return { rows, added, removed, cut };
 }
 
-export function reviewScreen(tui: Pick<TUI, "requestRender" | "terminal">, t: Theme, kb: Pick<KeybindingsManager, "matches">, done: (r: Reviewed) => void, s: Session): Component {
+export function reviewScreen(tui: Pick<TUI, "requestRender" | "terminal">, t: Theme, kb: Pick<KeybindingsManager, "matches">, done: (r: Reviewed) => void, s: Session, onDecided = () => {}): Component {
   const result: Reviewed = { applied: [], discarded: [] };
   const snaps = new Map<string, Snapshot>(), seenToEnd = new Set<string>();
   let selected = s.report.heldBack[0]?.path, index = 0, top = 0, page = MIN_DIFF, busy = false;
@@ -104,6 +104,7 @@ export function reviewScreen(tui: Pick<TUI, "requestRender" | "terminal">, t: Th
       }
       await (action === "apply" ? s.applyHeldBack(item) : s.discardHeldBack(item));
       result[action === "apply" ? "applied" : "discarded"].push(item.path);
+      onDecided();
       snaps.delete(item.path);
       seenToEnd.delete(item.path);
       top = 0;
@@ -145,7 +146,7 @@ export function reviewScreen(tui: Pick<TUI, "requestRender" | "terminal">, t: Th
       );
       const foot = [
         ` ${notice}`,
-        ` ${keys([["a", "apply to my project"], ["d", "discard, keep my version"], ["↑↓", "file"], ["space/b", "scroll"], ["esc", "decide later"]])}`, border,
+        ` ${keys([["a", "apply"], ["d", "discard"], ["↑↓", "file"], ["space/b", "scroll"], ["esc", "decide later"]])}`, border,
       ];
       page = Math.max(MIN_DIFF, tui.terminal.rows - 5 - head.length - foot.length); // 5: Pi's own footer and one line of chat
       top = Math.max(0, Math.min(top, rows.length - page));
@@ -171,5 +172,5 @@ export function reviewScreen(tui: Pick<TUI, "requestRender" | "terminal">, t: Th
   };
 }
 
-export const reviewHeldBack = (ctx: ExtensionContext, s: Session): Promise<Reviewed> =>
-  ctx.ui.custom<Reviewed>((tui, theme, keybindings, done) => reviewScreen(tui, theme, keybindings, done, s));
+export const reviewHeldBack = (ctx: ExtensionContext, s: Session, onDecided: () => void): Promise<Reviewed> =>
+  ctx.ui.custom<Reviewed>((tui, theme, keybindings, done) => reviewScreen(tui, theme, keybindings, done, s, onDecided));
