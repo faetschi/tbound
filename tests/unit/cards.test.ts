@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { deniedCard, heldBackCard, publishedCard, renderCard } from "../../src/pi/cards.ts";
+import { deniedCard, heldBackCard, publishedCard, renderCard, visible } from "../../src/pi/cards.ts";
 
 const theme = { fg: (_c: string, text: string) => text } as never;
 const draw = (card: Parameters<typeof renderCard>[0], expanded = false) => renderCard(card, expanded, theme).render(200).join("\n");
@@ -31,4 +31,9 @@ it("names from the agent cannot send control codes to the terminal", () => {
 
 it("cards from sessions before this format still show their text", () => {
   expect(draw({ text: "on. Commands run in a copy." })).toContain("on. Commands run in a copy.");
+});
+
+it("shows every invisible character, but leaves normal emoji alone", () => {
+  for (const c of ["ㅤ", "ᅟ", "͏", "᠋", "⠀", "︁", "️", "​", "\u{E0041}"]) expect(visible(`a${c}b`)).toMatch(/^a<U\+[0-9A-F]+>b$/);
+  expect(visible("✔️ ok 🚀")).toBe("✔️ ok 🚀");
 });

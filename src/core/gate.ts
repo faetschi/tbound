@@ -17,7 +17,7 @@ export function globToRegExp(glob: string): RegExp {
 
 export const matchesAny = (path: string, globs: string[]) => globs.some((g) => globToRegExp(g).test(path));
 
-const same = (a: ManifestEntry | undefined, b: ManifestEntry | undefined): boolean => {
+export const same = (a: ManifestEntry | undefined, b: ManifestEntry | undefined): boolean => {
   if (!a || !b) return a === b;
   if (a.kind === "file" && b.kind === "file") return a.sha256 === b.sha256 && a.mode === b.mode;
   if (a.kind === "symlink" && b.kind === "symlink") return a.target === b.target;

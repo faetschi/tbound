@@ -24,8 +24,9 @@ const INDENT = "    ";
 
 // Commands, paths and diffs come from the agent. Control codes could move the cursor or recolour the screen, and
 // invisible or direction-changing characters could hide text from the person who reviews it, so all of them are shown.
+// Only the emoji mark U+FE0F right after a symbol stays as it is.
 export const visible = (text: string): string =>
-  text.replace(/\t/g, "    ").replace(/[\p{Cc}\p{Cf}\u2028\u2029\u{E0100}-\u{E01EF}]/gu, (c) => {
+  text.replace(/\t/g, "    ").replace(/(?!(?<=\p{Extended_Pictographic})\uFE0F)[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800]/gu, (c) => {
     const code = c.codePointAt(0)!;
     if (code < 0x20) return String.fromCodePoint(0x2400 + code); // ␛, ␍, ...
     return code === 0x7f ? "␡" : `<U+${code.toString(16).toUpperCase().padStart(4, "0")}>`;
@@ -34,23 +35,16 @@ export const visible = (text: string): string =>
 export const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 // Gate rule -> a few words for a list, and why a person should look at it.
-export function shortReason(rule: string): string {
-  if (rule === "changed-on-both-sides") return "you changed it too";
-  if (rule === "outside-scope") return "outside the allowed folders";
-  if (rule === "risky: new executable") return "new executable";
-  if (rule === "risky: deletion") return "deletion";
-  if (rule.startsWith("risky: ")) return "can act later";
-  return rule;
-}
-
-export function explain(rule: string): string {
-  if (rule === "changed-on-both-sides") return "you changed this file too, so tbound will not overwrite your version";
-  if (rule === "outside-scope") return "outside the folders tbound publishes on its own";
-  if (rule === "risky: new executable") return "the agent made this file executable";
-  if (rule === "risky: deletion") return "deleting this file needs your approval";
-  if (rule.startsWith("risky: ")) return `files like this act later (CI, hooks, packages, agent instructions) · ${rule.slice(7)}`;
-  return rule;
-}
+const REASONS: Record<string, [short: string, why: string]> = {
+  "changed-on-both-sides": ["you changed it too", "you changed this file too, so tbound will not overwrite your version"],
+  "outside-scope": ["outside the allowed folders", "outside the folders tbound publishes on its own"],
+  "risky: new executable": ["new executable", "the agent made this file executable"],
+  "risky: deletion": ["deletion", "deleting this file needs your approval"],
+};
+const reason = (rule: string) => REASONS[rule]
+  ?? (rule.startsWith("risky: ") ? ["can act later", `files like this act later (CI, hooks, packages, agent instructions) · ${rule.slice(7)}`] : [rule, rule]);
+export const shortReason = (rule: string): string => reason(rule)[0]!;
+export const explain = (rule: string): string => reason(rule)[1]!;
 
 // One line: Pi already shows the command and the denial right above it.
 export function deniedCard(command: string, d: Denial): Card {

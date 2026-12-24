@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { copyFile, chmod, lstat, mkdir, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { entryAt, scanTree } from "./copy.ts";
-import { classifyChange, diffManifests } from "./gate.ts";
+import { classifyChange, diffManifests, same } from "./gate.ts";
 import type { AuditSink, HeldBack, Policy, PublishReport, PublishState, SessionPaths } from "./types.ts";
 
 const abs = (root: string, key: string) => join(root, ...key.split("/"));
@@ -70,8 +70,8 @@ export async function discardPath(paths: SessionPaths, state: PublishState, key:
   audit({ type: "publish.discarded", path: key });
 }
 
-const gitDiff = (args: string[], cwd?: string) => new Promise<string>((resolve, reject) =>
-  execFile("git", ["-c", "core.autocrlf=false", "diff", "--no-index", "--no-color", "--no-ext-diff", "--no-textconv", ...args], { cwd, maxBuffer: 64 * 1024 * 1024 }, (err, stdout) => {
+const gitDiff = (args: string[], cwd: string, env = process.env) => new Promise<string>((resolve, reject) =>
+  execFile("git", ["-c", "core.autocrlf=false", "diff", "--no-index", "--no-color", "--no-ext-diff", "--no-textconv", ...args], { cwd, env, maxBuffer: 64 * 1024 * 1024 }, (err, stdout) => {
     // exit code 1 means "files differ", which is the normal case here
     if (err && (err as { code?: unknown }).code !== 1) reject(new Error(`git diff failed: ${err.message}`));
     else resolve(stdout);
@@ -79,14 +79,20 @@ const gitDiff = (args: string[], cwd?: string) => new Promise<string>((resolve, 
 
 // Unified diff from the real project's version to the copy's, for a person to read. Uses git, which the
 // sandbox needs anyway; a missing side is /dev/null (new or deleted file).
+// The agent must not decide what the person sees: a .gitattributes file or a zero byte can make git hide the text.
+// So git treats every file as text and runs in tbound's own folder, where it finds no project's settings.
 export async function diffPath(paths: SessionPaths, key: string): Promise<string> {
   const side = async (root: string) => ((await entryAt(abs(root, key)))?.kind === "file" ? abs(root, key) : "/dev/null");
   const [a, b] = [await side(paths.realProject), await side(paths.workDir)];
-  const out = await gitDiff(["--", a, b]);
-  // Replace git's header with names a person understands.
-  const body = out.split("\n").filter((l) => !/^(diff --git|index |--- |\+\+\+ |new file mode|deleted file mode|old mode|new mode)/.test(l));
-  return [`--- your project/${key}`, `+++ agent's copy/${key}`, ...body].join("\n").trimEnd();
+  const out = await gitDiff(["--text", "--", a, b], paths.metaDir, { ...process.env, GIT_CEILING_DIRECTORIES: dirname(paths.metaDir) });
+  // Replace git's header, everything before the first "@@", with names a person understands.
+  const start = out.search(/^@@ /m);
+  return `--- your project/${key}\n+++ agent's copy/${key}\n${start < 0 ? "" : out.slice(start)}`.replace(/\n$/, "");
 }
+
+// Did the user change this file since tbound copied or last published it? Then applying overwrites their work.
+export const changedByUser = async (paths: SessionPaths, state: PublishState, key: string): Promise<boolean> =>
+  !same(await entryAt(abs(paths.realProject, key)), state.baseline[key]);
 
 export async function publish(paths: SessionPaths, policy: Policy, state: PublishState, audit: AuditSink): Promise<PublishReport> {
   const changes = diffManifests(state.baseline, await scanTree(paths.workDir));

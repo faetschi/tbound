@@ -2,10 +2,12 @@
 // for each event worth noticing (never sent to the model), and the /tbound command.
 // Display only: it reads the governor's state and makes no decisions. Without a UI (print and JSON
 // modes) the footer and dialogs are skipped.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Session } from "../core/session.ts";
 import type { Dropped, PublishReport } from "../core/types.ts";
-import { type Card, count, renderCard, reviewedCard, shortReason, type View, visible } from "./cards.ts";
+import { type Card, count, heldBackCard, publishedCard, renderCard, reviewedCard, shortReason, type View, visible } from "./cards.ts";
 import type { Governor } from "./governor.ts";
 import { reviewHeldBack } from "./review.ts";
 import { editSettings } from "./settings.ts";
@@ -67,6 +69,23 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     refresh(ctx);
   }
 
+  // Publish what the gate allows, with a card for everything that is new since the last time.
+  async function publish(ctx: ExtensionContext, s: Session): Promise<void> {
+    const seen = new Set(s.report.heldBack.map((h) => h.path));
+    const shown = new Set(s.dropped.map((d) => JSON.stringify(d)));
+    try {
+      const report = await s.settle();
+      if (report.applied.length) show(publishedCard(report.applied, (p) => !existsSync(join(s.paths.realProject, p))));
+      const fresh = report.heldBack.filter((h) => !seen.has(h.path));
+      if (fresh.length) show(heldBackCard(fresh));
+      for (const line of droppedLines(s.dropped.filter((d) => !shown.has(JSON.stringify(d))))) card(line, { tone: "wait", title: line });
+    } catch (err) {
+      const why = visible(err instanceof Error ? err.message : String(err));
+      card(`publish failed: ${why}`, { tone: "stop", title: `Publish failed: ${why}` });
+    }
+    refresh(ctx);
+  }
+
   // One review from start to end, with one card that says what the person decided.
   async function review(ctx: ExtensionContext, s: Session): Promise<void> {
     const { applied, discarded } = await reviewHeldBack(ctx, s, () => refresh(ctx));
@@ -75,17 +94,17 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
   }
 
   // Turning off deletes the copy, and with it the chance to apply a held-back change from Pi. So ask first.
-  // Publishing here also shows what "publish only when tbound turns off" would hold back.
+  // Publishing first also shows what "publish only when tbound turns off" would hold back.
   async function mayTurnOff(ctx: ExtensionContext): Promise<boolean> {
     const st = governor.state;
-    if (ctx.mode !== "tui" || st.kind !== "on") return true;
-    await st.session.settle().catch(() => {}); // stop() publishes once more and then reports what is left
+    if (!ctx.hasUI || st.kind !== "on") return true;
+    await publish(ctx, st.session);
     const REVIEW = "Review them now", OFF = "Turn off without them", STAY = "Stay on";
     for (;;) {
-      refresh(ctx);
       const held = st.session.report.heldBack.length;
       if (!held) return true;
-      const pick = await ctx.ui.select(`${count(held, "change")} still held back. After turning off, you can no longer apply them from Pi.`, [REVIEW, OFF, STAY]);
+      const pick = await ctx.ui.select(`${count(held, "change")} still held back. After turning off, you can no longer apply them from Pi. Allowed changes are already in your project.`,
+        ctx.mode === "tui" ? [REVIEW, OFF, STAY] : [OFF, STAY]); // the review needs Pi's own screen
       if (pick !== REVIEW) return pick === OFF;
       await review(ctx, st.session);
     }
@@ -145,5 +164,5 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     },
   });
 
-  return { refresh, card, show, turnOn, turnOff };
+  return { refresh, show, publish, turnOn, turnOff };
 }

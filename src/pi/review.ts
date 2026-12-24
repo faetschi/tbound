@@ -1,5 +1,5 @@
 // /tbound review: one screen with the held-back changes on top and the selected change's full diff below.
-// A person applies or discards each one with a single key, or leaves it for later. There is no "apply all":
+// A person decides on each one, or leaves it for later. There is no "apply all":
 // tbound holds a change back because a person should look at it.
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,19 +11,26 @@ import { BADGE, count, explain, shortReason, visible } from "./cards.ts";
 
 const MAX_LIST = 6; // rows of the file list
 const MIN_DIFF = 5; // rows of the diff, also in a very small terminal
+const QUIET_MS = 800; // longer than the wait before a held key repeats
 const MAX_DIFF_LINES = 5000; // shortcut: a longer diff is cut and says so, page through the file itself when that is too short
 
 export type Reviewed = { applied: string[]; discarded: string[] };
-type Snapshot = { facts: string; diff: string; error?: string; version: string };
+type Snapshot = { facts: string; deletes: boolean; overwrites: boolean; diff: string; error?: string; version: string };
 
 // What the person sees, and a version of it: apply compares the version again, so nobody approves one change and gets another.
 async function snapshot(s: Session, item: HeldBack): Promise<Snapshot> {
   const [mine, theirs] = await Promise.all([s.paths.realProject, s.paths.workDir].map((root) => lstat(join(root, item.path)).catch(() => undefined)));
   const isExec = (st: typeof mine) => !!st && (st.mode & 0o111) !== 0;
-  const facts = [!mine ? "new file" : !theirs ? "deleted" : "changed", ...(isExec(theirs) && !isExec(mine) ? ["becomes executable"] : [])].join(", ");
-  let diff = "", error: string | undefined;
-  try { diff = await s.diffHeldBack(item); } catch (err) { error = err instanceof Error ? err.message : String(err); }
-  return { facts, diff, error, version: JSON.stringify([diff, error, ...[mine, theirs].map((st) => st && [st.mode, st.size, st.mtimeMs])]) };
+  const deletes = !!mine && !theirs?.isFile(); // also when the agent put a folder in its place
+  let diff = "", overwrites = false, error: string | undefined;
+  try {
+    [diff, overwrites] = await Promise.all([s.diffHeldBack(item), s.changedByUser(item)]);
+  } catch (err) { error = err instanceof Error ? err.message : String(err); }
+  const facts = [
+    !mine ? "new file" : deletes ? "deleted" : "changed", ...(isExec(theirs) && !isExec(mine) && !deletes ? ["becomes executable"] : []),
+    ...(overwrites ? ["you changed it too"] : []), ...(diff.includes("\0") ? ["binary, shown as text"] : []),
+  ].join(", ");
+  return { facts, deletes, overwrites, diff, error, version: JSON.stringify([diff, error, ...[mine, theirs].map((st) => st && [st.mode, st.size, st.mtimeMs, st.ctimeMs])]) };
 }
 
 // Unified diff -> coloured rows with line numbers. Long lines wrap: a cut line could hide what it does.
@@ -41,7 +48,6 @@ function diffRows(snap: Snapshot, t: Theme, width: number): { rows: string[]; ad
       [mine, theirs] = [Number(hunk[1]), Number(hunk[2])];
     } else if (line.startsWith("+")) { row(theirs++, "+", line.slice(1), "toolDiffAdded"); added++; }
     else if (line.startsWith("-")) { row(mine++, "-", line.slice(1), "toolDiffRemoved"); removed++; }
-    else if (line.startsWith("Binary files ")) rows.push(t.fg("warning", "A binary file, so there is no text to show."));
     else if (line.startsWith("\\")) row("", " ", line.slice(2), "toolDiffContext");
     else if (line) { row(theirs++, " ", line.slice(1), "toolDiffContext"); mine++; }
   }
@@ -53,15 +59,25 @@ function diffRows(snap: Snapshot, t: Theme, width: number): { rows: string[]; ad
 export function reviewScreen(tui: Pick<TUI, "requestRender" | "terminal">, t: Theme, kb: Pick<KeybindingsManager, "matches">, done: (r: Reviewed) => void, s: Session, onDecided = () => {}): Component {
   const result: Reviewed = { applied: [], discarded: [] };
   const snaps = new Map<string, Snapshot>(), seenToEnd = new Set<string>();
-  let selected = s.report.heldBack[0]?.path, index = 0, top = 0, page = MIN_DIFF, busy = false;
+  let selected: string | undefined = s.report.heldBack[0]?.path, index = 0, top = 0, page = MIN_DIFF, busy = false, quietUntil = 0;
   let notice = "", armed: "apply" | "discard" | undefined;
   let cache: { snap: Snapshot; width: number; made: ReturnType<typeof diffRows> } | undefined;
 
+  const open = (path: string | undefined) => {
+    [selected, top, notice, armed] = [path, 0, "", undefined];
+    void load();
+  };
+  // Another change came onto the screen by itself, so a key pressed or held for the last one must not decide on it.
+  const quiet = () => { quietUntil = Date.now() + QUIET_MS; };
   // The list can change while the screen is open: an agent run that ends publishes again.
   const current = (): HeldBack | undefined => {
     const held = s.report.heldBack, at = held.findIndex((h) => h.path === selected);
     index = at >= 0 ? at : Math.min(index, Math.max(0, held.length - 1));
-    selected = held[index]?.path;
+    if (held[index]?.path !== selected) {
+      open(held[index]?.path);
+      notice = t.fg("warning", "The list changed, this is another change.");
+      quiet();
+    }
     return held[index];
   };
   const load = async () => {
@@ -72,23 +88,21 @@ export function reviewScreen(tui: Pick<TUI, "requestRender" | "terminal">, t: Th
   const move = (by: number) => {
     current();
     const next = s.report.heldBack[index + by];
-    if (!next) return;
-    [selected, top, notice] = [next.path, 0, ""];
-    void load();
+    if (next) open(next.path);
   };
 
-  async function decide(action: "apply" | "discard"): Promise<void> {
+  async function decide(action: "apply" | "discard", confirmed: boolean): Promise<void> {
     const item = current(), snap = item && snaps.get(item.path);
     if (!item || !snap) return; // still loading: nothing on the screen to decide on yet
     const name = visible(item.path);
-    const warning = action === "discard" ? `This throws away the agent's change to ${name}.`
-      : item.rule === "changed-on-both-sides" ? `This overwrites your own edits in ${name}.`
-      : snap.facts.startsWith("deleted") ? `This deletes ${name} from your project.`
-      : !seenToEnd.has(item.path) ? "You have not seen the whole change yet."
-      : "";
-    if (warning && armed !== action) {
+    const warning = action === "discard" ? `This throws away the agent's change to ${name}.` : [
+      ...(snap.overwrites ? [`This overwrites your own edits in ${name}.`] : []),
+      ...(snap.deletes ? [`This deletes ${name} from your project.`] : []),
+      ...(seenToEnd.has(item.path) ? [] : ["You have not seen the whole change yet."]),
+    ].join(" ");
+    if (warning && !confirmed) {
       armed = action;
-      notice = t.fg("warning", `${warning} Press ${action === "apply" ? "a" : "d"} again to ${action} it anyway.`);
+      notice = t.fg("warning", `${warning} Press y to ${action} it anyway, or any other key to go back.`);
       return;
     }
     armed = undefined;
@@ -107,10 +121,9 @@ export function reviewScreen(tui: Pick<TUI, "requestRender" | "terminal">, t: Th
       onDecided();
       snaps.delete(item.path);
       seenToEnd.delete(item.path);
-      top = 0;
+      current(); // moves on to the next change
       notice = t.fg("success", action === "apply" ? `✓ applied ${name} to your project` : `✓ discarded the agent's change to ${name}`);
-      if (s.report.heldBack.length === 0) return done(result);
-      await load();
+      if (s.report.heldBack.length === 0) done(result);
     } catch (err) {
       notice = t.fg("error", `could not ${action} ${name}: ${visible(err instanceof Error ? err.message : String(err))}`);
     } finally {
@@ -124,6 +137,7 @@ export function reviewScreen(tui: Pick<TUI, "requestRender" | "terminal">, t: Th
     invalidate() { cache = undefined; },
     render(width) {
       const item = current(), held = s.report.heldBack, fit = (line: string) => truncateToWidth(line, width);
+      const wrap = (line: string) => wrapTextWithAnsi(line, Math.max(10, width - 2)).map((l) => ` ${l}`); // a cut line could lose the question
       const border = t.fg("borderMuted", "─".repeat(width));
       const keys = (pairs: [string, string][]) => pairs.map(([k, what]) => `${t.fg("accent", k)} ${t.fg("muted", what)}`).join("   ");
       const head = [border, `${BADGE} ${t.bold(`Review · ${count(held.length, "change")} held back, not in your project yet`)}`, ""];
@@ -141,11 +155,11 @@ export function reviewScreen(tui: Pick<TUI, "requestRender" | "terminal">, t: Th
       if (snap && (cache?.snap !== snap || cache.width !== width)) cache = { snap, width, made: diffRows(snap, t, width) };
       const { rows, added, removed, cut } = snap && cache ? cache.made : { rows: [t.fg("dim", " loading the change…")], added: 0, removed: 0, cut: 0 };
       head.push(
-        "", t.bold(` ${visible(item.path)}`) + t.fg("muted", snap ? `  ${snap.facts}  ` : "  ") + (added ? t.fg("toolDiffAdded", `+${added} `) : "") + (removed ? t.fg("toolDiffRemoved", `−${removed}`) : ""),
-        ...wrapTextWithAnsi(`Why: ${visible(explain(item.rule))}`, Math.max(10, width - 2)).map((l) => ` ${t.fg("warning", l)}`), "",
+        "", ...wrap(t.bold(visible(item.path)) + t.fg("muted", snap ? `  ${snap.facts}  ` : "  ") + (added ? t.fg("toolDiffAdded", `+${added} `) : "") + (removed ? t.fg("toolDiffRemoved", `−${removed}`) : "")),
+        ...wrap(t.fg("warning", `Why: ${visible(explain(item.rule))}`)), "",
       );
       const foot = [
-        "", ` ${notice}`,
+        "", ...wrap(notice),
         ` ${keys([["a", "apply"], ["d", "discard"], ["↑↓", "file"], ["space/b", "scroll"], ["esc", "decide later"]])}`, border,
       ];
       page = Math.max(MIN_DIFF, tui.terminal.rows - 5 - head.length - foot.length); // 5: Pi's own footer and one line of chat
@@ -157,8 +171,10 @@ export function reviewScreen(tui: Pick<TUI, "requestRender" | "terminal">, t: Th
     },
     handleInput(data) {
       if (busy) return;
-      if (data === "a" || data === "d") {
-        void decide(data === "a" ? "apply" : "discard").finally(() => tui.requestRender());
+      const asked = current() && armed; // current() first: a changed list takes the question back
+      if (data === "a" || data === "d" || (data === "y" && asked)) {
+        if (Date.now() < quietUntil) return quiet(); // a key that is held down keeps waiting
+        void decide(data === "a" ? "apply" : data === "d" ? "discard" : asked!, data === "y").finally(() => tui.requestRender());
         return;
       }
       [armed, notice] = [undefined, ""]; // any other key takes back a question

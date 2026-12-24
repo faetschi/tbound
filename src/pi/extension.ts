@@ -1,13 +1,12 @@
 // Pi adapter: wiring only. State lives in governor.ts, settings in tbound.json, logic in src/core.
 // Keep this file under 80 lines.
-import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { isInside } from "../core/session.ts";
-import { count, deniedCard, heldBackCard, publishedCard, visible } from "./cards.ts";
+import { count, deniedCard, visible } from "./cards.ts";
 import { createGovernor } from "./governor.ts";
 import { registerGovernedTools } from "./tools.ts";
-import { droppedLines, setupUi } from "./ui.ts";
+import { setupUi } from "./ui.ts";
 
 export default function tbound(pi: ExtensionAPI) {
   const realCwd = process.cwd();
@@ -48,18 +47,7 @@ export default function tbound(pi: ExtensionAPI) {
   pi.on("agent_settled", async (_event, ctx) => {
     const st = governor.state;
     if (st.kind !== "on" || st.session.policy.mode !== "full" || st.session.policy.publish !== "each-run") return;
-    const seen = new Set(st.session.report.heldBack.map((h) => h.path));
-    const shown = new Set(st.session.dropped.map((d) => JSON.stringify(d)));
-    try {
-      const report = await st.session.settle();
-      if (report.applied.length) ui.show(publishedCard(report.applied, (p) => !existsSync(join(realCwd, p))));
-      const fresh = report.heldBack.filter((h) => !seen.has(h.path));
-      if (fresh.length) ui.show(heldBackCard(fresh));
-      for (const line of droppedLines(st.session.dropped.filter((d) => !shown.has(JSON.stringify(d))))) ui.card(line, { tone: "wait", title: "Dropped, not in your project", lines: [line] });
-    } catch (err) {
-      ui.card(`publish failed: ${err instanceof Error ? err.message : err}`);
-    }
-    ui.refresh(ctx);
+    await ui.publish(ctx, st.session);
   });
 
   pi.on("session_shutdown", async (event, ctx) => {
