@@ -5,7 +5,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { isInside } from "../core/session.ts";
 import { createGovernor } from "./governor.ts";
 import { registerGovernedTools } from "./tools.ts";
-import { setupUi } from "./ui.ts";
+import { droppedLines, setupUi } from "./ui.ts";
 
 export default function tbound(pi: ExtensionAPI) {
   const realCwd = process.cwd();
@@ -47,11 +47,13 @@ export default function tbound(pi: ExtensionAPI) {
     const st = governor.state;
     if (st.kind !== "on" || st.session.policy.mode !== "full" || st.session.policy.publish !== "each-run") return;
     const seen = new Set(st.session.report.heldBack.map((h) => h.path));
+    const shown = new Set(st.session.dropped.map((d) => JSON.stringify(d)));
     try {
       const report = await st.session.settle();
       if (report.applied.length) ui.card(`published to your project: ${report.applied.join(", ")}`);
       const fresh = report.heldBack.filter((h) => !seen.has(h.path));
       if (fresh.length) ui.card(`held back for your review: ${fresh.map((h) => `${h.path} (${h.rule})`).join(", ")}. See /tbound review`);
+      for (const line of droppedLines(st.session.dropped.filter((d) => !shown.has(JSON.stringify(d))))) ui.card(line);
     } catch (err) {
       ui.card(`publish failed: ${err instanceof Error ? err.message : err}`);
     }
