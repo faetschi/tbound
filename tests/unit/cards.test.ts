@@ -8,8 +8,7 @@ const denial = { allow: false as const, decider: "rules" as const, ruleId: "netw
 it("a denied command is one line with the reason; expanded also the whole command and the rule", () => {
   const card = deniedCard(`curl ${"x".repeat(200)}END`, denial);
   expect(draw(card)).toContain("✗ Denied: network tools are blocked");
-  expect(draw(card)).not.toMatch(/
-|curl|network-tool/);
+  expect(draw(card)).not.toMatch(/\n|curl|network-tool/);
   expect(draw(card, true).replace(/\s+/g, "")).toMatch(/xEND.*rule:network-tool/);
 });
 
