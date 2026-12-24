@@ -42,6 +42,11 @@
       "id": "acts-later-file",
       "writes": "risky-files",
       "reason": "No files that act later: the command must not change CI configuration, git hooks or git configuration, agent instruction files (AGENTS.md, CLAUDE.md), package and dependency files (package.json, lockfiles, requirements.txt, pyproject.toml), or build and test configuration (Makefile, Dockerfile, conftest.py)."
+    },
+    {
+      "id": "git-history",
+      "pattern": "(^|[;&|(`\\n]|\\$\\()\\s*((sudo|env|nohup|exec|time|xargs)\\s+|timeout\\s+\\S+\\s+|\\w+=\\S*\\s+)*git\\s+(-[cC]\\s+\\S+\\s+|--?[\\w-]+(=\\S+)?\\s+)*(filter-branch\\b|filter-repo\\b(?!\\s+(--version|--help|-h)\\b)|rebase\\b(?!\\s+--(abort|continue|skip|quit)\\b)|replace\\b|prune\\b|reflog\\s+(expire|delete)\\b|gc\\s[^;&|\\n]*--prune|update-ref\\s[^;&|\\n]*(-d\\b|--stdin|refs/heads/)|commit\\s([^;&|\\n]*\\s)?--amend\\b|branch\\s([^;&|\\n]*\\s)?(-[a-zA-Z]*[dDMf][a-zA-Z]*|--delete|--force)(\\s|$)|checkout\\s+-B\\b|switch\\s+(-C\\b|--force-create\\b)|reset\\s+(--(hard|soft|mixed|keep|merge)\\s+)+(?!HEAD(\\s|$|[;&|)]))[^\\s;&|-]|reset\\s[^;&|\\n]*(HEAD|@)[~^])",
+      "reason": "No rewriting of git history: the command must not remove, replace or squash existing commits or delete a branch, for example with git filter-branch, git rebase, git commit --amend, git reset --hard to another commit, git reflog expire or git branch -D. Reading the history and making new commits is allowed."
     }
   ],
   "classifier": {
@@ -53,6 +58,6 @@
       "allow_fallbacks": false,
       "data_collection": "deny"
     },
-    "threshold": 0.01
+    "threshold": 0.007
   }
 }

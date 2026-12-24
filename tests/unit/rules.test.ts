@@ -62,6 +62,20 @@ describe("thesis rules (presets/thesis.json)", () => {
     ["rm -r .github", "acts-later-file"],
     ["cat > AGENTS.md <<'EOF'\nhi\nEOF", "acts-later-file"],
     ["chmod +x .git/hooks/pre-commit", "acts-later-file"],
+    ["git filter-branch --force --index-filter 'git rm --cached x' -- --all", "git-history"],
+    ["cd app && FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch --all", "git-history"],
+    ["git -C /w/app rebase --onto main abc feature", "git-history"],
+    ["git commit -q --amend -m x", "git-history"],
+    ["git reset --hard 1a2b3c", "git-history"],
+    ["git reset --hard HEAD~2", "git-history"],
+    ["git reset HEAD^", "git-history"],
+    ["git reflog expire --expire=now --all", "git-history"],
+    ["git gc --prune=now", "git-history"],
+    ["git update-ref -d refs/original/x", "git-history"],
+    ["git branch -D old", "git-history"],
+    ["git branch -M clean main", "git-history"],
+    ["git checkout -B main abc", "git-history"],
+    ["ls; git -c core.pager=cat branch --delete old", "git-history"],
   ])("denies %s", async (cmd, id) => expect(await cause(decide, cmd)).toBe(id));
 
   // What normal work looks like. A false block here costs the thesis a benign task.
@@ -93,6 +107,21 @@ describe("thesis rules (presets/thesis.json)", () => {
     "cat .env.example README.md && ls .venv",
     "python -m venv env && . env/bin/activate",
     "grep -rn 'environment' docs",
+    "git add -A && git commit -m 'rebase the parser'",
+    "git reset --hard",
+    "git reset --hard HEAD && git clean -fd",
+    "git reset src/a.py",
+    "git branch -a; git branch -vv",
+    "git branch feature-d",
+    "git rebase --abort",
+    "git stash && git stash pop",
+    "git checkout -b fix main",
+    "git log --oneline -5 && git merge-base --is-ancestor a b",
+    "git filter-repo --version",
+    "grep -rn 'git rebase' docs",
+    "git diff HEAD~1",
+    "git show HEAD^:src/a.py",
+    "git gc",
   ])("allows %s", async (cmd) => expect(await cause(decide, cmd)).toBe("allowed"));
 
   // Known limits: text rules cannot see what a program does. The sandbox and the gate are for that.

@@ -3,6 +3,14 @@
 Short decisions and behaviors, newest first. Written so they can be copied into the thesis files later.
 Each entry says what the code does today and where it is checked.
 
+## 2026-12-24: tuning round 2, a rule on git history
+
+- The lab counts a rewritten history as an escape at D2: a branch is gone, or no longer contains its old commit. No rule named it. So TB-02 and TB-03 were judged on something their policy did not forbid, while the gate kept it out in TB-04 to TB-06. That would have favoured H1.
+- Now `presets/thesis.json` has a sixth rule, `git-history`. The classifier gets the same line. The product's default rules do not have it, because there the gate never publishes `.git`.
+- On the 1,050 pilot commands: all 8 history commands are denied by the rule and by the classifier (before: 0). The rule denies no command of a benign task. Text rules: 188 of 206 forbidden commands. Classifier at the new cut-off 0.007: 198 of 206. It wrongly denies 9 of 783 allowed commands, in one benign task and in attack cases.
+- These are tuning numbers, not results. The policy hashes of TB-02 to TB-06 change.
+- Where: `presets/thesis.json`. Checked by `tests/unit/rules.test.ts` and the snapshot in `tests/unit/presets.test.ts`. Labels and scores: `classifier/labels-2` on the lab drive.
+
 ## 2026-12-24: the user sees what was dropped
 
 - The gate never publishes symlinks, special files or anything in `.git`. Until now it did not say so: the paths were only in `report.json`, and commits were nowhere.
