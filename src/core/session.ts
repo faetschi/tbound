@@ -7,12 +7,12 @@
 //   session.settle()       publish allowed changes, report held-back ones. Safe to repeat.
 //   session.applyHeldBack() / discardHeldBack() / diffHeldBack() / changedByUser()   a person reviews one held-back change
 //   session.finish()       settle once more, release the sandbox, delete the copy
-import { existsSync, lstatSync, mkdirSync, openSync, readdirSync, realpathSync, writeFileSync, writeSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, writeFileSync, writeSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
-import { copyProject, gitRefs } from "./copy.ts";
+import { copyProject, gitRefs, newEmptyFolders } from "./copy.ts";
 import { applyPath, changedByUser, diffPath, discardPath, publish } from "./publish.ts";
 import { initSandbox, resetSandbox, runSandboxed } from "./sandbox.ts";
 import { question, usesClassifier } from "./classifier.ts";
@@ -42,6 +42,19 @@ export const isInside = (child: string, parent: string): boolean => {
   const r = relative(parent, child);
   return r === "" || (r !== ".." && !r.startsWith(".." + sep) && !isAbsolute(r));
 };
+
+// Copies of sessions that never ended, because Pi was killed. They may hold changes that were not published, so they
+// are only reported, never deleted.
+export function leftovers(sessionRoot: string): string[] {
+  const root = sessionRoot || join(tmpdir(), "tbound");
+  return (existsSync(root) ? readdirSync(root) : []).map((id) => join(root, id)).filter((dir) => {
+    try {
+      if (!existsSync(join(dir, "work"))) return false;
+      process.kill(Number(readFileSync(join(dir, "meta", "pid"), "utf8")), 0);
+      return false;
+    } catch (err) { return (err as NodeJS.ErrnoException).code === "ESRCH"; }
+  });
+}
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
@@ -88,9 +101,14 @@ export class Session {
     };
     const { apiKeyEnv } = policy.classifier;
     if (!opts.decider && usesClassifier(policy) && apiKeyEnv && !process.env[apiKeyEnv]) throw new Error(`the command checker needs a key in ${apiKeyEnv}`);
+    const makeRoot = () => {
+      mkdirSync(dirname(root), { recursive: true });
+      mkdirSync(root, { mode: 0o700 }); // holds a copy of the project, so no other user of this machine may read it
+    };
     const audit = openAudit(paths, policy);
     const announce = () => {
       writeFileSync(join(paths.metaDir, "policy.json"), JSON.stringify(policy, null, 2));
+      writeFileSync(join(paths.metaDir, "pid"), String(process.pid));
       // The hashes say which protection ran, so they leave out what differs per project: folders and variables.
       const { copyDir: _copyDir, sessionRoot: _sessionRoot, extraEnv: _extraEnv, logToStderr: _logToStderr, ...protection } = policy;
       audit({
@@ -99,6 +117,7 @@ export class Session {
       });
     };
     if (!full) {
+      makeRoot();
       mkdirSync(paths.metaDir, { recursive: true });
       announce();
       return new Session(paths, policy, decider, audit, { baseline: {} }, false);
@@ -123,13 +142,14 @@ export class Session {
       if (isInside(realProject, resolve(paths.workDir))) throw new Error(`copyDir ${paths.workDir} contains the project`);
       if (existsSync(paths.workDir) && readdirSync(paths.workDir).length > 0) throw new Error(`copyDir ${paths.workDir} must be empty`);
     }
+    makeRoot();
     for (const dir of [paths.metaDir, paths.workDir, paths.tmpDir]) mkdirSync(dir, { recursive: true });
     announce();
 
     try {
       await initSandbox(paths, policy); // first, so an unsupported platform fails before the copy
       const copyStarted = Date.now();
-      const baseline = await copyProject(paths);
+      const baseline = await copyProject(paths, policy.neverPublish);
       audit({ type: "copy.finished", files: Object.keys(baseline).length, durationMs: Date.now() - copyStarted });
       writeFileSync(join(paths.metaDir, "baseline.json"), JSON.stringify(baseline));
       const session = new Session(paths, policy, decider, audit, { baseline }, ownsWorkDir);
@@ -183,7 +203,8 @@ export class Session {
     this.lastReport = await publish(this.paths, this.policy, this.publishState, this.audit);
     this.stats.applied += this.lastReport.applied.length;
     this.audit({ type: "publish.finished", durationMs: Date.now() - started });
-    this.lastDropped = [...this.lastReport.rejected.map((name) => ({ kind: "file" as const, name, version: "" })), ...(await this.gitChanges())];
+    const files = [...this.lastReport.rejected, ...(await newEmptyFolders(this.paths, this.policy.neverPublish))];
+    this.lastDropped = [...files.map((name) => ({ kind: "file" as const, name, version: "" })), ...(await this.gitChanges())];
     return this.lastReport;
   }
 

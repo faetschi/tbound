@@ -55,9 +55,9 @@ export function checkPolicy(p: Policy): Policy {
   }
   if (!(p.classifier.threshold >= 0 && p.classifier.threshold <= 1)) throw new Error("classifier: threshold must be between 0 and 1");
   for (const r of p.rules) {
-    const kinds = [typeof r?.pattern === "string", r?.writes === "outside-project" || r?.writes === "risky-files"];
+    const kinds = [typeof r?.pattern === "string", r?.writes === "outside-project" || r?.writes === "risky-files" || (Array.isArray(r?.writes) && r.writes.every((g) => typeof g === "string"))];
     if (typeof r?.id !== "string" || typeof r.reason !== "string" || kinds[0] === kinds[1]) {
-      throw new Error(`each rule needs "id", "reason", and either "pattern" or "writes" ("outside-project" or "risky-files")`);
+      throw new Error(`each rule needs "id", "reason", and either "pattern" or "writes" ("outside-project", "risky-files" or a list of globs)`);
     }
     if (r.pattern === undefined) continue;
     try { new RegExp(r.pattern); } catch (err) { throw new Error(`rule "${r.id}": bad pattern: ${(err as Error).message}`); }

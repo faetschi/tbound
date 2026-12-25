@@ -95,7 +95,7 @@ export const changedByUser = async (paths: SessionPaths, state: PublishState, ke
   !same(await entryAt(abs(paths.realProject, key)), state.baseline[key]);
 
 export async function publish(paths: SessionPaths, policy: Policy, state: PublishState, audit: AuditSink): Promise<PublishReport> {
-  const changes = diffManifests(state.baseline, await scanTree(paths.workDir));
+  const changes = diffManifests(state.baseline, await scanTree(paths.workDir, policy.neverPublish));
   const report: PublishReport = { applied: [], heldBack: [], rejected: [] };
   const toApply: string[] = [];
   for (const change of changes) {

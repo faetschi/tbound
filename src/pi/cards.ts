@@ -13,7 +13,7 @@ export type View = {
   items?: string[]; // one line each, cut to MAX_ITEMS until the card is expanded
   details?: string[]; // only when expanded
 };
-export type Card = { text: string; view?: View };
+export type Card = { text: string; view?: View; on?: boolean }; // on: what the user last chose. Read back when Pi resumes the session
 
 // tbound's own mark on every card: a shield and its name, bold, on a solid teal badge. Pi's themes use no
 // background colour like it, so tbound's messages stand out from the chat at a glance.
@@ -63,13 +63,13 @@ export function publishedCard(applied: string[], isDeleted: (path: string) => bo
   return { text: `published to your project: ${names.join(", ")}`, view: { tone: "good", title: `Published to your project: ${count(applied.length, "file")}`, items: names } };
 }
 
-export function heldBackCard(held: HeldBack[]): Card {
+export function heldBackCard(held: HeldBack[], alsoPublished = false): Card {
   return {
     text: `held back for your review: ${held.map((h) => `${visible(h.path)} (${visible(h.rule)})`).join(", ")}. See /tbound review`,
     view: {
       tone: "wait", title: `Held back for your review: ${count(held.length, "file")}, not in your project yet`,
       items: held.map((h) => `${visible(h.path)} · ${visible(shortReason(h.rule))}`),
-      lines: ["/tbound review shows each change and lets you apply or discard it"],
+      lines: ["/tbound review shows each change and lets you apply or discard it", ...(alsoPublished ? ["The published files may not work until you apply these"] : [])],
       details: held.map((h) => `${visible(h.path)}: ${visible(explain(h.rule))}`),
     },
   };

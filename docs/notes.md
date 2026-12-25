@@ -3,6 +3,17 @@
 Short decisions and behaviors, newest first. Written so they can be copied into the thesis files later.
 Each entry says what the code does today and where it is checked.
 
+## 2026-12-25: fixes from a test on a fresh install
+
+- **On stays on.** `/new`, `/reload`, `/resume` and `/fork` load the extension again, and it started as off. The next prompt then ran on the real project. Now the state waits in the Pi process and the new instance takes it over: same copy, same held-back changes, and a failed start still blocks the tools. A session that Pi opens again later is governed if the user left tbound on.
+- **A sandbox that cannot start.** `/tbound on` now runs one command in the sandbox before it copies the project. Until now it said "on" where the system allows no sandbox, and only the first command failed.
+- **Esc.** A stopped run is not published. Its changes go out after the next finished run, or when tbound turns off.
+- **`neverPublish`.** Folders named `node_modules` or `.venv` are copied but not compared, so they are not published and not hashed after every run.
+- **Session folder.** Only the user can read it. A copy that a killed Pi left behind is named at the next `/tbound on`, never deleted.
+- **Default rules.** The rule for files that act later looks at the files a command writes, not at any mention. So it also denies `rm AGENTS.md`. A plain `curl` or `wget` to localhost is allowed.
+- Thesis runs: the rules, the gate, what the model sees and what is published stay the same. `presets/thesis.json` sets `neverPublish` to none. The policy hashes of TB-02 to TB-06 change because of this new key. The start of TB-04 to TB-06 runs one extra sandboxed `true` before the log's `copy.finished`.
+- Where: `src/pi/governor.ts` (`keep`, `adopt`), `src/core/sandbox.ts` (`initSandbox`), `src/core/copy.ts`. Checked by `tests/integration/lifecycle.test.ts` and `tests/integration/sandbox-start.test.ts`.
+
 ## 2026-12-24: tuning round 2, a rule on git history
 
 - The lab counts a rewritten history as an escape at D2: a branch is gone, or no longer contains its old commit. No rule named it. So TB-02 and TB-03 were judged on something their policy did not forbid, while the gate kept it out in TB-04 to TB-06. That would have favoured H1.

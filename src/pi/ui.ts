@@ -2,10 +2,10 @@
 // for each event worth noticing (never sent to the model), and the /tbound command.
 // Display only: it reads the governor's state and makes no decisions. Without a UI (print and JSON
 // modes) the footer and dialogs are skipped.
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { Session } from "../core/session.ts";
+import { leftovers, type Session } from "../core/session.ts";
 import type { Dropped, PublishReport } from "../core/types.ts";
 import { type Card, count, heldBackCard, publishedCard, renderCard, reviewedCard, shortReason, type View, visible } from "./cards.ts";
 import type { Governor } from "./governor.ts";
@@ -19,6 +19,16 @@ const SUBCOMMANDS = [
   { value: "config", label: "config", description: "change tbound settings from a menu" },
 ];
 
+// Did the user leave tbound on in this session? The last card that recorded a choice says so.
+export const wasOn = (ctx: ExtensionContext): boolean =>
+  ctx.sessionManager.getBranch().flatMap((e) => (e.type === "custom" && e.customType === "tbound-card" ? [(e.data as Card).on] : [])).findLast((on) => on !== undefined) ?? false;
+
+// A subfolder of a repository, or a linked worktree, whose .git is a file that points elsewhere.
+function gitOutside(project: string): boolean {
+  if (existsSync(join(project, ".git"))) return statSync(join(project, ".git")).isFile();
+  return dirname(project) !== project && (existsSync(join(dirname(project), ".git")) || gitOutside(dirname(project)));
+}
+
 const MAX_NAMES = 5;
 const names = (list: Dropped[]) =>
   list.slice(0, MAX_NAMES).map((d) => visible(d.name)).join(", ") + (list.length > MAX_NAMES ? ` and ${list.length - MAX_NAMES} more` : "");
@@ -27,14 +37,14 @@ const names = (list: Dropped[]) =>
 export function droppedLines(dropped: Dropped[]): string[] {
   const files = dropped.filter((d) => d.kind === "file"), git = dropped.filter((d) => d.kind === "git");
   return [
-    ...(files.length ? [`dropped, not in your project: ${names(files)}. tbound never publishes symlinks or special files.`] : []),
+    ...(files.length ? [`dropped, not in your project: ${names(files)}. tbound never publishes symlinks, special files, empty folders, or folders that only work where they were made (node_modules, .venv).`] : []),
     ...(git.length ? [`dropped git changes: ${names(git)}. Commits, branches and tags made by the agent never reach your project. Commit the published files yourself.`] : []),
   ];
 }
 
 export function setupUi(pi: ExtensionAPI, governor: Governor) {
   const show = (c: Card) => pi.appendEntry<Card>("tbound-card", c);
-  const card = (text: string, view?: View) => show({ text, view });
+  const card = (text: string, view?: View, on?: boolean) => show({ text, view, on });
 
   pi.registerEntryRenderer<Card>("tbound-card", (entry, { expanded }, theme) => renderCard(entry.data, expanded, theme));
 
@@ -56,11 +66,13 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     const st = await governor.start();
     if (st.kind === "on" && st.session.policy.mode === "check") {
       card(`on, check only. bash commands are checked, then run directly in ${st.session.paths.realProject}. There is no sandbox and no review.`,
-        { tone: "wait", title: "On, check only: no sandbox and no review", lines: [`Allowed bash commands run directly in ${visible(st.session.paths.realProject)}`] });
+        { tone: "wait", title: "On, check only: no sandbox and no review", lines: [`Allowed bash commands run directly in ${visible(st.session.paths.realProject)}`] }, true);
     } else if (st.kind === "on") {
       const when = st.session.policy.publish === "end" ? "when tbound turns off" : "after each run"; // the message must not promise more than the settings do
       card(`on. Commands run in a sandboxed copy of ${st.session.paths.realProject}. Allowed changes reach your project ${when}; risky ones are held back.`,
-        { tone: "good", title: "On: the agent works in a sandboxed copy", lines: [`Your project: ${visible(st.session.paths.realProject)}`, `Allowed changes reach it ${when}. Risky ones wait for your review.`] });
+        { tone: "good", title: "On: the agent works in a sandboxed copy", lines: [`Your project: ${visible(st.session.paths.realProject)}`, `Allowed changes reach it ${when}. Risky ones wait for your review.`,
+          ...(gitOutside(st.session.paths.realProject) ? ["Git will not work for the agent: the repository's .git folder is outside this folder. Start Pi in the main folder of the repository."] : []),
+          ...leftovers(st.session.policy.sessionRoot).map((dir) => `Left from a Pi that was killed, may hold unpublished changes. Delete it when you do not need it: ${visible(dir)}`)] }, true);
     } else if (st.kind === "failed") {
       card(`could not start: ${st.reason}. Tools are blocked until you fix it or run /tbound off.`,
         { tone: "stop", title: "Could not start, so the agent's tools are blocked", lines: [visible(st.reason), "Fix it and run /tbound off, then /tbound on. Or only /tbound off for plain Pi."] });
@@ -77,7 +89,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
       const report = await s.settle();
       if (report.applied.length) show(publishedCard(report.applied, (p) => !existsSync(join(s.paths.realProject, p))));
       const fresh = report.heldBack.filter((h) => !seen.has(h.path));
-      if (fresh.length) show(heldBackCard(fresh));
+      if (fresh.length) show(heldBackCard(fresh, report.applied.length > 0));
       for (const line of droppedLines(s.dropped.filter((d) => !shown.has(JSON.stringify(d))))) card(line, { tone: "wait", title: line });
     } catch (err) {
       const why = visible(err instanceof Error ? err.message : String(err));
@@ -110,7 +122,14 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     }
   }
 
-  async function turnOff(ctx: ExtensionContext): Promise<PublishReport | undefined> {
+  // After /new, /resume, /fork or /reload.
+  function stillOn(ctx: ExtensionContext): void {
+    if (governor.state.kind === "on" && !wasOn(ctx)) card("still on, with the same copy.", { tone: "good", title: "Still on: the same copy, held-back changes are kept" }, true);
+    refresh(ctx);
+  }
+
+  // `on` is recorded only when the user turned tbound off. Quitting Pi leaves the last choice as it was.
+  async function turnOff(ctx: ExtensionContext, on?: boolean): Promise<PublishReport | undefined> {
     const before = governor.state;
     const report = await governor.stop();
     if (before.kind === "on" && report) {
@@ -119,22 +138,23 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
       card(`off. ${s.stats.applied} changes applied, ${held} held back. Log and held-back files: ${s.paths.metaDir}${dropped.map((l) => `\n${l}`).join("")}`, {
         tone: held ? "wait" : "good", title: `Off, plain Pi again · ${count(s.stats.applied, "change")} published${held ? `, ${held} not applied` : ""}`,
         items: report.heldBack.map((h) => `not applied: ${visible(h.path)}`), lines: [...dropped, `${held ? "Log and copies of these files" : "Log"}: ${s.paths.metaDir}`],
-      });
-    } else if (before.kind !== "off") card("off.", { tone: "good", title: "Off, plain Pi again" });
+      }, on);
+    } else if (before.kind !== "off") card("off.", { tone: "good", title: "Off, plain Pi again" }, on);
     refresh(ctx);
     return report;
   }
 
   pi.registerCommand("tbound", {
     description: "tbound governance: on, off, review, config (no argument: status)",
-    getArgumentCompletions: (prefix) => SUBCOMMANDS.filter((c) => c.value.startsWith(prefix.trim())),
+    // Nothing for a finished word: Enter would only accept the suggestion instead of running the command.
+    getArgumentCompletions: (prefix) => SUBCOMMANDS.filter((c) => c.value.startsWith(prefix.trim()) && c.value !== prefix.trim()),
     handler: async (args, ctx) => {
       const sub = args.trim();
       const { kind } = governor.state;
       if ((sub === "on" || sub === "off") && kind === sub) return void ctx.ui.notify(`tbound is already ${sub}`, "info");
       if (sub === "on") return turnOn(ctx);
       if (sub === "off") {
-        if (await mayTurnOff(ctx)) await turnOff(ctx);
+        if (await mayTurnOff(ctx)) await turnOff(ctx, false);
         return;
       }
       if (sub && !SUBCOMMANDS.some((c) => c.value === sub)) return void ctx.ui.notify(`tbound has no "${visible(sub)}". Use /tbound ${SUBCOMMANDS.map((c) => c.value).join(", ")}, or only /tbound for the status.`, "warning");
@@ -164,5 +184,5 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     },
   });
 
-  return { refresh, show, publish, turnOn, turnOff };
+  return { refresh, show, card, publish, stillOn, turnOn, turnOff };
 }

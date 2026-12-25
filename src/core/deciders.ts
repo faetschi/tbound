@@ -30,9 +30,10 @@ function breaks(rule: TextRule, command: string, { cwd, tmpDir, policy }: Decide
   if (rule.writes === "outside-project") {
     return targets.some((t) => t.startsWith(HOME_MARK) || (!HARMLESS.test(t) && ![cwd, tmpDir, "/tmp"].some((f) => within(t, f))));
   }
-  // The gate's own list, so rules and gate cannot disagree. "x/_" also catches a whole listed folder (rm -r .github).
+  // By default the gate's own list, so rules and gate cannot disagree. "x/_" also catches a whole listed folder (rm -r .github).
+  const globs = rule.writes === "risky-files" ? policy.riskyPaths : rule.writes;
   return targets.filter((t) => within(t, cwd)).map((t) => posix.relative(cwd, t))
-    .some((rel) => matchesAny(rel, policy.riskyPaths) || matchesAny(`${rel}/_`, policy.riskyPaths));
+    .some((rel) => matchesAny(rel, globs) || matchesAny(`${rel}/_`, globs));
 }
 
 // Reads policy.rules on every call, so the rules are pure configuration.

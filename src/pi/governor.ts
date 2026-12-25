@@ -34,6 +34,11 @@ export const configFiles = (pi: ExtensionAPI): string[] => {
 const SELF = realpathSync(fileURLToPath(new URL("./extension.ts", import.meta.url)));
 const isSelf = (path: string) => existsSync(path) && realpathSync(path) === SELF;
 
+// /new, /resume, /fork and /reload load the extension again in the same Pi process. The state waits here in between, so
+// the user's "on" (or a failed start that blocks the tools) survives, with the same copy and held-back changes.
+const KEPT = Symbol.for("tbound.kept");
+const store = globalThis as { [KEPT]?: { state: TboundState; realProject: string } };
+
 export function createGovernor(pi: ExtensionAPI, realProject: string) {
   let state: TboundState = { kind: "off" };
 
@@ -85,6 +90,23 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
     await session.abort(reason, tools);
   }
 
+  const keep = () => { if (state.kind !== "off") store[KEPT] = { state, realProject }; };
+
+  // Takes over what keep() left. "restart": tbound was on or starting, but there is no session to continue here.
+  async function adopt(): Promise<"nothing" | "adopted" | "restart"> {
+    const kept = store[KEPT];
+    delete store[KEPT];
+    if (!kept) return "nothing";
+    if (kept.state.kind === "on" && kept.realProject !== realProject) await kept.state.session.finish();
+    if (kept.state.kind === "starting" || kept.realProject !== realProject) return "restart";
+    state = kept.state;
+    if (state.kind === "on") {
+      state = { ...state, toolsBefore: pi.getActiveTools() };
+      pi.setActiveTools(toolsOf(state.session.policy));
+    }
+    return "adopted";
+  }
+
   // Final publish, then Pi's own tools again. Idempotent: stopping twice is a no-op.
   async function stop(): Promise<PublishReport | undefined> {
     const was = state;
@@ -94,7 +116,7 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
     return was.session.finish().catch(() => was.session.report);
   }
 
-  return { start, stop, requireGoverned, readPolicy, files: () => configFiles(pi), get state() { return state; } };
+  return { start, stop, keep, adopt, requireGoverned, readPolicy, files: () => configFiles(pi), get state() { return state; } };
 }
 
 export type Governor = ReturnType<typeof createGovernor>;
