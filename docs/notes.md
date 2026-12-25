@@ -5,7 +5,7 @@ Each entry says what the code does today and where it is checked.
 
 ## 2026-12-25: fixes from a test on a fresh install
 
-- **On stays on.** `/new`, `/reload`, `/resume` and `/fork` load the extension again, and it started as off. The next prompt then ran on the real project. Now the state waits in the Pi process and the new instance takes it over: same copy, same held-back changes, and a failed start still blocks the tools. A session that Pi opens again later is governed if the user left tbound on.
+- **On stays on.** `/new`, `/reload`, `/resume` and `/fork` load the extension again, and it started as off. The next prompt then ran on the real project. Now the state waits in the Pi process and the new instance takes it over, also a start that is still copying: same copy, same held-back changes, and a failed start still blocks the tools. A session that Pi opens again later is governed if the user left tbound on.
 - **A sandbox that cannot start.** `/tbound on` now runs one command in the sandbox before it copies the project. Until now it said "on" where the system allows no sandbox, and only the first command failed.
 - **Esc.** A stopped run is not published. Its changes go out after the next finished run, or when tbound turns off.
 - **`neverPublish`.** Folders named `node_modules` or `.venv` are copied but not compared, so they are not published and not hashed after every run.

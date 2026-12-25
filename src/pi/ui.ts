@@ -19,9 +19,9 @@ const SUBCOMMANDS = [
   { value: "config", label: "config", description: "change tbound settings from a menu" },
 ];
 
-// Did the user leave tbound on in this session? The last card that recorded a choice says so.
+// Did the user leave tbound on in this session? The last card that recorded a choice says so, on any branch of the chat.
 export const wasOn = (ctx: ExtensionContext): boolean =>
-  ctx.sessionManager.getBranch().flatMap((e) => (e.type === "custom" && e.customType === "tbound-card" ? [(e.data as Card).on] : [])).findLast((on) => on !== undefined) ?? false;
+  ctx.sessionManager.getEntries().flatMap((e) => (e.type === "custom" && e.customType === "tbound-card" ? [(e.data as Card).on] : [])).findLast((on) => on !== undefined) ?? false;
 
 // A subfolder of a repository, or a linked worktree, whose .git is a file that points elsewhere.
 function gitOutside(project: string): boolean {
@@ -124,7 +124,8 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
 
   // After /new, /resume, /fork or /reload.
   function stillOn(ctx: ExtensionContext): void {
-    if (governor.state.kind === "on" && !wasOn(ctx)) card("still on, with the same copy.", { tone: "good", title: "Still on: the same copy, held-back changes are kept" }, true);
+    const st = governor.state;
+    if (st.kind === "on" && !wasOn(ctx)) card("still on.", { tone: "good", title: st.session.policy.mode === "check" ? "Still on, check only" : "Still on: the same copy, held-back changes are kept" }, true);
     refresh(ctx);
   }
 

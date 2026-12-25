@@ -64,7 +64,7 @@ async function launch(flag?: string, userSettings?: string) {
     appendEntry: (_type: string, data: { text: string }) => cards.push(data.text), on: (name: string, f: any) => { handlers[name] = f; },
   };
   tbound(pi);
-  await handlers.session_start!({}, { hasUI: false, sessionManager: { getBranch: () => [] } });
+  await handlers.session_start!({}, { hasUI: false, sessionManager: { getEntries: () => [] } });
   return { cards: cards.join("\n"), bash: () => handlers.tool_call!({ toolName: "bash", input: { command: "ls" } }) };
 }
 

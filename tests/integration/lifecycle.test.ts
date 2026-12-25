@@ -7,9 +7,9 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import tbound from "../../src/pi/extension.ts";
 
-const sandbox = vi.hoisted(() => ({ works: true }));
+const sandbox = vi.hoisted(() => ({ works: true, starts: 0, ready: Promise.resolve() }));
 vi.mock("../../src/core/sandbox.ts", () => ({
-  initSandbox: async () => { if (!sandbox.works) throw new Error("the sandbox does not work on this system"); },
+  initSandbox: async () => { sandbox.starts++; await sandbox.ready; if (!sandbox.works) throw new Error("the sandbox does not work on this system"); },
   resetSandbox: async () => {}, runSandboxed: async () => { throw new Error("not used"); },
 }));
 vi.mock("node:os", async (original) => ({ ...(await original<typeof import("node:os")>()), homedir: () => "/no-such-home" }));
@@ -52,7 +52,7 @@ async function load(reason: Reason, branch: Entry[] = []) {
     getAllTools: () => [{ name: "bash", sourceInfo: { path: own } }],
   } as never);
   const status: string[] = [];
-  const ctx = { hasUI: false, mode: "print", ui: { notify: (t: string) => status.push(t) }, sessionManager: { getBranch: () => branch } };
+  const ctx = { hasUI: false, mode: "print", ui: { notify: (t: string) => status.push(t) }, sessionManager: { getEntries: () => branch } };
   const fire = (name: string, event = {}) => on.get(name)!(event, ctx);
   await fire("session_start", { reason });
   const pi = {
@@ -84,6 +84,23 @@ it.each(["new", "reload", "resume", "fork"] as const)("stays on after /%s, with 
   expect(after.cards()).toContain("still on");
   await after.command("off");
   expect(after.tools()).toEqual(["bash", "read", "web"]);
+});
+
+it("/new during a start takes over that start instead of making a second copy", async () => {
+  let ready!: () => void;
+  sandbox.ready = new Promise((resolve) => { ready = resolve; });
+  sandbox.starts = 0;
+  const before = await load("startup"), turningOn = before.command("on");
+  await before.shutdown("new");
+  const loading = load("new");
+  ready();
+  const after = await loading;
+  await turningOn;
+  expect(await after.command("")).toContain("tbound is on");
+  expect(sandbox.starts).toBe(1);
+  expect(after.tools()).toEqual(["bash", "read", "write", "edit"]);
+  await after.command("off");
+  expect(copies()).toEqual([]);
 });
 
 it("a failed start still blocks the tools after /new", async () => {
@@ -121,9 +138,11 @@ it("a stopped run is not published until the next finished run", async () => {
 it("tells the model to leave the copy after /tbound off", async () => {
   const pi = await load("startup");
   await pi.command("on");
-  const { cwd: copy } = await pi.prompt();
-  await pi.command("off");
-  const { sections } = await pi.prompt();
+  const copy = copies()[0]!;
+  await pi.shutdown("reload");
+  const after = await load("reload", pi.branch);
+  await after.command("off");
+  const { sections } = await after.prompt();
   expect(sections.tbound).toContain(copy);
   expect(sections.tbound).toContain(`Work in ${process.cwd()}`);
 });
@@ -154,8 +173,10 @@ it("node_modules and .venv stay in the copy, and new or empty folders that stay 
   mkdirSync(join(copy, ".venv", "bin"), { recursive: true });
   writeFileSync(join(copy, ".venv", "bin", "activate"), "x");
   mkdirSync(join(copy, "uploads"));
+  writeFileSync(join(copy, "node_modules", "old", "i.js"), "2");
   await pi.settled();
   expect(pi.cards()).toContain("dropped, not in your project: .venv, uploads/.");
+  expect(readFileSync(join(project, "node_modules", "old", "i.js"), "utf8")).toBe("1");
   expect(existsSync(join(project, ".venv"))).toBe(false);
 });
 

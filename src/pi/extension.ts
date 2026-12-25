@@ -12,22 +12,21 @@ export default function tbound(pi: ExtensionAPI) {
   const realCwd = process.cwd();
   const governor = createGovernor(pi, realCwd);
   const ui = setupUi(pi, governor);
-  let oldCopy = "", ranTool = false;
+  let ranTool = false;
 
   pi.registerFlag("tbound-config", { description: "tbound presets, comma-separated, applied over ~/.pi/agent/tbound.json", type: "string" });
   registerGovernedTools(pi, realCwd, governor, (command, d) => ui.show(deniedCard(command, d)));
 
   // Pi starts as plain Pi, unless the settings say autoStart (thesis and lab presets) or the user left tbound on.
   pi.on("session_start", async (_event, ctx) => {
-    const kept = await governor.adopt();
-    if (kept === "adopted") return ui.stillOn(ctx);
+    if (await governor.adopt()) return ui.stillOn(ctx);
     let autoStart = true; // settings that cannot be read may have asked for it
     try {
       autoStart = governor.readPolicy().policy.autoStart;
     } catch {
       // turnOn reads them again, reports why and blocks the tools
     }
-    if (autoStart || kept === "restart" || wasOn(ctx)) await ui.turnOn(ctx);
+    if (autoStart || wasOn(ctx)) await ui.turnOn(ctx);
     else ui.refresh(ctx);
   });
 
@@ -37,10 +36,9 @@ export default function tbound(pi: ExtensionAPI) {
     await governor.requireGoverned(pi.getActiveTools());
     const st = governor.state;
     // The chat still names the deleted copy, and a model that reuses such a path writes to nowhere.
-    if (st.kind === "off" && oldCopy) event.systemPromptOptions.sections = { ...event.systemPromptOptions.sections, tbound: `tbound is off. The project copy ${oldCopy} no longer exists. Work in ${realCwd}.` };
+    if (st.kind === "off" && governor.lastCopy) event.systemPromptOptions.sections = { ...event.systemPromptOptions.sections, tbound: `tbound is off. The project copy ${governor.lastCopy} no longer exists. Work in ${realCwd}.` };
     if (st.kind !== "on" || st.session.policy.mode !== "full") return; // check mode works in the real project
     const { workDir } = st.session.paths;
-    oldCopy = workDir;
     const toCopy = (p: string) => (isInside(p, realCwd) ? join(workDir, relative(realCwd, p)) : p);
     const o = event.systemPromptOptions;
     o.cwd = workDir;

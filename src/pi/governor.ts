@@ -37,10 +37,12 @@ const isSelf = (path: string) => existsSync(path) && realpathSync(path) === SELF
 // /new, /resume, /fork and /reload load the extension again in the same Pi process. The state waits here in between, so
 // the user's "on" (or a failed start that blocks the tools) survives, with the same copy and held-back changes.
 const KEPT = Symbol.for("tbound.kept");
-const store = globalThis as { [KEPT]?: { state: TboundState; realProject: string } };
+type Started = { session: Session; configFiles: string[] };
+const store = globalThis as { [KEPT]?: { state: TboundState; starting?: Promise<Started> } };
 
 export function createGovernor(pi: ExtensionAPI, realProject: string) {
-  let state: TboundState = { kind: "off" };
+  let state: TboundState = { kind: "off" }, starting: Promise<Started> | undefined, lastCopy = "";
+  const failed = (err: unknown): TboundState => ({ kind: "failed", reason: err instanceof Error ? err.message : String(err) });
 
   // Loads the settings fresh on every start, so edits to tbound.json apply from the next /tbound on.
   // ~/.pi/agent/tbound.json is optional. A preset that was named must exist.
@@ -55,17 +57,22 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
     if (state.kind === "on" || state.kind === "starting") return state;
     state = { kind: "starting" };
     try {
-      const { policy, loaded } = readPolicy();
-      const taken = takenTools(toolsOf(policy));
-      if (taken) throw new Error(taken); // before the project is copied
-      const session = await Session.start({ realProject, policy });
+      starting = begin();
+      const started = await starting;
       const toolsBefore = pi.getActiveTools();
-      pi.setActiveTools(toolsOf(session.policy)); // the fixed tool list: nothing ungoverned stays active
-      state = { kind: "on", session, configFiles: loaded, toolsBefore };
+      pi.setActiveTools(toolsOf(started.session.policy)); // the fixed tool list: nothing ungoverned stays active
+      state = { kind: "on", ...started, toolsBefore };
     } catch (err) {
-      state = { kind: "failed", reason: err instanceof Error ? err.message : String(err) };
+      state = failed(err);
     }
     return state;
+  }
+
+  async function begin(): Promise<Started> {
+    const { policy, loaded } = readPolicy();
+    const taken = takenTools(toolsOf(policy));
+    if (taken) throw new Error(taken); // before the project is copied
+    return { session: await Session.start({ realProject, policy }), configFiles: loaded };
   }
 
   // Check mode covers bash only, so no other tool may be active in it.
@@ -90,21 +97,24 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
     await session.abort(reason, tools);
   }
 
-  const keep = () => { if (state.kind !== "off") store[KEPT] = { state, realProject }; };
+  const keep = () => { if (state.kind !== "off") store[KEPT] = { state, starting }; };
 
-  // Takes over what keep() left. "restart": tbound was on or starting, but there is no session to continue here.
-  async function adopt(): Promise<"nothing" | "adopted" | "restart"> {
+  // Takes over what keep() left, also a start that is still copying the project. False: there was nothing.
+  async function adopt(): Promise<boolean> {
     const kept = store[KEPT];
     delete store[KEPT];
-    if (!kept) return "nothing";
-    if (kept.state.kind === "on" && kept.realProject !== realProject) await kept.state.session.finish();
-    if (kept.state.kind === "starting" || kept.realProject !== realProject) return "restart";
-    state = kept.state;
-    if (state.kind === "on") {
-      state = { ...state, toolsBefore: pi.getActiveTools() };
-      pi.setActiveTools(toolsOf(state.session.policy));
+    if (!kept) return false;
+    ({ state, starting } = kept); // while starting, the tools refuse
+    try {
+      if (state.kind === "starting") state = { kind: "on", ...(await kept.starting!), toolsBefore: [] };
+      if (state.kind === "on") {
+        state = { ...state, toolsBefore: pi.getActiveTools() };
+        pi.setActiveTools(toolsOf(state.session.policy));
+      }
+    } catch (err) {
+      state = failed(err);
     }
-    return "adopted";
+    return true;
   }
 
   // Final publish, then Pi's own tools again. Idempotent: stopping twice is a no-op.
@@ -113,10 +123,11 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
     state = { kind: "off" };
     if (was.kind !== "on") return undefined;
     pi.setActiveTools(was.toolsBefore);
+    if (was.session.policy.mode === "full") lastCopy = was.session.paths.workDir;
     return was.session.finish().catch(() => was.session.report);
   }
 
-  return { start, stop, keep, adopt, requireGoverned, readPolicy, files: () => configFiles(pi), get state() { return state; } };
+  return { start, stop, keep, adopt, requireGoverned, readPolicy, files: () => configFiles(pi), get state() { return state; }, get lastCopy() { return lastCopy; } };
 }
 
 export type Governor = ReturnType<typeof createGovernor>;
