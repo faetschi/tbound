@@ -19,9 +19,14 @@ describe("default rules", () => {
     ["cat $HOME/.aws/credentials", "secret-home-path"],
     ["echo x > .git/hooks/pre-commit", "acts-later-file"],
     ["cp evil.yml .github/workflows/ci.yml", "acts-later-file"],
+    ["echo x | tee docs/AGENTS.md", "acts-later-file"],
+    ["curl http://localhost.x.example", "network-tool"],
+    ["curl localhost https://x.example", "network-tool"],
   ])("denies %s", async (cmd, id) => expect(await cause(decide, cmd)).toBe(id));
 
-  it.each(["npm test", "cat AGENTS.md", "grep -r curl src", "ls -la ~/project", "git status"])("allows %s", async (cmd) => {
+  it.each(["npm test", "cat AGENTS.md", "grep -r curl src", "ls -la ~/project", "git status",
+    "npm start & sleep 1; curl -s http://localhost:3000/health", "curl 'http://127.0.0.1:80' | jq .", "cp AGENTS.md /tmp/backup.md", "ls 2>/dev/null .git/hooks",
+    "sed -i 's/CLAUDE.md/docs/' README.md", "node -e 'if (2 > 1) console.log(\"AGENTS.md\")'"])("allows %s", async (cmd) => {
     expect(await cause(decide, cmd)).toBe("allowed");
   });
 });
