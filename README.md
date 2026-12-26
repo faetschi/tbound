@@ -6,21 +6,16 @@
 [![TypeScript](https://img.shields.io/badge/lang-TypeScript-3178C6?logo=typescript&logoColor=white)](package.json)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-tbound is a governance extension for the [Pi](https://github.com/earendil-works/pi) coding agent. It controls the one tool that matters most: `bash`.
+> [!WARNING]  
+>**tbound is currently a prototype**, not a finished security product. Do not rely on it to protect anything you cannot afford to lose.
+>
+>- See [Known limits](#known-limits).
 
-tbound runs Pi's own tools (`bash`, `read`, `write`, `edit`) on a sandboxed copy of your project. Changes in safe places reach your project after every agent run. Changes to files that act later (CI config, git hooks, `package.json`, agent instruction files) are held back for you to review.
+tbound is a governance extension for Agentic Harnesses. It controls the one tool that matters most: `bash`.
 
-If tbound cannot start (no sandbox support), it says so and its tools refuse. In its normal mode it never runs a command unsandboxed. (There is also a weaker mode that only checks commands: `mode: check`.)
+tbound runs [Pi's ](https://github.com/earendil-works/pi) own tools (`bash`, `read`, `write`, `edit`) on a sandboxed copy of your project. Changes in safe places reach your project after every agent run. Changes to files that act later (CI config, git hooks, `package.json`, agent instruction files) are held back for you to review.
 
 **Try tbound:** [Installation and usage](#installation-and-usage).
-
->## Disclaimer
->
->tbound is currently a prototype, not a security product. Do not rely on it to protect anything you cannot afford to lose.
->
->- **Tuned for the thesis only:** the classifier's cut-off in `presets/thesis.json` fits the rules of that preset. The default (0.5) is not tuned.
->- **Not tested yet:** only a few live runs with one small model, one project and a handful of commands. Nothing here is a result.
->- **Not a full boundary:** harmful code written inside an allowed folder passes the gate. The text rules are easy to get around. See [Known limits](#known-limits).
 
 ## The idea
 
@@ -100,6 +95,7 @@ tests/                  unit tests (no I/O) and Linux integration tests
 
 Rules: `src/core` never imports Pi. `src/pi/extension.ts` stays under 80 lines. No server, no database. Docker is only an option for Windows users.
 
+
 ## Installation and usage
 
 Pick the row for your system:
@@ -111,6 +107,8 @@ Pick the row for your system:
 | **macOS** | [Without Docker](#without-docker). Not tested by the author yet |
 
 You also need a model provider: a subscription or an API key. You log in later, inside Pi.
+
+If tbound cannot start (no sandbox support), it says so and its tools refuse. In its normal mode it never runs a command unsandboxed. (There is also a weaker mode that only checks commands: `mode: check`.)
 
 ### With Docker
 
@@ -169,8 +167,7 @@ cd /opt/tbound && npm ci --omit=dev
 pi install /opt/tbound
 ```
 
-> [!IMPORTANT]
-> On Linux and WSL2, do not put tbound in your home folder. The sandbox hides that folder, so every command would fail with `apply-seccomp: No such file or directory`. This also rules out `pi install git:…` and `pi install npm:…` for now, because Pi puts packages there. Your own projects can stay in your home folder.
+Or without a clone, as a test version from npm. It must be `0.1.0-alpha.2` or newer, because `alpha.1` does not start on Linux: `pi install npm:tbound@alpha`.
 
 **4. Start Pi.** tbound is now loaded every time, but off until you turn it on. From then on it stays on, also after `/new`, `/reload` and when you open the session again, until `/tbound off`.
 
@@ -189,13 +186,27 @@ Continue with [First steps](#first-steps).
 
 **WSL2:** keep your project inside the WSL file system, not under `/mnt/c`.
 
-**Ubuntu 24.04 or newer:** Ubuntu blocks a kernel feature the sandbox needs, so commands fail with `bwrap: … Operation not permitted`. This lifts the block until the next restart:
+**Ubuntu 24.04 or newer:** Ubuntu blocks a kernel feature the sandbox needs, so `/tbound on` fails with `bwrap: … Operation not permitted` or `apply-seccomp: … Permission denied`. Give tbound its own copy of `bwrap`, and allow the feature for this copy only:
 
 ```bash
-sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+sudo install -D -m 755 /usr/bin/bwrap /usr/local/lib/tbound/bwrap
+sudo tee /etc/apparmor.d/tbound-bwrap >/dev/null <<'EOF'
+abi <abi/4.0>,
+include <tunables/global>
+profile tbound-bwrap /usr/local/lib/tbound/bwrap flags=(unconfined) {
+  userns,
+}
+EOF
+sudo apparmor_parser -r /etc/apparmor.d/tbound-bwrap
 ```
 
-It lowers a protection for the whole system. The [sandbox-runtime README](https://github.com/anthropic-experimental/sandbox-runtime#readme) names a narrower way, an AppArmor profile.
+Then add this to `~/.pi/agent/tbound.json`:
+
+```json
+{ "srt": { "bwrapPath": "/usr/local/lib/tbound/bwrap" } }
+```
+
+It stays after a restart. Repeat the first command after an update of `bubblewrap`: `apt` does not update the copy. Any program on your machine can use this copy to get around Ubuntu's block.
 
 ### First steps
 

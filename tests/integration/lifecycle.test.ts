@@ -262,7 +262,7 @@ it("keeps other users out of the copy, and reports the copy of a killed Pi witho
   mkdirSync(join(dead, "meta"));
   writeFileSync(join(dead, "meta", "pid"), String(2 ** 30)); // above every real process id
   await pi.command("on");
-  expect(JSON.stringify(pi.branch)).toContain(`may hold unpublished changes. Delete it when you do not need it: ${dead}`);
+  expect(JSON.stringify(pi.branch)).toContain(`may hold unpublished changes. Delete it when you do not need it: ${JSON.stringify(dead).slice(1, -1)}`); // escaped as in the JSON, for Windows paths
   expect(copies()).toContain(join(dead, "work"));
 });
 

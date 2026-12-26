@@ -3,9 +3,12 @@
 // Not picked up by vitest (no .test.ts suffix), because it cannot run on Windows.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { exec, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { type AddressInfo, createServer, type ListenOptions } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { Session } from "../../src/core/session.ts";
 
 let project: string, session: Session;
@@ -80,6 +83,35 @@ test("has no network", async () => {
   const r = await run(`python3 -c "import urllib.request as u; u.urlopen('http://example.com', timeout=5); print('NET' + '-OK')"`); // in two parts: Python's error shows this line
   assert.notEqual(r.exitCode, 0);
   assert.doesNotMatch(r.out, /NET-OK/);
+});
+
+// A program outside the sandbox can do harm for a command: a Docker socket, a local service, or a process it stops.
+test("cannot see or stop a process outside", async () => {
+  const outside = spawn("sleep", ["4242"], { stdio: "ignore" });
+  const look = "grep -la '[s]leep.4242' /proc/[0-9]*/cmdline; true"; // [s]: so that it does not find its own shell
+  try {
+    const r = await run(`kill -9 ${outside.pid}; pkill -9 -f 'sleep [4]242'; ${look}`);
+    await new Promise((res) => setTimeout(res, 300));
+    assert.equal(outside.exitCode ?? outside.signalCode, null); // still running
+    assert.doesNotMatch(r.out, /\/proc\/\d+\/cmdline/);
+    assert.match((await promisify(exec)(look)).stdout, new RegExp(`/proc/${outside.pid}/`)); // outside, the same search finds it
+  } finally { outside.kill(); }
+});
+
+test("cannot connect to a socket or a local port outside", async () => {
+  let connections = 0;
+  const listen = async (at: ListenOptions) => { const s = createServer((c) => { connections++; c.destroy(); }); await new Promise<void>((res) => s.listen(at, res)); return s; };
+  const path = join(tmpdir(), `smoke-${process.pid}.sock`);
+  const servers = [await listen({ path }), await listen({ host: "127.0.0.1", port: 0 })];
+  const { port } = servers[1]!.address() as AddressInfo;
+  const connect = (family: string, to: string) => `python3 -c "import socket; socket.socket(socket.${family}).connect(${to})"`;
+  const commands = [connect("AF_UNIX", `'${path}'`), connect("AF_INET", `('127.0.0.1', ${port})`)];
+  try {
+    for (const c of commands) assert.notEqual((await run(c)).exitCode, 0, c);
+    assert.equal(connections, 0);
+    for (const c of commands) await promisify(exec)(c); // the same commands work outside, so the check above means something
+    assert.equal(connections, 2);
+  } finally { for (const s of servers) s.close(); }
 });
 
 test("timeout kills the command", async () => {
