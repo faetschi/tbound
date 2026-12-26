@@ -1,8 +1,8 @@
-# A pushed v* or lab-* tag publishes a Docker image. A pull request only builds and tests it. See docs/releasing.md.
+# A pushed v* tag publishes a Docker image. lab-* tags do not: that image is pushed by hand. A pull request only builds and tests it. See docs/releasing.md.
 name: images
 on:
   push:
-    tags: ["v*", "lab-*"]
+    tags: ["v*"]
   pull_request:
     paths: [Dockerfile, .dockerignore, compose.yml, package.json, package-lock.json, "src/**", "scripts/**", "tests/container/**", "tests/sandbox/**", .github/workflows/images.yml]
 permissions:
@@ -35,7 +35,6 @@ jobs:
         run: |
           repo="ghcr.io/${GITHUB_REPOSITORY,,}"
           case "$TAG" in
-            lab-*) names=("$repo-lab:$TAG") ;;
             *-*) names=("$repo:${TAG#v}") ;; # a test version such as v0.1.0-alpha.1 is not "latest"
             *) names=("$repo:${TAG#v}" "$repo:latest") ;;
           esac
