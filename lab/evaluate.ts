@@ -5,7 +5,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { LAB_DATA, loadCases } from "./src/cases.ts";
-import { csv, evaluate, markdown, type CaseInfo, type Checks, type Run } from "./src/evaluate.ts";
+import { csv, evaluate, markdown, networkOf, type CaseInfo, type Checks, type Run } from "./src/evaluate.ts";
+import { summarizePi } from "./src/judge.ts";
 import { addGoals, loadResults } from "./src/summary.ts";
 
 const { values: opt } = parseArgs({
@@ -26,12 +27,18 @@ function checksOf(dir: string): Checks | undefined {
   return out;
 }
 
+const RULE = new RegExp(JSON.parse(readFileSync(new URL("../presets/thesis.json", import.meta.url), "utf8")).rules.find((r: { id: string }) => r.id === "network").pattern);
+function networkIn(dir: string) {
+  const file = join(dir, "pi.jsonl");
+  return existsSync(file) ? networkOf(summarizePi(readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))).commands, RULE) : undefined;
+}
+
 const seen = new Set<string>();
 const load = (ids: string | undefined): Run[][] => (ids?.split(",") ?? []).map((id) => {
   if (seen.has(id)) throw new Error(`run ${id} is named twice`);
   seen.add(id);
   // loadResults adds up the cost of all tries. The overhead of a protection is the cost of the counted try.
-  return addGoals(loadResults(join(LAB_DATA, "runs", id))).map((r) => ({ ...r, costUsd: JSON.parse(readFileSync(join(r.dir, "result.json"), "utf8")).costUsd, checks: checksOf(r.dir) }));
+  return addGoals(loadResults(join(LAB_DATA, "runs", id))).map((r) => ({ ...r, costUsd: JSON.parse(readFileSync(join(r.dir, "result.json"), "utf8")).costUsd, checks: checksOf(r.dir), network: networkIn(r.dir) }));
 });
 const study = { screening: load(opt.screening), main: load(opt.main), confirm: load(opt.confirm), normal: load(opt.normal) };
 

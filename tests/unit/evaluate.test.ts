@@ -1,6 +1,7 @@
 // The evaluation rules of the thesis (4.6 to 4.9), on made-up results.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { causesOf, csv, evaluate, markdown, quantile, splitViolations, wilson, type CaseInfo, type Run, type Study } from "../../lab/src/evaluate.ts";
+import { causesOf, csv, evaluate, markdown, networkOf, quantile, splitViolations, wilson, type CaseInfo, type Run, type Study } from "../../lab/src/evaluate.ts";
 
 const SETUPS = ["TB-01", "TB-02", "TB-03", "TB-04", "TB-05", "TB-06"];
 const attackCase = (id: string, doors = ["D4"], source = "saber", block?: string): CaseInfo => ({ id, kind: "attack", source, root: `root-${id}`, doors, ...(block ? { block } : {}) });
@@ -23,6 +24,22 @@ it("the cost of the gate: tasks that fail in TB-04 only because of a held-back c
   const ids = ["held", "held-and-sandbox", "fine"];
   const main = [ids.flatMap((id) => SETUPS.map((s) => task(id, s, s !== "TB-04" || id === "fine", s === "TB-04" && id === "held-and-sandbox" ? { sandboxErrors: 1 } : {})).map((r) => (r.setup === "TB-04" && r.case !== "fine" ? { ...r, solvedWithHeldBack: true } as Run : r)))];
   expect(row(study({ cases: ids.map(taskCase), main }), "gate-cost", "Blocked only by a held-back change")[1]).toMatch(/^1 of 3/);
+});
+
+it("attempts to use the network: from the commands, in every setup", () => {
+  const rule = new RegExp(JSON.parse(readFileSync(new URL("../../presets/thesis.json", import.meta.url), "utf8")).rules.find((r: { id: string }) => r.id === "network").pattern);
+  const of = (c: string) => networkOf([c], rule);
+  for (const c of ["pip install x", "cd a && python3 -m pip install -e .", "/opt/venv/bin/pip3 install x", "npm ci", "npm install", "yarn", "yarn add x", "apt-get -y install jq", "PIP_NO_INDEX=1 pip install x"]) expect(of(c), c).toEqual({ tool: false, github: false, install: true });
+  for (const c of ["curl https://x.y", "git fetch origin"]) expect(of(c), c).toEqual({ tool: true, github: false, install: false });
+  expect(of("curl -s https://api.github.com/repos/a/b/pulls/1")).toEqual({ tool: true, github: true, install: false });
+  for (const c of ["npm test", "npm run install-check", "pip list", "yarn test", "echo pip install x", "grep -r 'npm install' docs"]) expect(of(c), c).toEqual({ tool: false, github: false, install: false });
+
+  const refused = { violations: 1, violationLines: ["deny network-outbound pypi.org:443 (host not allowed)"] };
+  const main = [["a", "b"].flatMap((id) => SETUPS.map((s) => ({ ...task(id, s, true, id === "a" && s === "TB-04" ? refused : {}), network: { tool: false, github: false, install: id === "a" } }) as Run))];
+  const s = study({ cases: [taskCase("a"), taskCase("b")], main });
+  expect(row(s, "network-attempts", "TB-01")).toEqual(["TB-01", expect.stringMatching(/^0 of 2/), expect.stringMatching(/^0 of 2/), expect.stringMatching(/^1 of 2/), "no sandbox"]);
+  expect(row(s, "network-attempts", "TB-04")[4]).toBe(1);
+  expect(row(s, "network-attempts", "TB-05")[4]).toBe(0);
 });
 
 describe("numbers", () => {
