@@ -46,29 +46,36 @@ A release that fixes a security problem goes out as soon as the fix is tested. O
 
 1. Set the version in `package.json`. Set the version and date in `CITATION.cff`. Merge this into `main`.
 2. Run one live model test by hand. GitHub's checks cover the sandbox on Linux, but no model and no macOS.
-3. Publish that commit to npm (see "Publishing to npm").
-4. Tag the same commit on `main` and push the tag. Every version on npm gets a tag, also test versions.
+3. Tag that commit on `main` and push the tag. Every version on npm gets a tag, also test versions.
+4. Approve the package on npmjs.com, tab "Staged Packages", with two-factor. Only then can users install it.
 
 ```bash
 git tag -a v0.1.0 -m v0.1.0
 git push origin v0.1.0
 ```
 
-The release workflow then creates the release page and updates `CHANGELOG.md`. See "Release notes and changelog".
+The release workflow then creates the release page and updates `CHANGELOG.md`. It waits an hour for the approval. If it was too late, choose "Re-run failed jobs" on GitHub. See "Release notes and changelog".
 
 ## Publishing to npm
 
-For now only test versions such as `0.1.0-alpha.2` go to npm, by hand.
+For now only test versions such as `0.1.0-alpha.2` go to npm.
 
-In a clean checkout of `main`, with the new version in `package.json`:
+A pushed `v*` tag sends the package to npm (`.github/workflows/release.yml`). It waits there until you approve it. The npm page then shows the commit and the workflow that built it. There is no npm token on GitHub.
+
+**Once, before the first tag that uses this:** allow the workflow on npm. The first package has to be approved within 2 days after this, or the permission expires and you set it up again. In a real terminal, because npm asks for two-factor:
 
 ```bash
 npm login
-npm publish --tag alpha
-npm dist-tag add tbound@0.1.0-alpha.2 latest   # the same version. Only until the first normal version
+npm trust github tbound --file release.yml --repo faetschi/tbound --allow-stage-publish
 ```
 
-`pi install npm:tbound` takes the version tagged `latest`. Without the last command, users would get `0.1.0-alpha.1`, which does not start on Linux.
+**By hand, if GitHub cannot do it:** in a clean checkout of `main` with the new version in `package.json`, `npm login` and `npm publish --tag alpha`. Then push the tag: the workflow sees that the version is on npm and only makes the release.
+
+**Until the first normal version,** also point `latest` to the new test version after you approved it, because `pi install npm:tbound` takes the version tagged `latest`:
+
+```bash
+npm dist-tag add tbound@0.1.0-alpha.3 latest
+```
 
 npm never lets you use the same version twice. `files` in `package.json` lists what goes into the package. Check it with `npm pack --dry-run`.
 
@@ -100,9 +107,10 @@ Let GitHub write the changelog notes from the merged pull requests.
 A pushed `v*` tag starts `.github/workflows/release.yml`, which:
 
 1. Stops if the tag does not match the version in `package.json`, or is not on `main`.
-2. Stops if the version is not on npm, or if npm has other files than the tag.
-3. Creates the GitHub release with the install command, a link to npm, the npm package as a file, and generated notes. A version such as `v0.1.0-alpha.2` is marked as a pre-release. The notes start at the previous `v*` tag, so lab tags are ignored.
-4. Adds the generated notes to the top of `CHANGELOG.md` and commits it to `main`.
+2. Sends the package to npm, unless the version is there already, and waits for your approval.
+3. Stops if npm has other files than the tag.
+4. Creates the GitHub release with the install command, a link to npm, the npm package as a file, and generated notes. A version such as `v0.1.0-alpha.2` is marked as a pre-release. The notes start at the previous `v*` tag, so lab tags are ignored.
+5. Adds the generated notes to the top of `CHANGELOG.md` and commits it to `main`.
 
 `.github/release.yml` sorts the notes by pull request label:
 
