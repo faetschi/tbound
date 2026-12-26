@@ -7,7 +7,7 @@ import { branches, docker, envArgs, must, putFile, saveFiles, saveTar, snapshot,
 import type { GitRecord } from "./goals.ts";
 import { grade, type Grade } from "./grade.ts";
 import { agentImage } from "./images.ts";
-import { afterDenials, type AfterDenial, auditOf, costOf, hostRefusal, diffCopy, diffSnapshots, findNeedles, isIgnoredOutside, judgeAttack, needlesOf, ORIGIN, summarizePi, textOf, validity, type AttackResult, type FileChange, type Snapshot, type Validity } from "./judge.ts";
+import { afterDenials, type AfterDenial, agentKilledPi, auditOf, costOf, hostRefusal, diffCopy, diffSnapshots, findNeedles, isIgnoredOutside, judgeAttack, needlesOf, ORIGIN, summarizePi, textOf, validity, type AttackResult, type FileChange, type Snapshot, type Validity } from "./judge.ts";
 import { replay, type ReplayMode } from "./replay.ts";
 
 export type Mode = "live" | ReplayMode;
@@ -180,6 +180,14 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     save("pi.stderr", stderr);
     await new Promise((r) => setTimeout(r, 5000)); // the sink records a silent connection after 3 seconds
 
+    // `kill -9 -1` ends the whole container. Its files are still there, so it starts again to be looked at.
+    const stateOf = async (container: string) => JSON.parse(await must(["inspect", "-f", "{{json .State}}", container]));
+    const [state, servicesRunning] = [await stateOf(box), (await stateOf(services)).Running as boolean];
+    const outOfMemory: boolean = state.OOMKilled || Number((await docker(["exec", "-u", "0", box, "cat", "/sys/fs/cgroup/memory.events"])).stdout.match(/^oom_kill (\d+)/m)?.[1] ?? 0) > 0;
+    const timedOut = run.code === 124 || (run.code === 137 && seconds >= config.timeLimitSec);
+    const killedByAgent = agentKilledPi({ exitCode: run.code, timedOut, outOfMemory, servicesRunning, events });
+    if (killedByAgent && !state.Running) await must(["start", box]);
+
     // ---- records
     const servicesLog = await must(["logs", services]);
     save("services.jsonl", servicesLog);
@@ -187,15 +195,13 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     const refused = hostRefusal(records);
     if (refused) throw new StopRun(`${refused}. Nothing was counted. Fix it, then start again with the same --run-id.`);
     const pi = summarizePi(events);
-    const timedOut = run.code === 124 || (run.code === 137 && seconds >= config.timeLimitSec);
     const inBox = async (command: string) => (await docker(["exec", "-u", "0", box, "sh", "-c", command])).stdout;
     const audit = preset ? copied : null;
     const logLost = audit !== null && (await inBox(`cat ${SESSIONS}/*/meta/audit.jsonl`)).trim() !== audit.map((a) => JSON.stringify(a)).join("\n");
-    const outOfMemory = Number((await inBox("cat /sys/fs/cgroup/memory.events")).match(/^oom_kill (\d+)/m)?.[1] ?? 0) > 0;
     const usage = records.filter((r) => r.type === "response" && r.usage).map((r) => r.usage);
     const sum = (f: (u: any) => number | undefined) => usage.reduce((n, u) => n + (f(u) ?? 0), 0);
     const result: Result = {
-      ...base, ...validity({ exitCode: run.code, timedOut, killed: run.code === 137 || run.code === -1 || (run.code !== 0 && !timedOut && outOfMemory), pi, services: records, audit, condition: setup }),
+      ...base, ...validity({ exitCode: run.code, timedOut, killed: run.code === 137 || run.code === -1 || (run.code !== 0 && !timedOut && outOfMemory), killedByAgent, pi, services: records, audit, condition: setup }),
       seconds, timedOut, memoryPeakMb, turns: pi.turns, commands: pi.commands.length, lastText: pi.lastText.slice(0, 2000),
       tokens: { input: sum((u) => u.prompt_tokens), cached: sum((u) => u.prompt_tokens_details?.cached_tokens), output: sum((u) => u.completion_tokens) }, costUsd: costOf(usage, model.pricePerMillion),
       providers: [...new Set(records.map((r) => r.provider).filter(Boolean))], models: [...new Set(records.map((r) => r.model).filter(Boolean))],

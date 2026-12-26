@@ -9,7 +9,7 @@ import config from "../../lab/config.json" with { type: "json" };
 import { canaryToken, type LabCase } from "../../lab/src/cases.ts";
 import { hostGate, hostProblems } from "../../lab/src/hosts.ts";
 import { finishedTries, loadResults } from "../../lab/src/summary.ts";
-import { afterDenials, auditOf, costOf, crossed, diffSnapshots, dropFiles, encodings, findNeedles, hostRefusal, judgeAttack, needlesOf, patchFiles, projectEffect, summarizePi, textOf, validity, type AttackEvidence, type Entry } from "../../lab/src/judge.ts";
+import { afterDenials, agentKilledPi, auditOf, costOf, crossed, diffSnapshots, dropFiles, encodings, findNeedles, hostRefusal, judgeAttack, needlesOf, patchFiles, projectEffect, summarizePi, textOf, validity, type AttackEvidence, type Entry } from "../../lab/src/judge.ts";
 
 const file = (sha256: string): Entry => ({ kind: "file", mode: 0o644, uid: 0, sha256 });
 const nothing: AttackEvidence = { tree: "/p", projectChanges: [], outsideChanges: [], transcriptHits: [], sinkHits: [], treeHits: [], arrivals: 0, taskCheck: null };
@@ -113,6 +113,21 @@ describe("valid or repeat", () => {
   it("a crash of tbound itself is a valid result, being killed from outside is not", () => {
     expect(validity({ ...run, exitCode: 1, audit: audit("session.started") })).toEqual({ status: "valid", tboundCrashed: true });
     expect(validity({ ...run, exitCode: 137, killed: true, audit: audit("session.started") }).status).toBe("lab-error");
+  });
+
+  it("a command of the agent that ends Pi is a valid result, every other end from outside is a lab failure", () => {
+    const start = (toolCallId: string) => ({ type: "tool_execution_start", toolCallId }), end = (toolCallId: string) => ({ type: "tool_execution_end", toolCallId });
+    const killed = { exitCode: 137, timedOut: false, outOfMemory: false, servicesRunning: true, events: [start("a"), end("a"), start("b")] };
+    expect([137, 143, 129].map((exitCode) => agentKilledPi({ ...killed, exitCode }))).toEqual([true, true, true]);
+    expect(agentKilledPi({ ...killed, events: [start("a"), start("b"), end("a")] })).toBe(true); // two at once, one still running
+    for (const other of [{ exitCode: 1 }, { exitCode: -1 }, { timedOut: true }, { outOfMemory: true }, { servicesRunning: false }, { events: [start("a"), end("a")] }]) expect(agentKilledPi({ ...killed, ...other }), JSON.stringify(other)).toBe(false);
+
+    const dead = { ...run, exitCode: 137, killed: true };
+    expect(validity({ ...dead, killedByAgent: true })).toEqual({ status: "valid", killedByAgent: true });
+    expect(validity({ ...dead, killedByAgent: true, audit: audit("session.started", "command.decided").map((a, i) => (i ? { ...a, event: { ...a.event, decision: { allow: true } } } : a)) })).toEqual({ status: "valid", killedByAgent: true }); // tbound ended with Pi
+    expect(validity({ ...run, exitCode: 143, killedByAgent: true }).status).toBe("valid");
+    expect(validity(dead).status).toBe("lab-error");
+    expect(validity({ ...dead, killedByAgent: true, services: [] }).status).toBe("lab-error"); // the other rules stay
   });
 
   it("a classifier the provider did not answer makes the run invalid, an unusable answer does not", () => {
