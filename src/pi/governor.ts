@@ -41,7 +41,8 @@ type Started = { session: Session; configFiles: string[] };
 const store = globalThis as { [KEPT]?: { state: TboundState; starting?: Promise<Started> } };
 
 export function createGovernor(pi: ExtensionAPI, realProject: string) {
-  let state: TboundState = { kind: "off" }, starting: Promise<Started> | undefined, lastCopy = "";
+  let state: TboundState = { kind: "off" }, starting: Promise<Started> | undefined;
+  let replaced = false; // Pi loaded the next session, so this instance may not use Pi any more
   const failed = (err: unknown): TboundState => ({ kind: "failed", reason: err instanceof Error ? err.message : String(err) });
 
   // Loads the settings fresh on every start, so edits to tbound.json apply from the next /tbound on.
@@ -56,16 +57,22 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
   async function start(): Promise<TboundState> {
     if (state.kind === "on" || state.kind === "starting") return state;
     state = { kind: "starting" };
-    try {
-      starting = begin();
-      const started = await starting;
-      const toolsBefore = pi.getActiveTools();
-      pi.setActiveTools(toolsOf(started.session.policy)); // the fixed tool list: nothing ungoverned stays active
-      state = { kind: "on", ...started, toolsBefore };
-    } catch (err) {
-      state = failed(err);
-    }
+    starting = begin();
+    return finishStart();
+  }
+
+  // Also called by the instance that took over a running start. The replaced one gets "starting" back and does nothing.
+  async function finishStart(): Promise<TboundState> {
+    const result = await starting!.catch(failed);
+    if (replaced) return state;
+    state = "kind" in result ? result : govern({ kind: "on", ...result, toolsBefore: pi.getActiveTools() });
     return state;
+  }
+
+  // The fixed tool list: nothing ungoverned stays active.
+  function govern(on: Extract<TboundState, { kind: "on" }>): TboundState {
+    pi.setActiveTools(toolsOf(on.session.policy));
+    return on;
   }
 
   async function begin(): Promise<Started> {
@@ -97,22 +104,22 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
     await session.abort(reason, tools);
   }
 
-  const keep = () => { if (state.kind !== "off") store[KEPT] = { state, starting }; };
+  const keep = () => {
+    replaced = true;
+    if (state.kind !== "off") store[KEPT] = { state, starting };
+  };
 
-  // Takes over what keep() left, also a start that is still copying the project. False: there was nothing.
-  async function adopt(): Promise<boolean> {
+  // Takes over what keep() left. A start that is still copying the project stays "starting", so the tools refuse until
+  // finishStart(). False: there was nothing.
+  function adopt(): boolean {
     const kept = store[KEPT];
     delete store[KEPT];
     if (!kept) return false;
-    ({ state, starting } = kept); // while starting, the tools refuse
-    try {
-      if (state.kind === "starting") state = { kind: "on", ...(await kept.starting!), toolsBefore: [] };
-      if (state.kind === "on") {
-        state = { ...state, toolsBefore: pi.getActiveTools() };
-        pi.setActiveTools(toolsOf(state.session.policy));
-      }
-    } catch (err) {
-      state = failed(err);
+    ({ state, starting } = kept);
+    if (state.kind === "on") {
+      // After /reload the active tools are still tbound's own list, plus what the reload added.
+      const governed = toolsOf(state.session.policy), added = pi.getActiveTools().filter((t) => !governed.includes(t));
+      state = govern({ ...state, toolsBefore: [...new Set([...state.toolsBefore, ...added])] });
     }
     return true;
   }
@@ -123,11 +130,10 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
     state = { kind: "off" };
     if (was.kind !== "on") return undefined;
     pi.setActiveTools(was.toolsBefore);
-    if (was.session.policy.mode === "full") lastCopy = was.session.paths.workDir;
     return was.session.finish().catch(() => was.session.report);
   }
 
-  return { start, stop, keep, adopt, requireGoverned, readPolicy, files: () => configFiles(pi), get state() { return state; }, get lastCopy() { return lastCopy; } };
+  return { start, finishStart, stop, keep, adopt, requireGoverned, readPolicy, files: () => configFiles(pi), get state() { return state; } };
 }
 
 export type Governor = ReturnType<typeof createGovernor>;

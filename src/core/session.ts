@@ -12,7 +12,8 @@ import { rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
-import { copyProject, gitRefs, newEmptyFolders } from "./copy.ts";
+import { copyProject, gitRefs, newEmptyFolders, scanTree } from "./copy.ts";
+import { diffManifests } from "./gate.ts";
 import { applyPath, changedByUser, diffPath, discardPath, publish } from "./publish.ts";
 import { initSandbox, resetSandbox, runSandboxed } from "./sandbox.ts";
 import { question, usesClassifier } from "./classifier.ts";
@@ -43,14 +44,22 @@ export const isInside = (child: string, parent: string): boolean => {
   return r === "" || (r !== ".." && !r.startsWith(".." + sep) && !isAbsolute(r));
 };
 
-// Copies of sessions that never ended, because Pi was killed. They may hold changes that were not published, so they
-// are only reported, never deleted.
+// When a process started, to tell it from a later one with the same id. Empty outside Linux.
+// shortcut: there a reused id hides an old copy. Read `ps -o lstart=` when that happens to someone.
+const startOf = (pid: string): string => {
+  try { return readFileSync(`/proc/${pid}/stat`, "utf8").split(")").at(-1)!.split(" ")[20]!; } catch { return ""; }
+};
+
+// Copies that a Pi left behind, because it was killed or the user quit after a stopped run. They may hold changes that
+// were not published, so they are only reported, never deleted.
 export function leftovers(sessionRoot: string): string[] {
   const root = sessionRoot || join(tmpdir(), "tbound");
   return (existsSync(root) ? readdirSync(root) : []).map((id) => join(root, id)).filter((dir) => {
     try {
       if (!existsSync(join(dir, "work"))) return false;
-      process.kill(Number(readFileSync(join(dir, "meta", "pid"), "utf8")), 0);
+      const [pid = "", started] = readFileSync(join(dir, "meta", "pid"), "utf8").split(" ");
+      if (started) return startOf(pid) !== started;
+      process.kill(Number(pid), 0);
       return false;
     } catch (err) { return (err as NodeJS.ErrnoException).code === "ESRCH"; }
   });
@@ -60,6 +69,7 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 
 export class Session {
   readonly stats = { ran: 0, denied: 0, applied: 0 };
+  openRun = false; // set by the adapter when an agent run starts. The settle() after the run clears it, so it stays set when the user stops the run
   private lastReport: PublishReport = { applied: [], heldBack: [], rejected: [] };
   private lastDropped: Dropped[] = [];
   private refsAtStart: Record<string, string> = {};
@@ -108,7 +118,7 @@ export class Session {
     const audit = openAudit(paths, policy);
     const announce = () => {
       writeFileSync(join(paths.metaDir, "policy.json"), JSON.stringify(policy, null, 2));
-      writeFileSync(join(paths.metaDir, "pid"), String(process.pid));
+      writeFileSync(join(paths.metaDir, "pid"), `${process.pid} ${startOf(String(process.pid))}`);
       // The hashes say which protection ran, so they leave out what differs per project: folders and variables.
       const { copyDir: _copyDir, sessionRoot: _sessionRoot, extraEnv: _extraEnv, logToStderr: _logToStderr, ...protection } = policy;
       audit({
@@ -200,12 +210,19 @@ export class Session {
   async settle(): Promise<PublishReport> {
     if (this.policy.mode !== "full") return this.lastReport; // no copy, nothing to publish
     const started = Date.now();
+    this.openRun = false;
     this.lastReport = await publish(this.paths, this.policy, this.publishState, this.audit);
     this.stats.applied += this.lastReport.applied.length;
     this.audit({ type: "publish.finished", durationMs: Date.now() - started });
     const files = [...this.lastReport.rejected, ...(await newEmptyFolders(this.paths, this.policy.neverPublish))];
     this.lastDropped = [...files.map((name) => ({ kind: "file" as const, name, version: "" })), ...(await this.gitChanges())];
     return this.lastReport;
+  }
+
+  // What changed in the copy since the last settle(), without what that one already held back or dropped.
+  async unpublished(): Promise<string[]> {
+    const known = new Set([...this.lastReport.heldBack.map((h) => h.path), ...this.lastReport.rejected]);
+    return diffManifests(this.publishState.baseline, await scanTree(this.paths.workDir, this.policy.neverPublish)).map((c) => c.path).filter((p) => !known.has(p));
   }
 
   // For the user's eyes only, so a .git that cannot be read must not stop the publish that just worked.

@@ -45,7 +45,7 @@ async function startPi() {
     getAllTools: () => [{ name: "bash", sourceInfo: { path: own } }],
   };
   tbound(pi as never);
-  const ctx = { hasUI: false, ui: { notify: (text: string) => notes.push(text) } };
+  const ctx = { hasUI: false, ui: { notify: (text: string) => notes.push(text) }, sessionManager: { getEntries: () => [] } };
   await on.get("session_start")!({}, ctx);
   expect(cards.splice(0)[0]).toMatch(/^on\./);
   return {

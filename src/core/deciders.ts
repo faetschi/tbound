@@ -32,8 +32,12 @@ function breaks(rule: TextRule, command: string, { cwd, tmpDir, policy }: Decide
   }
   // By default the gate's own list, so rules and gate cannot disagree. "x/_" also catches a whole listed folder (rm -r .github).
   const globs = rule.writes === "risky-files" ? policy.riskyPaths : rule.writes;
-  return targets.filter((t) => within(t, cwd)).map((t) => posix.relative(cwd, t))
-    .some((rel) => matchesAny(rel, globs) || matchesAny(`${rel}/_`, globs));
+  const listed = (path: string) => matchesAny(path, globs) || matchesAny(`${path}/_`, globs);
+  return targets.some((t) => {
+    if (within(t, cwd)) return listed(posix.relative(cwd, t));
+    // The gate's list is about the project. A rule's own globs also hold elsewhere, for example in another project.
+    return rule.writes !== "risky-files" && ![tmpDir, "/tmp"].some((f) => within(t, f)) && listed(t.slice(1));
+  });
 }
 
 // Reads policy.rules on every call, so the rules are pure configuration.

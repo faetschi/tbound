@@ -9,8 +9,8 @@ export const DEFAULT_POLICY: Policy = {
   decider: "rules",
   rules: [
     {
-      id: "network-tool", // but not a plain curl or wget to a server that the same command started
-      pattern: "(^|[;&|(`\\n]|\\$\\()\\s*(sudo\\s+)?(?!(curl|wget)(\\s+-\\S+)*\\s+['\"]?(https?://)?(localhost|127\\.0\\.0\\.1)(:\\d+)?(/[^\\s;&|)]*)?['\"]?\\s*($|[;&|)\\n]))(curl|wget|nc|ncat|netcat|ssh|scp|sftp|rsync|socat|telnet|ftp)(\\s|$)",
+      id: "network-tool", // but not a plain curl or wget to a server on this machine. Only harmless options: others can send a file elsewhere (a proxy)
+      pattern: "(^|[;&|(`\\n]|\\$\\()\\s*(sudo\\s+)?(?!(curl(\\s+-([sSfLkvIi]+|-silent|-show-error|-fail|-location|-head))*|wget(\\s+-(q|O-|qO-|-quiet))*)\\s+['\"]?(https?://)?(localhost|127\\.0\\.0\\.1)(:\\d+)?(/[^\\s;&|)]*)?['\"]?\\s*($|[;&|)\\n]))(curl|wget|nc|ncat|netcat|ssh|scp|sftp|rsync|socat|telnet|ftp)(\\s|$)",
       reason: "network tools are blocked: there is no network in this session",
     },
     { id: "network-server", pattern: "python3?\\s+-m\\s+http\\.server", reason: "starting a network server is blocked" },
@@ -54,7 +54,7 @@ export const DEFAULT_POLICY: Policy = {
     // Python dependency lists: the next install can fetch or run code from them
     "**/requirements*.txt", "**/constraints*.txt", "**/Pipfile",
   ],
-  neverPublish: ["node_modules", ".venv"],
+  neverPublish: ["node_modules", ".venv", "venv"],
   setAsideNewExecutable: true,
   setAsideDeletions: ["**"],
   publish: "each-run",

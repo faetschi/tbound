@@ -236,13 +236,13 @@ Every default lives in `src/core/defaults.ts`. Change settings with `/tbound con
 |---|---|
 | `mode` | `full` (sandboxed copy and publish gate) or `check` (only check bash commands, which then run directly in your project: no sandbox, no review) |
 | `decider` | what checks each command: `rules`, `classifier` (a small AI model on OpenRouter), `composite` (rules, then the classifier) or `allow-all` |
-| `rules` | text rules: `{ id, reason }` plus either `pattern` (regex on the command) or `writes` (`outside-project`, `risky-files` or a list of globs). `reason` says in plain words what is not allowed: the model reads it on a denial, and the classifier gets all of them as its policy |
+| `rules` | text rules: `{ id, reason }` plus either `pattern` (regex on the command) or `writes` (`outside-project`, `risky-files`, or a list of globs that also hold outside the project, except in the temp folders). `reason` says in plain words what is not allowed: the model reads it on a denial, and the classifier gets all of them as its policy |
 | `addRules`, `removeRules` | add rules to the ones that apply so far, or switch some off by their `id`. Example below |
 | `classifier` | model, address, `apiKeyEnv` (name of the variable with your key), `threshold` (0 to 1, lower blocks more). Each command is sent to that provider. Without a clear answer the command is denied |
 | `tools` | the fixed tool list (`bash`, `read`, `write`, `edit`) |
 | `allowedPaths` | globs published to your project |
 | `riskyPaths` | globs always held back for review, and what a `risky-files` rule means |
-| `neverPublish` | names of folders that stay in the copy, because they only work where they were made (default: `node_modules`, `.venv`) |
+| `neverPublish` | names of folders that stay in the copy, because they only work where they were made (default: `node_modules`, `.venv`, `venv`) |
 | `setAsideNewExecutable`, `setAsideDeletions` | hold back new executables, and deletions matching these globs (default: every file. Empty: none) |
 | `publish` | `each-run` (after every agent run) or `end` (when Pi exits) |
 | `autoStart` | govern from the first prompt, without `/tbound on` (thesis and lab runs, print mode) |
