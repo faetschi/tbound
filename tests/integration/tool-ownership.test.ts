@@ -32,7 +32,7 @@ export default function (pi) {
   vi.stubEnv("TBOUND_CONFIG", config);
 
   const faux = fauxProvider();
-  faux.setResponses([fauxAssistantMessage(fauxToolCall("bash", { command: "echo hi" }), { stopReason: "toolUse" }), fauxAssistantMessage("done")]);
+  faux.setResponses([fauxAssistantMessage(fauxToolCall("bash", { command: "echo bash-ran" }), { stopReason: "toolUse" }), fauxAssistantMessage("done")]);
   const modelRuntime = await ModelRuntime.create({ authPath: join(agentDir, "auth.json"), modelsPath: join(agentDir, "models.json") });
   modelRuntime.registerNativeProvider(faux.provider);
   await modelRuntime.setRuntimeApiKey(faux.provider.id, "unused");
@@ -77,5 +77,5 @@ it("blocks bash when another extension takes it over after tbound is on", async 
 it("leaves its own bash alone when the other extension loads after it", async () => {
   const { result, impostorRan } = await runBash("tbound-first");
   expect(impostorRan).toBe(false);
-  expect(result).toContain("hi");
+  expect(result).toContain("bash-ran");
 });

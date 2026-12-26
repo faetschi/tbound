@@ -85,9 +85,9 @@ export async function diffPath(paths: SessionPaths, key: string): Promise<string
   const side = async (root: string) => ((await entryAt(abs(root, key)))?.kind === "file" ? abs(root, key) : "/dev/null");
   const [a, b] = [await side(paths.realProject), await side(paths.workDir)];
   const out = await gitDiff(["--text", "--", a, b], paths.metaDir, { ...process.env, GIT_CEILING_DIRECTORIES: dirname(paths.metaDir) });
-  // Replace git's header, everything before the first "@@", with names a person understands.
+  // Without git's header, everything before the first "@@": the review names the file itself.
   const start = out.search(/^@@ /m);
-  return `--- your project/${key}\n+++ agent's copy/${key}\n${start < 0 ? "" : out.slice(start)}`.replace(/\n$/, "");
+  return start < 0 ? "" : out.slice(start).replace(/\n$/, "");
 }
 
 // Did the user change this file since tbound copied or last published it? Then applying overwrites their work.

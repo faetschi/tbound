@@ -1,7 +1,7 @@
 // The user sees which changes never reach the project: symlinks, special files, and the agent's git commits.
 // The real extension with a fake Pi. The sandbox is replaced, so this runs on any OS; the test plays the agent.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -81,12 +81,19 @@ it.skipIf(process.platform === "win32")("shows a dropped symlink once, next to t
   expect(readdirSync(project).sort()).toEqual([".git", "a.txt", "b.txt"]);
 });
 
-it("a .git that cannot be read does not stop the publish", async () => {
+it("a .git that the agent replaced does not stop the publish", async () => {
   const pi = await startPi();
   writeFileSync(join(pi.copy, "b.txt"), "b");
   rmSync(join(pi.copy, ".git"), { recursive: true });
   writeFileSync(join(pi.copy, ".git"), "gitdir: /elsewhere");
   expect(await pi.settle()).toEqual(["published to your project: b.txt", expect.stringContaining("dropped git changes: HEAD, main.")]);
+});
+
+it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a .git that cannot be read does not stop the publish, and the card says so", async () => {
+  const pi = await startPi();
+  writeFileSync(join(pi.copy, "b.txt"), "b");
+  chmodSync(join(pi.copy, ".git", "HEAD"), 0);
+  expect(await pi.settle()).toEqual(["published to your project: b.txt", expect.stringContaining("dropped git changes: unknown, .git could not be read.")]);
 });
 
 it("git's own housekeeping is not a change, but a branch, a tag and a reset are", async () => {

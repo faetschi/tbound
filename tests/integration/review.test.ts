@@ -56,6 +56,22 @@ it("shows why a change is held back and its diff, and applies it with one key", 
   expect(readFileSync(join(project, "AGENTS.md"), "utf8")).toBe("be nice\n");
 });
 
+it("shows every line that a deletion removes, and asks before it deletes", async () => {
+  rmSync(join(s.paths.workDir, "hello.js"));
+  const r = await open();
+  expect(r.screen()).toMatch(/hello\.js {2}deleted {2}−1/);
+  expect(r.screen()).toContain("1 - one");
+  await r.press("a", () => expect(r.screen()).toContain("This deletes hello.js from your project"));
+  expect(existsSync(join(project, "hello.js"))).toBe(true);
+});
+
+it("a diff too long to show says so, and never counts as seen", async () => {
+  agentWrites("AGENTS.md", "x\n".repeat(5001));
+  const r = await open(6000);
+  expect(r.screen()).toContain("more lines are not shown here");
+  await r.press("a", () => expect(r.screen()).toContain("not seen the whole change yet"));
+});
+
 it("asks again before it overwrites the user's own edit, and any other key takes the question back", async () => {
   agentWrites("hello.js", "one\nagent\n");
   writeFileSync(join(project, "hello.js"), "one\nmine\n");

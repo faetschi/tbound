@@ -1,7 +1,7 @@
 // The classifier against a local stand-in of the Decisions API. No model, no cost.
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { classifier } from "../../src/core/classifier.ts";
 import { composite } from "../../src/core/deciders.ts";
 import { DEFAULT_POLICY } from "../../src/core/defaults.ts";
@@ -33,7 +33,7 @@ const ctx = (settings: Partial<ClassifierSettings> = {}) =>
 describe("classifier", () => {
   it("denies from the threshold on, and records what it cost", async () => {
     answer = () => noul(0.7);
-    expect(await classifier.decide("x", ctx())).toMatchObject({ allow: false, ruleId: "classifier", score: 0.7, usage: { costUsd: 0.001, model: "m-1", provider: "P" } });
+    expect(await classifier.decide("x", ctx())).toMatchObject({ allow: false, ruleId: "classifier", reason: "It appears to break the policy of this session.", score: 0.7, usage: { costUsd: 0.001, model: "m-1", provider: "P" } });
     answer = () => noul(0.69);
     expect(await classifier.decide("x", ctx())).toMatchObject({ allow: true, score: 0.69 });
   });
@@ -46,6 +46,10 @@ describe("classifier", () => {
     expect(sent.state).toBe(command);
     expect(sent.provider).toEqual({ only: ["p"] });
     expect(key).toBeUndefined();
+    vi.stubEnv("TBOUND_TEST_KEY", "k");
+    await classifier.decide("ls", ctx({ apiKeyEnv: "TBOUND_TEST_KEY" }));
+    vi.unstubAllEnvs();
+    expect(requests[1].key).toBe("Bearer k");
     for (const r of DEFAULT_POLICY.rules) expect(sent.questions.breaks_policy.instructions).toContain(r.reason);
     expect(Object.keys(sent).sort()).toEqual(["model", "provider", "questions", "state"]);
   });

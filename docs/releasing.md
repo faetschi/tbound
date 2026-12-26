@@ -45,7 +45,7 @@ A release that fixes a security problem goes out as soon as the fix is tested. O
 ## Making a product release
 
 1. Set the version in `package.json`. Set the version and date in `CITATION.cff`. Merge this into `main`.
-2. Run the sandbox test and one live model test by hand. GitHub's checks cover neither.
+2. Run one live model test by hand. GitHub's checks cover the sandbox on Linux, but no model and no macOS.
 3. Tag that commit on `main` and push the tag.
 
 ```bash

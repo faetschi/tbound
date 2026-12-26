@@ -45,6 +45,11 @@ describe("loadPolicy", () => {
     expect(() => loadPolicy([file("r.json", { rules: [{ id: "x", pattern: "(", reason: "r" }] })])).toThrow(/rule "x": bad pattern/);
     expect(() => loadPolicy([file("c.json", { copyDir: "testbed" })])).toThrow(/copyDir must be an absolute path/);
     expect(() => loadPolicy([file("d.json", { extraAllowWrite: ["tmp"] })])).toThrow(/extraAllowWrite must list absolute paths/);
+    expect(() => loadPolicy([file("m.json", { mode: "chekc" })])).toThrow(/mode/);
+    expect(() => loadPolicy([file("a.json", { autoStart: "no" })])).toThrow(/autoStart/);
+    expect(() => loadPolicy([file("t.json", { tools: [] })])).toThrow(/tools/);
+    expect(() => loadPolicy([file("h.json", { classifier: { threshold: 7 } })])).toThrow(/threshold/);
+    expect(() => loadPolicy([file("k.json", { classifier: { model: 5 } })])).toThrow(/model/);
   });
 
   it("ignores $schema", () => {

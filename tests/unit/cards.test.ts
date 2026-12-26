@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { deniedCard, heldBackCard, publishedCard, renderCard, visible } from "../../src/pi/cards.ts";
+import { deniedCard, heldBackCard, publishedCard, renderCard, reviewedCard, visible } from "../../src/pi/cards.ts";
 
 const theme = { fg: (_c: string, text: string) => text } as never;
 const draw = (card: Parameters<typeof renderCard>[0], expanded = false) => renderCard(card, expanded, theme).render(200).join("\n");
@@ -24,9 +24,13 @@ it("a long list is cut until the card is expanded", () => {
   expect(draw(card, true)).toContain("f8.js");
 });
 
-it("names from the agent cannot send control codes to the terminal", () => {
-  const card = heldBackCard([{ path: "a\x1b[2Jb", rule: "outside-scope" }]);
+const evil = "a\x1b[2Jb";
+it.each([
+  ["held back", heldBackCard([{ path: evil, rule: "outside-scope" }])], ["published", publishedCard([evil], () => false)],
+  ["reviewed", reviewedCard([evil], [evil])], ["denied", deniedCard(evil, denial)],
+])("a name or command from the agent cannot send control codes to the terminal: %s", (_name, card) => {
   expect(card.text + draw(card, true)).not.toContain("\x1b[2J");
+  expect(card.text).toContain("a␛[2Jb");
 });
 
 it("cards from sessions before this format still show their text", () => {

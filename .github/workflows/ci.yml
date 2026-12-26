@@ -13,3 +13,15 @@ jobs:
       - run: npm test
       # The seeding scripts are plain shell and must work natively on Linux, with no Docker.
       - run: TBOUND_SCRIPTS="$PWD/scripts" sh tests/container/seed.sh
+  # The real sandbox, no model. On its own machine: the tests look at /tmp and at running processes.
+  sandbox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y bubblewrap socat ripgrep
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 # Ubuntu blocks bubblewrap otherwise
+      - run: node --experimental-strip-types --test --test-concurrency=1 tests/sandbox/*.ts
