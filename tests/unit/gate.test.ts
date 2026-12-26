@@ -16,6 +16,8 @@ describe("globToRegExp", () => {
     ["src/**", "srcx/a.ts", false],
     ["**/docker-compose*.yml", "docker-compose.dev.yml", true],
     ["**", ".hidden/x", true],
+    ["src/*.ts", "src/a/b.ts", false],
+    ["**/.envrc", "a/xenvrc", false],
   ])("%s matches %s: %s", (glob, path, want) => expect(globToRegExp(glob).test(path)).toBe(want));
 });
 
@@ -55,6 +57,7 @@ describe("classifyChange", () => {
 
   it("holds back a new executable", () => {
     expect(classifyChange(added("src/run.sh", file("n", 0o755)), policy, undefined).rule).toBe("risky: new executable");
+    expect(classifyChange(added("src/run.sh", file("n", 0o755)), { ...policy, setAsideNewExecutable: false }, undefined).kind).toBe("apply"); // the thesis runs
   });
 
   it("rejects symlinks and anything in .git", () => {

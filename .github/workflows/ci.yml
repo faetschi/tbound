@@ -13,3 +13,20 @@ jobs:
       - run: npm test
       # The seeding scripts are plain shell and must work natively on Linux, with no Docker.
       - run: TBOUND_SCRIPTS="$PWD/scripts" sh tests/container/seed.sh
+  # The real sandbox, no model. On its own machine: the tests look at /tmp and at running processes.
+  sandbox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y bubblewrap socat ripgrep
+      # Ubuntu's AppArmor rules block bubblewrap, or the second namespace that sandbox-runtime opens inside it.
+      - run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          grep -ls bwrap /etc/apparmor.d/* | xargs -r sudo apparmor_parser -R
+      - run: sudo cp -r . /opt/tbound # not under the home folder: tbound hides that from commands, its own sandbox files too (issue 32)
+      - run: node --experimental-strip-types --test --test-concurrency=1 tests/sandbox/*.ts
+        working-directory: /opt/tbound

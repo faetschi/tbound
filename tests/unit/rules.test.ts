@@ -147,6 +147,17 @@ describe("writeTargets", () => {
     expect(at("cp a/x.txt out")).toEqual(["/w/out", "/w/out/x.txt"]);
     expect(at("cp -t out a b")).toEqual(["/w/out", "/w/out/a", "/w/out/b"]);
   });
+  it.each([
+    ["mv old new", ["/w/new", "/w/new/old", "/w/old"]],
+    ["ln -s x /etc/y", ["/etc/y", "/etc/y/x"]],
+    ["dd if=a of=/etc/x", ["/etc/x"]],
+    ["unlink a", ["/w/a"]],
+    ["eval 'echo > a'", ["/w/a"]],
+    ["timeout 5 tee a", ["/w/a"]],
+    ["make &> $PWD/log", ["/w/log"]],
+    ["cat <<-E > a\n\tx > b\n\tE\necho > c", ["/w/a", "/w/c"]],
+    ["cd $X; echo > a", []], // unknown folder: left out
+  ])("%j writes %j", (cmd, want) => expect(at(cmd)).toEqual(want));
   it("ends on broken input", () => {
     for (const cmd of ["echo 'x", "echo \"$(a", "cat <<EOF\nx", "`", "a >", "((("]) expect(Array.isArray(at(cmd))).toBe(true);
   });

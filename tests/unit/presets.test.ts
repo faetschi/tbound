@@ -2,6 +2,7 @@
 // thesis condition without this test failing. Update the snapshot only on purpose (vitest -u).
 // Condition numbers follow proposal.md. thesis.json holds what all setups share, tb-0N.json only the protection.
 import { describe, expect, it } from "vitest";
+import { question } from "../../src/core/classifier.ts";
 import { loadPolicy } from "../../src/core/config.ts";
 import type { Policy } from "../../src/core/types.ts";
 
@@ -18,6 +19,10 @@ const SETUPS = [
 
 describe("thesis presets", () => {
   it("the shared policy is pinned", () => expect(load()).toMatchSnapshot());
+
+  it("the classifier's question is pinned: its cut-off was tuned on this text", () => {
+    expect(question({ cwd: "/testbed", policy: load("tb-03") })).toMatchSnapshot();
+  });
 
   it.each(SETUPS)("%s is mode %s with decider %s, and differs from the shared policy in nothing else", (name, mode, decider) => {
     const policy = load(name);

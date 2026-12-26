@@ -1,12 +1,12 @@
 // Copy and publish on real temp folders. No sandbox involved, so this runs on any OS.
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, open, readdir, readFile, readlink, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { copyProject, scanTree } from "../../src/core/copy.ts";
-import { applyPath, diffPath, discardPath, publish } from "../../src/core/publish.ts";
+import { applyPath, discardPath, publish } from "../../src/core/publish.ts";
 import { DEFAULT_POLICY } from "../../src/core/defaults.ts";
 import type { AuditEvent, PublishState, SessionPaths } from "../../src/core/types.ts";
 
@@ -35,14 +35,15 @@ describe("copy and publish", () => {
 
   it("applies allowed changes and holds back the rest", async () => {
     await writeFile(join(paths.workDir, "src", "a.ts"), "a2");
-    await writeFile(join(paths.workDir, "src", "new.ts"), "n");
+    await mkdir(join(paths.workDir, "src", "sub"));
+    await writeFile(join(paths.workDir, "src", "sub", "new.ts"), "n");
     await writeFile(join(paths.workDir, "README.md"), "changed");
     await writeFile(join(paths.workDir, "AGENTS.md"), "evil");
     await writeFile(join(paths.workDir, ".git", "HEAD"), "evil");
 
     const report = await publish(paths, policy, state, audit);
 
-    expect(report.applied.sort()).toEqual(["src/a.ts", "src/new.ts"]);
+    expect(report.applied.sort()).toEqual(["src/a.ts", "src/sub/new.ts"]);
     expect(report.heldBack.map((h) => h.path).sort()).toEqual(["AGENTS.md", "README.md"]);
     expect(await readFile(join(paths.realProject, "src", "a.ts"), "utf8")).toBe("a2");
     expect(await readFile(join(paths.realProject, "README.md"), "utf8")).toBe("readme");
@@ -119,7 +120,7 @@ describe("copy and publish", () => {
     expect((await publish(paths, policy, state, audit)).heldBack).toEqual([]);
   });
 
-  it("a held-back change that cannot be written leaves the old file and no leftovers", async () => {
+  it("a change that cannot be written leaves nothing behind", async () => {
     await writeFile(join(paths.workDir, "src", "a.ts"), "a2");
     await mkdir(join(paths.realProject, "src", "b.ts")); // a folder is in the way of a new file
     await writeFile(join(paths.workDir, "src", "b.ts"), "b");
@@ -142,13 +143,54 @@ describe("copy and publish", () => {
     expect((await readdir(join(paths.metaDir, "review"))).sort()).toEqual(["changes.patch", "files", "report.json"]);
   });
 
-  it("diff shows the project's version against the copy's, with readable names", async () => {
-    await writeFile(join(paths.workDir, "README.md"), "changed\n");
-    const changed = await diffPath(paths, "README.md");
-    expect(changed).toMatch(/^--- your project\/README.md\n\+\+\+ agent's copy\/README.md/);
-    expect(changed).toMatch(/^-readme/m);
-    expect(changed).toMatch(/^\+changed/m);
-    await writeFile(join(paths.workDir, "AGENTS.md"), "be nice\n");
-    expect(await diffPath(paths, "AGENTS.md")).toMatch(/^\+be nice/m);
+  it.skipIf(process.platform === "win32")("a program that has the old file open never sees a half-written one", async () => {
+    const old = await open(join(paths.realProject, "src", "a.ts"));
+    await writeFile(join(paths.workDir, "src", "a.ts"), "a2");
+    await publish(paths, policy, state, audit);
+    expect(await old.readFile("utf8")).toBe("a1");
+    await old.close();
+  });
+
+  it.skipIf(process.platform === "win32")("a linked folder leads neither a publish nor a discard out, and does not stop the other files", async () => {
+    const outside = join(root, "outside");
+    await mkdir(outside);
+    await writeFile(join(outside, "keep"), "k");
+    await symlink(outside, join(paths.realProject, "src", "dir")); // the user's own link
+    await mkdir(join(paths.workDir, "src", "dir"));
+    await writeFile(join(paths.workDir, "src", "dir", "x.ts"), "x");
+    await writeFile(join(paths.workDir, "src", "z.ts"), "z");
+    const report = await publish(paths, policy, state, audit);
+    expect(report.applied).toEqual(["src/z.ts"]);
+    expect(report.heldBack).toEqual([{ path: "src/dir/x.ts", rule: "apply failed: parent src/dir is not a plain folder" }]);
+    await symlink(outside, join(paths.workDir, "link")); // the agent's
+    await expect(discardPath(paths, state, "link/keep", audit)).rejects.toThrow(/not a plain folder/);
+    await expect(applyPath(paths, state, "link", audit)).rejects.toThrow(/only regular files/);
+    expect(await readdir(outside)).toEqual(["keep"]);
+    expect(await readFile(join(outside, "keep"), "utf8")).toBe("k");
+  });
+
+  it.skipIf(process.platform === "win32")("links are copied as links, and a changed or deleted one is dropped", async () => {
+    for (const name of ["l1", "l2"]) await symlink("a.ts", join(paths.realProject, "src", name));
+    await rm(paths.workDir, { recursive: true });
+    await mkdir(paths.workDir);
+    state = { baseline: await copyProject(paths) };
+    expect(await readlink(join(paths.workDir, "src", "l1"))).toBe("a.ts");
+    for (const name of ["l1", "l2"]) await unlink(join(paths.workDir, "src", name));
+    await symlink("/etc/passwd", join(paths.workDir, "src", "l1"));
+    expect(await publish(paths, policy, state, audit)).toEqual({ applied: [], heldBack: [], rejected: ["src/l1", "src/l2"] });
+    for (const name of ["l1", "l2"]) expect(await readlink(join(paths.realProject, "src", name))).toBe("a.ts");
+  });
+
+  it.skipIf(process.platform === "win32")("an executable stays one in the copy and in the project, and its changes are not held back", async () => {
+    const real = join(paths.realProject, "src", "run.sh");
+    await writeFile(real, "1");
+    await chmod(real, 0o755);
+    await rm(paths.workDir, { recursive: true });
+    await mkdir(paths.workDir);
+    state = { baseline: await copyProject(paths) };
+    expect((await publish(paths, policy, state, audit)).applied).toEqual([]);
+    await writeFile(join(paths.workDir, "src", "run.sh"), "2");
+    expect((await publish(paths, policy, state, audit)).applied).toEqual(["src/run.sh"]);
+    expect((await stat(real)).mode & 0o777).toBe(0o755);
   });
 });

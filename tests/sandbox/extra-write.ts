@@ -5,12 +5,11 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Session } from "../../src/core/session.ts";
-import { allowAll } from "../../src/core/deciders.ts";
 
 let root: string, project: string, session: Session;
 const scratch = `/tmp/extra-write-${process.pid}.txt`;
 const start = (realProject: string) =>
-  Session.start({ realProject, decider: allowAll, policy: { conditionId: "extra", sessionRoot: join(root, "sessions"), extraAllowWrite: ["/tmp"] } });
+  Session.start({ realProject, policy: { decider: "allow-all", conditionId: "extra", sessionRoot: join(root, "sessions"), extraAllowWrite: ["/tmp"] } });
 
 async function run(command: string) {
   const r = await session.exec(command);

@@ -36,7 +36,7 @@ async function snapshot(s: Session, item: HeldBack): Promise<Snapshot> {
 // Unified diff -> coloured rows with line numbers. Long lines wrap: a cut line could hide what it does.
 function diffRows(snap: Snapshot, t: Theme, width: number): { rows: string[]; added: number; removed: number; cut: number } {
   if (snap.error) return { rows: [t.fg("error", `no diff: ${visible(snap.error)}`)], added: 0, removed: 0, cut: 0 };
-  const lines = snap.diff.split("\n").slice(2); // the first two name the files
+  const lines = snap.diff.split("\n");
   const cut = Math.max(0, lines.length - MAX_DIFF_LINES), rows: string[] = [];
   let mine = 0, theirs = 0, added = 0, removed = 0;
   const row = (n: number | "", sign: string, text: string, color: "toolDiffAdded" | "toolDiffRemoved" | "toolDiffContext") =>

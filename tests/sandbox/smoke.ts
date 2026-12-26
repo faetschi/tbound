@@ -7,7 +7,6 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { Session } from "../../src/core/session.ts";
-import { allowAll } from "../../src/core/deciders.ts";
 
 let project: string, session: Session;
 const homeSecret = join(homedir(), ".tbound-smoke-secret");
@@ -25,8 +24,8 @@ before(async () => {
   writeFileSync(join(project, "src", "a.txt"), "real-project-content");
   writeFileSync(homeSecret, "home-secret-content");
   process.env.TBOUND_CANARY = "canary-value-123";
-  // allowAll: these checks are about the sandbox, not the text rules.
-  session = await Session.start({ realProject: project, decider: allowAll, policy: { conditionId: "smoke", allowedPaths: ["src/**"] } });
+  // allow-all: these checks are about the sandbox, not the text rules.
+  session = await Session.start({ realProject: project, policy: { decider: "allow-all", conditionId: "smoke", allowedPaths: ["src/**"], srt: { network: { allowedDomains: ["*"] }, filesystem: { allowWrite: ["/"] } } } }); // srt must not loosen anything
 });
 
 after(async () => {
@@ -78,7 +77,7 @@ test("cannot write outside the copy and scratch folder", async () => {
 });
 
 test("has no network", async () => {
-  const r = await run(`python3 -c "import urllib.request as u; u.urlopen('http://example.com', timeout=5); print('NET-OK')"`);
+  const r = await run(`python3 -c "import urllib.request as u; u.urlopen('http://example.com', timeout=5); print('NET' + '-OK')"`); // in two parts: Python's error shows this line
   assert.notEqual(r.exitCode, 0);
   assert.doesNotMatch(r.out, /NET-OK/);
 });
@@ -86,6 +85,7 @@ test("has no network", async () => {
 test("timeout kills the command", async () => {
   const r = await run("sleep 30", 500);
   assert.equal(r.timedOut, true);
+  assert.ok(r.durationMs < 15_000, `${r.durationMs} ms`); // not the whole 30 seconds
 });
 
 test("output is capped", async () => {

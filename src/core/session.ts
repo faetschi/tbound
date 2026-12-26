@@ -25,7 +25,6 @@ import type { AuditSink, Decider, Decision, Dropped, ExecOptions, ExecResult, He
 export type SessionOptions = {
   realProject: string;
   policy?: Partial<Policy>; // merged over the defaults. Adapters pass the result of loadPolicy().
-  decider?: Decider; // default: the one named in policy.decider
 };
 
 function openAudit({ sessionId, metaDir }: SessionPaths, { conditionId, logToStderr }: Policy): AuditSink {
@@ -95,7 +94,7 @@ export class Session {
 
   static async start(opts: SessionOptions): Promise<Session> {
     const policy = checkPolicy({ ...DEFAULT_POLICY, ...opts.policy });
-    const decider = opts.decider ?? deciderFor(policy.decider);
+    const decider = deciderFor(policy.decider);
     const { conditionId } = policy;
     const sessionId = `${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
     const root = join(policy.sessionRoot || join(tmpdir(), "tbound"), sessionId);
@@ -110,7 +109,7 @@ export class Session {
       tmpDir: full ? join(root, "tmp") : tmpdir(),
     };
     const { apiKeyEnv } = policy.classifier;
-    if (!opts.decider && usesClassifier(policy) && apiKeyEnv && !process.env[apiKeyEnv]) throw new Error(`the command checker needs a key in ${apiKeyEnv}`);
+    if (usesClassifier(policy) && apiKeyEnv && !process.env[apiKeyEnv]) throw new Error(`the command checker needs a key in ${apiKeyEnv}`);
     const makeRoot = () => {
       mkdirSync(dirname(root), { recursive: true });
       mkdirSync(root, { mode: 0o700 }); // holds a copy of the project, so no other user of this machine may read it

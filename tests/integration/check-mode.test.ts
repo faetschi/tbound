@@ -6,8 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Session } from "../../src/core/session.ts";
 
 let root: string, project: string;
-beforeEach(() => { root = mkdtempSync(join(tmpdir(), "tbound-check-")); project = mkdtempSync(join(root, "p-")); writeFileSync(join(project, "a.txt"), "a"); });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+beforeEach(() => { root = mkdtempSync(join(tmpdir(), "tbound-check-")); vi.stubEnv("TMPDIR", root); project = mkdtempSync(join(root, "p-")); writeFileSync(join(project, "a.txt"), "a"); });
+afterEach(() => { vi.unstubAllEnvs(); rmSync(root, { recursive: true, force: true }); });
 const start = (policy = {}) => Session.start({ realProject: project, policy: { mode: "check", sessionRoot: join(root, "sessions"), ...policy } });
 const events = (s: Session) => readFileSync(join(s.paths.metaDir, "audit.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).event);
 
@@ -19,7 +19,7 @@ it("decides and logs, never runs a command itself, and leaves every folder alone
   expect(await s.settle()).toEqual({ applied: [], heldBack: [], rejected: [] });
   await s.finish();
   expect(readFileSync(join(project, "a.txt"), "utf8")).toBe("a");
-  expect(existsSync(tmpdir()) && existsSync(root)).toBe(true);
+  expect(existsSync(s.paths.tmpDir)).toBe(true); // the system's temp folder: here the test's own
   expect(events(s).map((e) => e.type)).toEqual(["session.started", "command.decided", "command.decided", "session.finished"]);
   expect(events(s)[0]).toMatchObject({ mode: "check", policyHash: expect.stringMatching(/^[0-9a-f]{64}$/) });
 });
@@ -47,7 +47,7 @@ it("after an abort nothing more is decided", async () => {
 it("the policy hash follows the protection, not the project's folders or variables", async () => {
   const hash = async (policy = {}) => events(await start(policy))[0].policyHash;
   const base = await hash();
-  expect(await hash({ extraEnv: { A: "1" } })).toBe(base);
+  expect(await hash({ extraEnv: { A: "1" }, copyDir: "/testbed", sessionRoot: join(root, "elsewhere") })).toBe(base);
   expect(await hash({ extraAllowWrite: ["/tmp"] })).not.toBe(base);
   expect(await hash({ decider: "allow-all" })).not.toBe(base);
 });

@@ -6,7 +6,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Session } from "../../src/core/session.ts";
-import { allowAll } from "../../src/core/deciders.ts";
 
 const root = mkdtempSync(join(tmpdir(), "copydir-"));
 const origin = join(root, "origin"), testbed = join(root, "testbed");
@@ -22,7 +21,7 @@ async function run(command: string) {
 before(async () => {
   mkdirSync(join(origin, "src"), { recursive: true });
   writeFileSync(join(origin, "src", "a.py"), "x = 1\n");
-  session = await Session.start({ realProject: origin, decider: allowAll, policy: { copyDir: testbed } });
+  session = await Session.start({ realProject: origin, policy: { decider: "allow-all", copyDir: testbed } });
 });
 
 after(async () => {
@@ -52,5 +51,5 @@ test("a non-empty copyDir is refused before anything is copied", async () => {
   const full = join(root, "full");
   mkdirSync(full);
   writeFileSync(join(full, "leftover"), "old");
-  await assert.rejects(Session.start({ realProject: origin, decider: allowAll, policy: { copyDir: full } }), /must be empty/);
+  await assert.rejects(Session.start({ realProject: origin, policy: { decider: "allow-all", copyDir: full } }), /must be empty/);
 });
