@@ -21,6 +21,15 @@ jobs:
           version="v$(node -p "require('./package.json').version")"
           [ "$TAG" = "$version" ] || { echo "tag $TAG does not match package.json ($version)"; exit 1; }
           git merge-base --is-ancestor HEAD origin/main || { echo "$TAG is not on main"; exit 1; }
+      # The release offers the same file as npm, and only if it holds what this tag holds.
+      - name: Get the package from npm and compare it with the tag
+        run: |
+          version="${TAG#v}"
+          mkdir -p "$RUNNER_TEMP/npm" "$RUNNER_TEMP/tag"
+          npm pack "tbound@$version" --pack-destination "$RUNNER_TEMP/npm" || { echo "publish tbound@$version to npm first"; exit 1; }
+          npm pack --pack-destination "$RUNNER_TEMP/tag"
+          for d in npm tag; do tar -xzf "$RUNNER_TEMP/$d/tbound-$version.tgz" -C "$RUNNER_TEMP/$d"; done
+          diff -r "$RUNNER_TEMP/npm/package" "$RUNNER_TEMP/tag/package" || { echo "npm has other files than $TAG"; exit 1; }
       - name: Write the notes
         run: |
           previous=$(git tag --list 'v*' --merged HEAD --sort=-v:refname | grep -vx "$TAG" | head -n 1 || true)
@@ -28,8 +37,15 @@ jobs:
             ${previous:+-f previous_tag_name="$previous"} --jq .body > "$RUNNER_TEMP/notes.md"
       - name: Create the release
         run: |
+          version="${TAG#v}"
+          {
+            printf 'Install: `pi install npm:tbound@%s` ([README](https://github.com/%s/blob/%s/README.md#installation-and-usage))\n' "$version" "$GITHUB_REPOSITORY" "$TAG"
+            printf 'On npm: https://www.npmjs.com/package/tbound/v/%s\n\n' "$version"
+            cat "$RUNNER_TEMP/notes.md"
+          } > "$RUNNER_TEMP/release.md"
+          case "$TAG" in *-*) kind=--prerelease ;; *) kind=--latest ;; esac # v0.1.0-alpha.2 is a test version
           gh release view "$TAG" >/dev/null 2>&1 ||
-            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+            gh release create "$TAG" "$RUNNER_TEMP/npm/tbound-$version.tgz" --verify-tag "$kind" --title "$TAG" --notes-file "$RUNNER_TEMP/release.md"
       - name: Add the notes to CHANGELOG.md
         run: |
           git checkout main
