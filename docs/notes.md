@@ -3,6 +3,13 @@
 Short decisions and behaviors, newest first. Written so they can be copied into the thesis files later.
 Each entry says what the code does today and where it is checked.
 
+## 2026-12-26: installed in the home folder, and Ubuntu 26.04
+
+- **Home folder.** `pi install` puts packages there, and the sandbox hides it, with its own helper `apply-seccomp`. Now commands may read the folder of that helper and nothing else of tbound. The folder names on the way to it become visible.
+- Thesis runs: nothing changes. The lab installs tbound outside the home folder, where the sandbox's command line is the same as before.
+- **Ubuntu 26.04** has a second AppArmor rule, only for `/usr/bin/bwrap`, so the `sysctl` from the old README is not enough. The README now gives tbound its own copy of `bwrap` with its own rule. This works on 24.04 too, and the block stays on for other programs.
+- Where: `src/core/sandbox.ts` (`HELPER`), README. Checked by the `sandbox` job in CI: it runs `tests/sandbox` from the home folder, after the README's steps for Ubuntu.
+
 ## 2026-12-25: fixes from a test on a fresh install
 
 - **On stays on.** `/new`, `/reload`, `/resume` and `/fork` load the extension again, and it started as off. The next prompt then ran on the real project. Now the state waits in the Pi process and the new instance takes it over, also a start that is still copying: same copy, same held-back changes, and a failed start still blocks the tools. A session that Pi opens again later is governed if the user left tbound on.

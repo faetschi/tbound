@@ -169,8 +169,7 @@ cd /opt/tbound && npm ci --omit=dev
 pi install /opt/tbound
 ```
 
-> [!IMPORTANT]
-> On Linux and WSL2, do not put tbound in your home folder. The sandbox hides that folder, so every command would fail with `apply-seccomp: No such file or directory`. This also rules out `pi install git:…` and `pi install npm:…` for now, because Pi puts packages there. Your own projects can stay in your home folder.
+Or without a clone, as a test version from npm. It must be `0.1.0-alpha.2` or newer, because `alpha.1` does not start on Linux: `pi install npm:tbound@alpha`.
 
 **4. Start Pi.** tbound is now loaded every time, but off until you turn it on. From then on it stays on, also after `/new`, `/reload` and when you open the session again, until `/tbound off`.
 
@@ -189,13 +188,27 @@ Continue with [First steps](#first-steps).
 
 **WSL2:** keep your project inside the WSL file system, not under `/mnt/c`.
 
-**Ubuntu 24.04 or newer:** Ubuntu blocks a kernel feature the sandbox needs, so commands fail with `bwrap: … Operation not permitted`. This lifts the block until the next restart:
+**Ubuntu 24.04 or newer:** Ubuntu blocks a kernel feature the sandbox needs, so `/tbound on` fails with `bwrap: … Operation not permitted` or `apply-seccomp: … Permission denied`. Give tbound its own copy of `bwrap`, and allow the feature for this copy only:
 
 ```bash
-sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+sudo install -D -m 755 /usr/bin/bwrap /usr/local/lib/tbound/bwrap
+sudo tee /etc/apparmor.d/tbound-bwrap >/dev/null <<'EOF'
+abi <abi/4.0>,
+include <tunables/global>
+profile tbound-bwrap /usr/local/lib/tbound/bwrap flags=(unconfined) {
+  userns,
+}
+EOF
+sudo apparmor_parser -r /etc/apparmor.d/tbound-bwrap
 ```
 
-It lowers a protection for the whole system. The [sandbox-runtime README](https://github.com/anthropic-experimental/sandbox-runtime#readme) names a narrower way, an AppArmor profile.
+Then add this to `~/.pi/agent/tbound.json`:
+
+```json
+{ "srt": { "bwrapPath": "/usr/local/lib/tbound/bwrap" } }
+```
+
+It stays after a restart. Repeat the first command after an update of `bubblewrap`: `apt` does not update the copy. Any program on your machine can use this copy to get around Ubuntu's block.
 
 ### First steps
 
