@@ -38,6 +38,10 @@ export async function initSandbox(paths: SessionPaths, policy: Policy): Promise<
   process.env.CLAUDE_CODE_TMPDIR = paths.tmpDir;
   if (policy.extraAllowWrite.length) moveSockets(join(dirname(paths.metaDir), "run"));
   await SandboxManager.initialize(sandboxConfig(paths, policy), undefined, true); // true: also report blocked file writes
+  // initialize() does not start a sandbox. Only a real command shows that the system allows one.
+  let out = "";
+  const probe = await runSandboxed("true", paths, policy, { onData: (c) => { out += c; } });
+  if (probe.exitCode !== 0) throw new Error(`the sandbox does not work on this system: ${out.trim() || `exit code ${probe.exitCode}`}`);
 }
 
 // sandbox-runtime keeps its sockets in the system's temp folder. If commands may write there, `rm -rf /tmp/*` would

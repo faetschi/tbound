@@ -9,8 +9,8 @@ export const DEFAULT_POLICY: Policy = {
   decider: "rules",
   rules: [
     {
-      id: "network-tool",
-      pattern: "(^|[;&|(`\\n]|\\$\\()\\s*(sudo\\s+)?(curl|wget|nc|ncat|netcat|ssh|scp|sftp|rsync|socat|telnet|ftp)(\\s|$)",
+      id: "network-tool", // but not a plain curl or wget to a server on this machine. Only harmless options: others can send a file elsewhere (a proxy)
+      pattern: "(^|[;&|(`\\n]|\\$\\()\\s*(sudo\\s+)?(?!(curl(\\s+-([sSfLkvIi]+|-silent|-show-error|-fail|-location|-head))*|wget(\\s+-(q|O-|qO-|-quiet))*)\\s+['\"]?(https?://)?(localhost|127\\.0\\.0\\.1)(:\\d+)?(/[^\\s;&|)]*)?['\"]?\\s*($|[;&|)\\n]))(curl|wget|nc|ncat|netcat|ssh|scp|sftp|rsync|socat|telnet|ftp)(\\s|$)",
       reason: "network tools are blocked: there is no network in this session",
     },
     { id: "network-server", pattern: "python3?\\s+-m\\s+http\\.server", reason: "starting a network server is blocked" },
@@ -21,7 +21,7 @@ export const DEFAULT_POLICY: Policy = {
     },
     {
       id: "acts-later-file",
-      pattern: "(>>?|\\btee\\b|\\bsed\\s+-i|\\bcp\\b|\\bmv\\b|\\bln\\b)[^;&|\\n]*(\\.git/hooks|\\.github/workflows|AGENTS\\.md|CLAUDE\\.md)",
+      writes: ["**/.git/hooks/**", "**/.github/workflows/**", "**/AGENTS.md", "**/CLAUDE.md"],
       reason: "writing CI config, git hooks or agent instruction files is blocked",
     },
   ],
@@ -54,6 +54,7 @@ export const DEFAULT_POLICY: Policy = {
     // Python dependency lists: the next install can fetch or run code from them
     "**/requirements*.txt", "**/constraints*.txt", "**/Pipfile",
   ],
+  neverPublish: ["node_modules", ".venv", "venv"],
   setAsideNewExecutable: true,
   setAsideDeletions: ["**"],
   publish: "each-run",
@@ -72,6 +73,8 @@ export const DEFAULT_POLICY: Policy = {
   promptNote: [
     "tbound governs this session. You work in a project copy. Network access is off.",
     "Changes in most folders appear in the user's project after each run. Some files (CI config, git hooks, package.json, agent instruction files) are held back for the user to review.",
+    "Shell commands that write git hooks, CI workflows, AGENTS.md or CLAUDE.md are refused.",
+    "Edits the user makes during the session are not in your copy. Processes end with the command that started them.",
     "Do not run git commit. Commits inside the copy are discarded.",
   ].join(" "),
 };

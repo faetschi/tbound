@@ -156,6 +156,8 @@ sudo apt install git bubblewrap socat ripgrep
 npm install -g @earendil-works/pi-coding-agent@1.4.0
 ```
 
+If this fails with `EACCES`, Node belongs to the system: run it again with `sudo`.
+
 Already have Pi? Check with `pi --version`. The command above replaces your version with 1.4.0, and `pi update` would move you off it again.
 
 **3. Install tbound** in `/opt/tbound` and add it to Pi:
@@ -170,7 +172,7 @@ pi install /opt/tbound
 > [!IMPORTANT]
 > On Linux and WSL2, do not put tbound in your home folder. The sandbox hides that folder, so every command would fail with `apply-seccomp: No such file or directory`. This also rules out `pi install git:…` and `pi install npm:…` for now, because Pi puts packages there. Your own projects can stay in your home folder.
 
-**4. Start Pi.** tbound is now loaded every time, but off until you turn it on.
+**4. Start Pi.** tbound is now loaded every time, but off until you turn it on. From then on it stays on, also after `/new`, `/reload` and when you open the session again, until `/tbound off`.
 
 ```bash
 cd "$(bash /opt/tbound/scripts/new-playground.sh)" && pi   # a new example project
@@ -234,12 +236,13 @@ Every default lives in `src/core/defaults.ts`. Change settings with `/tbound con
 |---|---|
 | `mode` | `full` (sandboxed copy and publish gate) or `check` (only check bash commands, which then run directly in your project: no sandbox, no review) |
 | `decider` | what checks each command: `rules`, `classifier` (a small AI model on OpenRouter), `composite` (rules, then the classifier) or `allow-all` |
-| `rules` | text rules: `{ id, reason }` plus either `pattern` (regex on the command) or `writes` (`outside-project` or `risky-files`). `reason` says in plain words what is not allowed: the model reads it on a denial, and the classifier gets all of them as its policy |
+| `rules` | text rules: `{ id, reason }` plus either `pattern` (regex on the command) or `writes` (`outside-project`, `risky-files`, or a list of globs that also hold outside the project, except in the temp folders). `reason` says in plain words what is not allowed: the model reads it on a denial, and the classifier gets all of them as its policy |
 | `addRules`, `removeRules` | add rules to the ones that apply so far, or switch some off by their `id`. Example below |
 | `classifier` | model, address, `apiKeyEnv` (name of the variable with your key), `threshold` (0 to 1, lower blocks more). Each command is sent to that provider. Without a clear answer the command is denied |
 | `tools` | the fixed tool list (`bash`, `read`, `write`, `edit`) |
 | `allowedPaths` | globs published to your project |
 | `riskyPaths` | globs always held back for review, and what a `risky-files` rule means |
+| `neverPublish` | names of folders that stay in the copy, because they only work where they were made (default: `node_modules`, `.venv`, `venv`) |
 | `setAsideNewExecutable`, `setAsideDeletions` | hold back new executables, and deletions matching these globs (default: every file. Empty: none) |
 | `publish` | `each-run` (after every agent run) or `end` (when Pi exits) |
 | `autoStart` | govern from the first prompt, without `/tbound on` (thesis and lab runs, print mode) |
@@ -297,7 +300,10 @@ The measured thesis runs do not use this file. They use the [lab runner](lab/REA
 
 ## Known limits
 
-- The agent does not see edits you make in your editor during a session: it works on the copy from session start. If you both change a file, the agent's version is held back, never written over yours unless you choose Apply in `/tbound review`.
+- The agent does not see edits you make in your editor during a session: it works on the copy from session start. If you both change a file, the agent's version is held back, never written over yours unless you choose Apply in `/tbound review`. `/tbound off`, then `/tbound on` takes a new copy.
+- The gate decides file by file. A published file can need one that is still held back, for example new code and its `package.json`. After a rename, the old file stays until you apply its deletion. The card says so.
+- Git works only when you start Pi in the main folder of the repository. In a subfolder or a linked worktree, `.git` is outside the copy. `/tbound on` says so.
+- A command's background processes end with it, so a server and the request to it must be in one command.
 - No network for commands, so `npm install` and `git push` fail inside the agent.
 - Your project is copied with its `.env` files, so the model can read the secrets in them. See [all known limits](docs/how-tbound-works.md#known-limits).
 - Agent commits stay in the copy, and tbound tells you when there are any. Commit yourself after the changes land.

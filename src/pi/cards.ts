@@ -13,7 +13,8 @@ export type View = {
   items?: string[]; // one line each, cut to MAX_ITEMS until the card is expanded
   details?: string[]; // only when expanded
 };
-export type Card = { text: string; view?: View };
+// on and copy are read back later from Pi's session file: what the user last chose, and the copy the chat talks about.
+export type Card = { text: string; view?: View; on?: boolean; copy?: string };
 
 // tbound's own mark on every card: a shield and its name, bold, on a solid teal badge. Pi's themes use no
 // background colour like it, so tbound's messages stand out from the chat at a glance.
@@ -58,9 +59,10 @@ export function deniedCard(command: string, d: Denial): Card {
   };
 }
 
-export function publishedCard(applied: string[], isDeleted: (path: string) => boolean): Card {
+export function publishedCard(applied: string[], isDeleted: (path: string) => boolean, someHeldBack = false): Card {
   const names = applied.map((p) => visible(p) + (isDeleted(p) ? " (deleted)" : ""));
-  return { text: `published to your project: ${names.join(", ")}`, view: { tone: "good", title: `Published to your project: ${count(applied.length, "file")}`, items: names } };
+  return { text: `published to your project: ${names.join(", ")}`, view: { tone: "good", title: `Published to your project: ${count(applied.length, "file")}`, items: names,
+    lines: someHeldBack ? ["They may not work until you apply what is held back: /tbound review"] : [] } };
 }
 
 export function heldBackCard(held: HeldBack[]): Card {

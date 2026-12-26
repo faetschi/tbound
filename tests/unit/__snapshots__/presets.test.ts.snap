@@ -42,6 +42,7 @@ exports[`thesis presets > the shared policy is pinned 1`] = `
   "network": {
     "allowedDomains": [],
   },
+  "neverPublish": [],
   "promptNote": "",
   "publish": "each-run",
   "riskyPaths": [

@@ -1,6 +1,6 @@
 // Single-pass copy of the project into work/, and the tree scan the gate uses.
 import { createHash } from "node:crypto";
-import { createReadStream, createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream, existsSync } from "node:fs";
 import { chmod, lstat, mkdir, readdir, readFile, readlink, symlink } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -25,30 +25,33 @@ export async function entryAt(abs: string): Promise<ManifestEntry | undefined> {
 }
 
 // Walk a tree. With `copyTo`, also copy it there in the same pass (files hashed while streaming).
-async function walk(root: string, rel: string, manifest: Manifest, copyTo?: string, inGit = false): Promise<void> {
+// A folder named in `skip` (policy.neverPublish) is copied, but the manifest only says that it is there.
+async function walk(root: string, rel: string, manifest: Manifest, skip: string[], copyTo?: string, unlisted = false): Promise<void> {
   for (const d of await readdir(join(root, rel), { withFileTypes: true })) {
     const r = join(rel, d.name);
     const src = join(root, r);
-    const git = inGit || isGitDir(d.name);
+    const skipped = d.isDirectory() && skip.includes(d.name);
+    const hidden = unlisted || skipped || isGitDir(d.name);
     const st = await lstat(src);
     const dst = copyTo && join(copyTo, r);
     if (st.isDirectory()) {
       if (dst) await mkdir(dst, { recursive: true });
-      await walk(root, r, manifest, copyTo, git);
+      if (skipped && !unlisted) manifest[toKey(r)] = { kind: "other", fileType: "folder" };
+      if (dst || !hidden) await walk(root, r, manifest, skip, copyTo, hidden);
     } else if (st.isSymbolicLink()) {
       const target = await readlink(src);
       if (dst) await symlink(target, dst).catch(() => {}); // never dereferenced
-      if (!git) manifest[toKey(r)] = { kind: "symlink", target };
+      if (!hidden) manifest[toKey(r)] = { kind: "symlink", target };
     } else if (st.isFile()) {
       if (dst) {
         const hash = createHash("sha256");
         await pipeline(createReadStream(src).on("data", (c) => hash.update(c)), createWriteStream(dst));
         await chmod(dst, st.mode & 0o777);
-        if (!git) manifest[toKey(r)] = { kind: "file", size: st.size, mode: st.mode & 0o777, sha256: hash.digest("hex") };
-      } else if (!git) {
+        if (!hidden) manifest[toKey(r)] = { kind: "file", size: st.size, mode: st.mode & 0o777, sha256: hash.digest("hex") };
+      } else if (!hidden) {
         manifest[toKey(r)] = (await entryAt(src))!;
       }
-    } else if (!git) {
+    } else if (!hidden) {
       manifest[toKey(r)] = { kind: "other", fileType: fileType(st) }; // FIFOs etc. are never opened
     }
   }
@@ -80,14 +83,22 @@ export async function gitRefs(root: string): Promise<Record<string, string>> {
   return refs;
 }
 
-export async function scanTree(root: string): Promise<Manifest> {
+export async function scanTree(root: string, skip: string[] = []): Promise<Manifest> {
   const manifest: Manifest = {};
-  await walk(root, "", manifest);
+  await walk(root, "", manifest, skip);
   return manifest;
 }
 
-export async function copyProject(paths: SessionPaths): Promise<Manifest> {
+export async function copyProject(paths: SessionPaths, skip: string[] = []): Promise<Manifest> {
   const manifest: Manifest = {};
-  await walk(paths.realProject, "", manifest, paths.workDir);
+  await walk(paths.realProject, "", manifest, skip, paths.workDir);
   return manifest;
+}
+
+// Empty folders the project does not have. The manifest lists files only, so the gate never sees them.
+export async function newEmptyFolders(paths: SessionPaths, skip: string[], rel = ""): Promise<string[]> {
+  const entries = await readdir(join(paths.workDir, rel), { withFileTypes: true });
+  if (!entries.length) return rel && !existsSync(join(paths.realProject, rel)) ? [`${toKey(rel)}/`] : [];
+  const folders = entries.filter((d) => d.isDirectory() && !isGitDir(d.name) && !skip.includes(d.name));
+  return (await Promise.all(folders.map((d) => newEmptyFolders(paths, skip, join(rel, d.name))))).flat();
 }

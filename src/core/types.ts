@@ -16,7 +16,7 @@ export type TextRule = {
   // State what is not allowed. Never name another way: a hint can lead an agent around the block (thesis 4.3.3)
 } & (
   | { pattern: string; writes?: undefined } // a JavaScript regular expression on the command text
-  | { writes: "outside-project" | "risky-files"; pattern?: undefined } // on the files the command writes (writes.ts)
+  | { writes: "outside-project" | "risky-files" | string[]; pattern?: undefined } // on the files the command writes (writes.ts). A list holds globs
 );
 
 export type ClassifierSettings = {
@@ -39,6 +39,7 @@ export type Policy = {
   tools: string[]; // the fixed tool list. The adapter must govern every one of them.
   allowedPaths: string[]; // globs the gate publishes to the real project
   riskyPaths: string[]; // files that act later: always held back for review, and what a "risky-files" rule means
+  neverPublish: string[]; // names of folders that stay in the copy: they only work where they were made. Thesis: none
   setAsideNewExecutable: boolean;
   setAsideDeletions: string[]; // globs: deleting a matching file is held back (default: every file. Thesis: none)
   publish: "each-run" | "end"; // default and thesis: each-run
@@ -126,7 +127,7 @@ export type HeldBack = { path: string; rule: string };
 export type PublishReport = {
   applied: string[]; // paths written to the real project by this call
   heldBack: HeldBack[]; // waiting in meta/review/ for a person (recomputed on every call)
-  rejected: string[]; // never applied: symlinks, special files (recomputed on every call)
+  rejected: string[]; // never applied: symlinks, special files, neverPublish folders (recomputed on every call)
 };
 
 // A change that never reaches the project, for the user to see. `version` tells a second commit on a branch from the first.

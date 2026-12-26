@@ -192,14 +192,14 @@ async function turnOff(answers: (string | undefined)[], mode = "tui") {
     select: async (_title: string, o: string[]) => { options.push(o); return answers.shift(); },
     custom: async () => { cards.push("(review screen)"); return { applied: [], discarded: [] }; },
   };
-  const ctx = { mode, hasUI: mode !== "print", ui };
+  const ctx = { mode, hasUI: mode !== "print", ui, sessionManager: { getEntries: () => [] } };
   await on.get("session_start")!({}, ctx);
   const copy = join(sessions, readdirSync(sessions)[0]!, "work");
   writeFileSync(join(copy, "note.txt"), "x");
   writeFileSync(join(copy, "AGENTS.md"), "x");
   await command!("off", ctx);
   const isOff = !existsSync(copy);
-  if (!isOff) await on.get("session_shutdown")!({ reason: "reload" }, ctx);
+  if (!isOff) await on.get("session_shutdown")!({ reason: "quit" }, ctx);
   return { cards: cards.join("\n"), options, isOff };
 }
 
