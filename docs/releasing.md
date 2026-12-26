@@ -67,7 +67,7 @@ npm publish --tag alpha
 npm dist-tag add tbound@0.1.0-alpha.2 latest   # the same version. Only until the first normal version
 ```
 
-npm gave `latest` to the first version ever published, and `pi install npm:tbound` takes `latest`. Without the last command, users would stay on `0.1.0-alpha.1`, which does not start on Linux.
+`pi install npm:tbound` takes the version tagged `latest`. Without the last command, users would get `0.1.0-alpha.1`, which does not start on Linux.
 
 npm never lets you use the same version twice. `files` in `package.json` lists what goes into the package. Check it with `npm pack --dry-run`.
 
