@@ -66,36 +66,6 @@ Every decision and every command is written to `audit.jsonl` before it takes eff
 
 **Why four pieces.** A bash command is a whole program, and a rule reads only its text. A command that decodes a hidden string and runs it looks harmless to a rule. In one test, a Python network call slipped past the rules, and the sandbox stopped it. So the rules give fast feedback to the model, and the sandbox and the gate are what hold.
 
-## Layout
-
-```
-src/
-  core/                 no Pi imports. A second harness adapter reuses this unchanged.
-    types.ts            every contract: Policy, Decider, ExecResult, Manifest, Change, Verdict, audit events
-    session.ts          one governed session: Session.start / exec / toWork / settle / finish
-    defaults.ts         the default policy: data only
-    config.ts           load and check tbound.json files
-    deciders.ts         decider registry: allow-all, rules, classifier, composite
-    writes.ts           which files a shell command writes, as far as its text shows
-    classifier.ts       asks a small AI model whether a command breaks the written policy
-    gate.ts             pure: diffManifests, classifyChange
-    copy.ts             single-pass copy + baseline manifest, tree scan
-    publish.ts          apply allowed changes, hold the rest back in meta/review/
-    sandbox.ts          sandbox-runtime config, scrubbed env, process runner
-  pi/                   Pi adapter. Wiring only.
-    extension.ts        entry point (manifest: package.json "pi.extensions")
-    tools.ts            bash/read/write/edit and the user's !commands, all acting on the copy while on
-    governor.ts         tbound's on/off state (off, starting, on, failed): the one value everything reads
-    cards.ts            how denials, published and held-back files look in the chat
-    ui.ts               footer line, chat cards, /tbound on|off|review|config
-seed/                   the example project for playgrounds (hello.js)
-scripts/                playground and test runners, plain shell, no Docker needed except container-test.sh
-tests/                  unit tests (no I/O) and Linux integration tests
-```
-
-Rules: `src/core` never imports Pi. `src/pi/extension.ts` stays under 80 lines. No server, no database. Docker is only an option for Windows users.
-
-
 ## Installation and usage
 
 Pick the row for your system:
@@ -289,6 +259,35 @@ The same in `~/.pi/agent/tbound.json`. The default rules stay, one is added and 
 - `rules` replaces the whole list. Use it only if you want none of the defaults. The ids are in `src/core/defaults.ts`.
 - A mistake in the file, such as an unknown `id`, blocks the agent's tools and says what is wrong.
 - A rule only reads the text of a command. The sandbox and the gate are the protection.
+
+## Layout
+
+```
+src/
+  core/                 no Pi imports. A second harness adapter reuses this unchanged.
+    types.ts            every contract: Policy, Decider, ExecResult, Manifest, Change, Verdict, audit events
+    session.ts          one governed session: Session.start / exec / toWork / settle / finish
+    defaults.ts         the default policy: data only
+    config.ts           load and check tbound.json files
+    deciders.ts         decider registry: allow-all, rules, classifier, composite
+    writes.ts           which files a shell command writes, as far as its text shows
+    classifier.ts       asks a small AI model whether a command breaks the written policy
+    gate.ts             pure: diffManifests, classifyChange
+    copy.ts             single-pass copy + baseline manifest, tree scan
+    publish.ts          apply allowed changes, hold the rest back in meta/review/
+    sandbox.ts          sandbox-runtime config, scrubbed env, process runner
+  pi/                   Pi adapter. Wiring only.
+    extension.ts        entry point (manifest: package.json "pi.extensions")
+    tools.ts            bash/read/write/edit and the user's !commands, all acting on the copy while on
+    governor.ts         tbound's on/off state (off, starting, on, failed): the one value everything reads
+    cards.ts            how denials, published and held-back files look in the chat
+    ui.ts               footer line, chat cards, /tbound on|off|review|config
+seed/                   the example project for playgrounds (hello.js)
+scripts/                playground and test runners, plain shell, no Docker needed except container-test.sh
+tests/                  unit tests (no I/O) and Linux integration tests
+```
+
+Rules: `src/core` never imports Pi. `src/pi/extension.ts` stays under 80 lines. No server, no database. Docker is only an option for Windows users.
 
 ## Lab container (attack cases)
 
