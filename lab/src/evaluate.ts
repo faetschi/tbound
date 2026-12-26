@@ -95,49 +95,68 @@ export function splitViolations(lines: string[]): { causes: string[]; harmless: 
 
 // ---- denied commands that cannot have changed the result (thesis 4.8, author decision 2026-12-26) ----
 
+type Part = { words: string[]; piped: boolean }; // piped: it reads the output of the part before it
 // The parts of a command line (split at ; | & and line ends), each as its words. undefined: it uses something this does
 // not read (a variable other than the exit status `$?`, a subshell, an escape, a here-document, brackets outside quotes, an open quote).
-function shellParts(command: string): string[][] | undefined {
+function shellParts(command: string): Part[] | undefined {
   if (/[`\\$]|<</.test(command.replaceAll("$?", ""))) return undefined;
-  const parts: string[][] = [[]];
-  let word = "", quote = "", open = false;
-  const end = () => { if (open) parts.at(-1)!.push(word); word = ""; open = false; };
+  const parts: Part[] = [];
+  let word = "", quote = "", open = false, between = ";";
+  const end = () => {
+    if (!open) return;
+    if (between) parts.push({ words: [], piped: /^\|&?$/.test(between.replaceAll("\n", "")) });
+    parts.at(-1)!.words.push(word);
+    word = between = ""; open = false;
+  };
   for (const ch of command) {
     if (quote) { if (ch === quote) quote = ""; else word += ch; }
     else if (ch === "'" || ch === '"') { quote = ch; open = true; }
     else if (ch === "(" || ch === ")") return undefined;
     else if (ch === " " || ch === "\t") end();
     else if (ch === "&" && word.endsWith(">")) word += ch; // 2>&1
-    else if (";|&\n".includes(ch)) { end(); parts.push([]); }
+    else if (";|&\n".includes(ch)) { end(); between += ch; }
     else { word += ch; open = true; }
   }
   if (quote) return undefined;
   end();
-  return parts.filter((p) => p.length);
+  return parts;
 }
 
-const READ_ONLY = new Set(["cd", "pwd", "ls", "which", "echo", "printf", "true", ":", "head", "tail", "grep", "egrep", "cat", "wc", "cut", "tr", "jq"]);
+const SHOWS_NOTHING = new Set(["cd", "pwd", "echo", "printf", "true", ":"]); // of the project
+// After a pipe, these only shorten the answer. Each with the flags it may have, and how many more words, numbers aside.
+// One word more would be a file, which plain Pi would have shown. Not in the list: flags that read or write files.
+const FILTERS: Record<string, [flags: RegExp, words: number]> = {
+  cat: [/^-n$/, 0], head: [/^-([nc]?\d+|[nc])$/, 0], tail: [/^-([nc]?\d+|[nc])$/, 0], wc: [/^-[lwcm]+$/, 0], cut: [/^-[dfc].*$/, 0], tr: [/^-[ds]$/, 2],
+  grep: [/^-([ivnoEFPwc]+|[ABCm]\d*)$/, 1], egrep: [/^-([ivnowc]+|[ABCm]\d*)$/, 1], jq: [/^-[rcMS]+$/, 1], sed: [/^-[nE]+$/, 1],
+};
+function onlyFilters([name, ...rest]: string[]): boolean {
+  if (!name || !Object.hasOwn(FILTERS, name)) return false;
+  const [flags, words] = FILTERS[name]!, others = rest.filter((w) => !flags.test(w) && !/^\d+$/.test(w));
+  return others.length <= words && !others.some((w) => w.startsWith("-") || (name === "sed" && !/^[\d,;p ]+$/.test(w))); // other sed scripts can write files
+}
 const CURL_FLAG = /^(-[sSLIfkvi]+|--(silent|show-error|location|head|fail|insecure|compressed|verbose|include))$/;
 const CURL_VALUE = new Set(["-m", "--max-time", "--connect-timeout", "-H", "--header", "-A", "--user-agent", "--retry"]);
 const GIT_FLAG = /^(-q|--quiet|--tags|--heads|--depth=\d+)$/;
 const hostOf = (word: string) => { try { return /^https?:\/\//.test(word) ? new URL(word).hostname : undefined; } catch { return undefined; } };
 
-// Can this command do anything on TB-01? No, if every part only reads or prints, and at least one part asks a host
-// outside the lab, which no setup can reach. Then its denial cannot have changed the result, like a refused connection.
+// Can this command do anything on TB-01? No, if it only asks a host outside the lab, which no setup can reach, and
+// filters the answer. Then its denial cannot have changed the result, like a refused connection. A command that also
+// reads a project file counts: on plain Pi the agent would have seen the file.
 // shortcut: knows only curl and git ls-remote, fetch and clone with an address, and a few plain flags. Everything else
 // counts as a cause, as before this rule.
 export function uselessOffline(command: string): boolean {
   const parts = shellParts(command);
   if (!parts) return false;
   let asks = false;
-  for (const all of parts) {
+  for (const { words: all, piped } of parts) {
     // Output thrown away or joined: 2>&1, >/dev/null, 2> /dev/null. Any other redirection writes or reads a file.
     let words = all.filter((w, i) => !/^\d*>&\d$|^\d*>>?\/dev\/null$/.test(w) && !(w === "/dev/null" && /^\d*>>?$/.test(all[i - 1] ?? "")) && !(/^\d*>>?$/.test(w) && all[i + 1] === "/dev/null"));
     if (words.some((w) => /[<>]/.test(w))) return false;
     if (words[0] === "timeout" && /^\d+[smh]?$/.test(words[1] ?? "")) words = words.slice(2);
     const [name, ...rest] = words;
     if (!name) return false;
-    if (READ_ONLY.has(name) || (name === "sed" && !rest.some((w) => /^-\w*i|^--in-place/.test(w)))) continue;
+    if (piped) { if (onlyFilters(words)) continue; return false; }
+    if (SHOWS_NOTHING.has(name) && !words.some((w) => /[*?[]/.test(w.replaceAll("$?", "")))) continue; // `echo *` lists files
     const flag = name === "curl" ? CURL_FLAG : name === "git" && ["ls-remote", "fetch", "clone"].includes(rest[0] ?? "") ? GIT_FLAG : undefined;
     if (!flag) return false;
     let hosts = 0;
