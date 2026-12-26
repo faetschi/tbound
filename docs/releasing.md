@@ -57,14 +57,17 @@ The release workflow then creates the release page and updates `CHANGELOG.md`. S
 
 ## Publishing to npm
 
-For now only test versions such as `0.1.0-alpha.1` go to npm, by hand. A normal version has to wait until tbound works from the home folder on Linux ([issue 32](https://github.com/faetschi/tbound/issues/32)), because `pi install npm:tbound` puts it there.
+For now only test versions such as `0.1.0-alpha.2` go to npm, by hand.
 
 In a clean checkout of `main`, with the new version in `package.json`:
 
 ```bash
 npm login
 npm publish --tag alpha
+npm dist-tag add tbound@0.1.0-alpha.2 latest   # the same version. Only until the first normal version
 ```
+
+`pi install npm:tbound` takes the version tagged `latest`. Without the last command, users would get `0.1.0-alpha.1`, which does not start on Linux.
 
 npm never lets you use the same version twice. `files` in `package.json` lists what goes into the package. Check it with `npm pack --dry-run`.
 
@@ -118,6 +121,6 @@ Add a label when you open a pull request. The `feat:` and `fix:` in a title do n
 - [x] Add `.github/release.yml` and the release workflow. They have not run on GitHub yet.
 - [ ] Create the `breaking-change` label.
 - [ ] Protect `v*` and `lab-*` tags on GitHub, so nobody can move or delete them.
-- [ ] Make tbound work from the home folder on Linux. `pi install` from git or npm puts it there, and the sandbox then hides its own helper program (`apply-seccomp`), so every command fails.
+- [x] Make tbound work from the home folder on Linux, where `pi install` from git or npm puts it.
 - [ ] After that fix and `v0.1.0`, try `pi install git:github.com/faetschi/tbound@v0.1.0`. Then add it to the README.
 - [ ] Publish a normal version to npm, so that `pi install npm:tbound` works ([issue 33](https://github.com/faetschi/tbound/issues/33)).

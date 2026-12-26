@@ -23,10 +23,8 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: sudo apt-get update && sudo apt-get install -y bubblewrap socat ripgrep
-      # Ubuntu's AppArmor rules block bubblewrap, or the second namespace that sandbox-runtime opens inside it.
-      - run: |
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          grep -ls bwrap /etc/apparmor.d/* | xargs -r sudo apparmor_parser -R
-      - run: sudo cp -r . /opt/tbound # not under the home folder: tbound hides that from commands, its own sandbox files too (issue 32)
+      - run: | # the README's steps for Ubuntu, so they stay correct. PATH instead of its bwrapPath setting
+          sed -n '/^sudo install -D/,/^sudo apparmor_parser/p' README.md | bash -ex
+          echo /usr/local/lib/tbound >> "$GITHUB_PATH"
+      # This checkout is in the home folder, which the sandbox hides, like a tbound that Pi installed from npm or git.
       - run: node --experimental-strip-types --test --test-concurrency=1 tests/sandbox/*.ts
-        working-directory: /opt/tbound
