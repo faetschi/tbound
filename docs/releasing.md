@@ -46,7 +46,8 @@ A release that fixes a security problem goes out as soon as the fix is tested. O
 
 1. Set the version in `package.json`. Set the version and date in `CITATION.cff`. Merge this into `main`.
 2. Run one live model test by hand. GitHub's checks cover the sandbox on Linux, but no model and no macOS.
-3. Tag that commit on `main` and push the tag.
+3. Publish that commit to npm (see "Publishing to npm").
+4. Tag the same commit on `main` and push the tag. Every version on npm gets a tag, also test versions.
 
 ```bash
 git tag -a v0.1.0 -m v0.1.0
@@ -99,8 +100,9 @@ Let GitHub write the changelog notes from the merged pull requests.
 A pushed `v*` tag starts `.github/workflows/release.yml`, which:
 
 1. Stops if the tag does not match the version in `package.json`, or is not on `main`.
-2. Creates the GitHub release with generated notes. The notes start at the previous `v*` tag, so lab tags are ignored.
-3. Adds the same notes to the top of `CHANGELOG.md` and commits it to `main`.
+2. Stops if the version is not on npm, or if npm has other files than the tag.
+3. Creates the GitHub release with the install command, a link to npm, the npm package as a file, and generated notes. A version such as `v0.1.0-alpha.2` is marked as a pre-release. The notes start at the previous `v*` tag, so lab tags are ignored.
+4. Adds the generated notes to the top of `CHANGELOG.md` and commits it to `main`.
 
 `.github/release.yml` sorts the notes by pull request label:
 
