@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import { homedir, constants } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { SandboxManager, type SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
 import type { ExecOptions, Policy, SessionPaths } from "./types.ts";
 
@@ -17,12 +18,16 @@ export function cleanEnv(paths: SessionPaths, policy: Policy): Record<string, st
   return { ...env, HOME: paths.tmpDir, TMPDIR: paths.tmpDir, ...policy.extraEnv };
 }
 
+// sandbox-runtime starts this helper inside the sandbox. Pi installs packages in the home folder, which is hidden there.
+const HELPER = fileURLToPath(new URL("../vendor/seccomp", import.meta.resolve("@anthropic-ai/sandbox-runtime")));
+
 export function sandboxConfig(paths: SessionPaths, policy: Policy): SandboxRuntimeConfig {
   return {
     ...(policy.srt as Partial<SandboxRuntimeConfig>),
     network: { allowedDomains: policy.network.allowedDomains, deniedDomains: [] },
     filesystem: {
       denyRead: [homedir(), paths.realProject, paths.metaDir, ...policy.extraDenyRead],
+      allowRead: [HELPER], // wins over denyRead
       allowWrite: [paths.workDir, paths.tmpDir, ...policy.extraAllowWrite],
       denyWrite: [],
     },
