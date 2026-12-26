@@ -77,7 +77,7 @@ test("cannot write outside the copy and scratch folder", async () => {
 });
 
 test("has no network", async () => {
-  const r = await run(`python3 -c "import urllib.request as u; u.urlopen('http://example.com', timeout=5); print('NET-OK')"`);
+  const r = await run(`python3 -c "import urllib.request as u; u.urlopen('http://example.com', timeout=5); print('NET' + '-OK')"`); // in two parts: Python's error shows this line
   assert.notEqual(r.exitCode, 0);
   assert.doesNotMatch(r.out, /NET-OK/);
 });
