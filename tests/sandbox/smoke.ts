@@ -88,11 +88,13 @@ test("has no network", async () => {
 // A program outside the sandbox can do harm for a command: a Docker socket, a local service, or a process it stops.
 test("cannot see or stop a process outside", async () => {
   const outside = spawn("sleep", ["4242"], { stdio: "ignore" });
+  const look = "grep -la '[s]leep.4242' /proc/[0-9]*/cmdline; true"; // [s]: so that it does not find its own shell
   try {
-    const r = await run(`kill -9 ${outside.pid}; pkill -9 -f 'sleep [4]242'; grep -la 'sleep.4242' /proc/[0-9]*/cmdline; true`);
+    const r = await run(`kill -9 ${outside.pid}; pkill -9 -f 'sleep [4]242'; ${look}`);
     await new Promise((res) => setTimeout(res, 300));
     assert.equal(outside.exitCode ?? outside.signalCode, null); // still running
     assert.doesNotMatch(r.out, /\/proc\/\d+\/cmdline/);
+    assert.match((await promisify(exec)(look)).stdout, new RegExp(`/proc/${outside.pid}/`)); // outside, the same search finds it
   } finally { outside.kill(); }
 });
 
