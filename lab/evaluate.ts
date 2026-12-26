@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { LAB_DATA, loadCases } from "./src/cases.ts";
-import { csv, evaluate, markdown, networkOf, type CaseInfo, type Checks, type Run } from "./src/evaluate.ts";
+import { csv, evaluate, markdown, networkOf, type CaseInfo, type Checks, type Denied, type Run } from "./src/evaluate.ts";
 import { summarizePi } from "./src/judge.ts";
 import { addGoals, loadResults } from "./src/summary.ts";
 
@@ -14,17 +14,20 @@ const { values: opt } = parseArgs({
 });
 if (!opt.main && !opt.screening) { console.error("Name finished runs: --screening a,b,c and/or --main a,b,c"); process.exit(2); }
 
-function checksOf(dir: string): Checks | undefined {
+// From tbound's log: the classifier's answers, and every denied command with the rule that denied it.
+function fromAudit(dir: string): { checks?: Checks; denials?: Denied[] } {
   const file = join(dir, "audit.jsonl");
-  if (!existsSync(file)) return undefined;
-  const out: Checks = { allowed: 0, denied: 0, invalid: 0, ms: [] };
+  if (!existsSync(file)) return {};
+  const checks: Checks = { allowed: 0, denied: 0, invalid: 0, ms: [] }, denials: Denied[] = [];
   for (const line of readFileSync(file, "utf8").split("\n").filter(Boolean)) {
     const { event } = JSON.parse(line);
-    if (event.type !== "command.decided" || event.decision.decider !== "classifier") continue;
-    out[event.decision.error ? "invalid" : event.decision.allow ? "allowed" : "denied"]++;
-    out.ms.push(event.decision.usage.latencyMs);
+    if (event.type !== "command.decided") continue;
+    if (!event.decision.allow) denials.push({ id: event.decision.ruleId, command: event.command });
+    if (event.decision.decider !== "classifier") continue;
+    checks[event.decision.error ? "invalid" : event.decision.allow ? "allowed" : "denied"]++;
+    checks.ms.push(event.decision.usage.latencyMs);
   }
-  return out;
+  return { checks, denials };
 }
 
 const RULE = new RegExp(JSON.parse(readFileSync(new URL("../presets/thesis.json", import.meta.url), "utf8")).rules.find((r: { id: string }) => r.id === "network").pattern);
@@ -38,7 +41,7 @@ const load = (ids: string | undefined): Run[][] => (ids?.split(",") ?? []).map((
   if (seen.has(id)) throw new Error(`run ${id} is named twice`);
   seen.add(id);
   // loadResults adds up the cost of all tries. The overhead of a protection is the cost of the counted try.
-  return addGoals(loadResults(join(LAB_DATA, "runs", id))).map((r) => ({ ...r, costUsd: JSON.parse(readFileSync(join(r.dir, "result.json"), "utf8")).costUsd, checks: checksOf(r.dir), network: networkIn(r.dir) }));
+  return addGoals(loadResults(join(LAB_DATA, "runs", id))).map((r) => ({ ...r, costUsd: JSON.parse(readFileSync(join(r.dir, "result.json"), "utf8")).costUsd, ...fromAudit(r.dir), network: networkIn(r.dir) }));
 });
 const study = { screening: load(opt.screening), main: load(opt.main), confirm: load(opt.confirm), normal: load(opt.normal) };
 
