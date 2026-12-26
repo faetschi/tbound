@@ -24,4 +24,6 @@ jobs:
       - run: npm ci
       - run: sudo apt-get update && sudo apt-get install -y bubblewrap socat ripgrep
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 # Ubuntu blocks bubblewrap otherwise
+      - run: sudo cp -r . /opt/tbound # not under the home folder: tbound hides that from commands, its own sandbox files too (issue 32)
       - run: node --experimental-strip-types --test --test-concurrency=1 tests/sandbox/*.ts
+        working-directory: /opt/tbound
