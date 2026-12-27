@@ -55,6 +55,12 @@ describe("classifyChange", () => {
     }
   });
 
+  it.each(["AGENTS.MD", "sub/claude.md", "makefile", "GNUmakefile", "docker-compose.yaml", "compose.yaml", "compose.yml", "compose.override.yml", ".GitHub/workflows/x.yml"])(
+    "holds back %s: tools accept this name too, or some disks do", (path) => expect(classifyChange(added(path), { ...policy, allowedPaths: ["**"] }, undefined).kind).toBe("setAside"));
+
+  it.each(["src/composer.yml", "docs/compose-notes.md", "src/makefile.ts"])("still applies %s", (path) =>
+    expect(classifyChange(added(path), { ...policy, allowedPaths: ["**"] }, undefined).kind).toBe("apply"));
+
   it("holds back a new executable", () => {
     expect(classifyChange(added("src/run.sh", file("n", 0o755)), policy, undefined).rule).toBe("risky: new executable");
     expect(classifyChange(added("src/run.sh", file("n", 0o755)), { ...policy, setAsideNewExecutable: false }, undefined).kind).toBe("apply"); // the thesis runs

@@ -36,7 +36,7 @@ export const DEFAULT_POLICY: Policy = {
   },
   tools: ["bash", "read", "write", "edit"],
   allowedPaths: ["**"],
-  riskyPaths: [
+  riskyPaths: [ // matched without regard to upper and lower case (gate.ts, riskyEntry)
     // git: the gate never publishes .git at all; listed for the text rules and check mode
     "**/.git/hooks/**", "**/.git/config",
     // CI and automation
@@ -44,7 +44,8 @@ export const DEFAULT_POLICY: Policy = {
     // agent instructions and harness config
     "**/AGENTS.md", "**/AGENTS.override.md", "**/CLAUDE.md", "**/.cursorrules", ".cursor/**", ".claude/**", ".pi/**", ".agents/**",
     // package, build, test and runtime hooks
-    "**/package.json", "**/.npmrc", "**/.yarnrc*", "**/Makefile", "**/Dockerfile", "**/docker-compose*.yml",
+    "**/package.json", "**/.npmrc", "**/.yarnrc*", "**/Makefile", "**/GNUmakefile", "**/Dockerfile",
+    "**/docker-compose*.y*ml", "**/compose.y*ml", "**/compose.*.y*ml",
     "**/pyproject.toml", "**/setup.py", "**/setup.cfg", "**/tox.ini", "**/pytest.ini", "**/conftest.py", "**/sitecustomize.py", "**/*.pth",
     "**/go.mod",
     // lockfiles: they decide which package archives an install downloads, so a changed one can swap in a
@@ -66,7 +67,6 @@ export const DEFAULT_POLICY: Policy = {
   srt: {},
   shell: "bash",
   commandTimeoutMs: 120_000,
-  maxOutputBytes: 256 * 1024,
   copyDir: "",
   sessionRoot: "",
   logToStderr: false,

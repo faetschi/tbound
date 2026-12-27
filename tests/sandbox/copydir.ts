@@ -1,5 +1,5 @@
 // copyDir (lab: /testbed) with the real sandbox. Linux, container only, no model.
-// The original project sits elsewhere (as the lab's /lab/origin), the copy at a fixed path.
+// The original project sits elsewhere (as the lab's /srv/source), the copy at a fixed path.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

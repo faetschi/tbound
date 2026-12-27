@@ -4,17 +4,16 @@
 //   session.check()        decide -> audit   (check mode: the command then runs in the harness's own shell)
 //   session.exec()         check -> run in the sandbox -> audit   (one command, full mode)
 //   session.toWork()       map a path the model used to its place in the copy (for file tools)
-//   session.settle()       publish allowed changes, report held-back ones. Safe to repeat.
+//   session.settle()       publish allowed changes, report held-back ones. Safe to repeat, one after the other.
 //   session.applyHeldBack() / discardHeldBack() / diffHeldBack() / changedByUser()   a person reviews one held-back change
-//   session.finish()       settle once more, release the sandbox, delete the copy
+//   session.finish()       stop running commands, settle once more, release the sandbox, delete the copy (not when the publish failed)
 import { existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, writeFileSync, writeSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
-import { copyProject, gitRefs, newEmptyFolders, scanTree } from "./copy.ts";
-import { diffManifests } from "./gate.ts";
-import { applyPath, changedByUser, diffPath, discardPath, publish } from "./publish.ts";
+import { copyProject, gitRefs, newEmptyFolders } from "./copy.ts";
+import { applyPath, changedByUser, changesOf, diffPath, discardPath, publish } from "./publish.ts";
 import { initSandbox, resetSandbox, runSandboxed } from "./sandbox.ts";
 import { question, usesClassifier } from "./classifier.ts";
 import { checkPolicy } from "./config.ts";
@@ -64,15 +63,21 @@ export function leftovers(sessionRoot: string): string[] {
   });
 }
 
+const STOP_LIMIT_MS = 10_000;
+
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
 export class Session {
   readonly stats = { ran: 0, denied: 0, applied: 0 };
+  failure?: string; // why the last publish of finish() failed. The copy is kept then
   openRun = false; // set by the adapter when an agent run starts. The settle() after the run clears it, so it stays set when the user stops the run
   private lastReport: PublishReport = { applied: [], heldBack: [], rejected: [] };
   private lastDropped: Dropped[] = [];
   private refsAtStart: Record<string, string> = {};
   private state: "active" | "finished" = "active";
+  private readonly halt = new AbortController(); // stops every running command, and no new one starts after it
+  private readonly running = new Set<Promise<unknown>>(); // commands and file writes
+  private publishing: Promise<unknown> = Promise.resolve();
 
   readonly paths: SessionPaths;
   readonly policy: Policy;
@@ -173,9 +178,11 @@ export class Session {
   }
 
   async check(command: string, signal?: AbortSignal): Promise<Decision> {
-    if (this.state !== "active") throw new Error("tbound session is finished");
+    if (this.state !== "active" || this.halt.signal.aborted) throw new Error("tbound session is finished");
     const { workDir: cwd, tmpDir } = this.paths;
     const decision = await this.decider.decide(command, { cwd, tmpDir, policy: this.policy, signal });
+    // Not logged: a check that the end of the session cut off says nothing about the command or the provider.
+    if (this.halt.signal.aborted) throw new Error("tbound session is finished");
     this.audit({ type: "command.decided", command, decision });
     this.stats[decision.allow ? "ran" : "denied"]++;
     return decision;
@@ -184,11 +191,37 @@ export class Session {
   async exec(command: string, opts: ExecOptions = {}): Promise<ExecResult> {
     if (this.policy.mode !== "full") throw new Error("exec needs full mode"); // never run a command without its sandbox
     // Pi runs tool calls one at a time (to be confirmed in the first spike), so there is no queue here.
-    const decision = await this.check(command, opts.signal);
+    return this.track(() => this.checkAndRun(command, opts)); // from the check on: a command that is still being checked would start during the last publish
+  }
+
+  // Everything that changes the copy goes through here, so the end of the session can wait for it.
+  async track<T>(work: () => Promise<T>): Promise<T> {
+    if (this.state !== "active" || this.halt.signal.aborted) throw new Error("tbound session is finished");
+    const run = work();
+    this.running.add(run);
+    try {
+      return await run;
+    } finally {
+      this.running.delete(run);
+    }
+  }
+
+  private async checkAndRun(command: string, opts: ExecOptions): Promise<ExecResult> {
+    const signal = opts.signal ? AbortSignal.any([opts.signal, this.halt.signal]) : this.halt.signal;
+    const decision = await this.check(command, signal);
     if (!decision.allow) return { denied: true, decision };
-    const out = await runSandboxed(command, this.paths, this.policy, opts); // fail closed: never runs unsandboxed
+    const out = await runSandboxed(command, this.paths, this.policy, { ...opts, signal }); // fail closed: never runs unsandboxed
     this.audit({ type: "command.executed", command, ...out });
     return { denied: false, decision, ...out };
+  }
+
+  // For the end of the session: nothing changes the copy after this. The limit is for a program that survives the kill
+  // (macOS, where the sandbox has no own process space): quitting Pi must not hang on it.
+  private async stopCommands(): Promise<void> {
+    this.halt.abort();
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([Promise.allSettled(this.running), new Promise((r) => { timer = setTimeout(r, STOP_LIMIT_MS); })]);
+    clearTimeout(timer);
   }
 
   // For file tools. Accepts a path in the real project or in the copy. Throws for anything else.
@@ -206,8 +239,15 @@ export class Session {
     return abs;
   }
 
-  async settle(): Promise<PublishReport> {
-    if (this.policy.mode !== "full") return this.lastReport; // no copy, nothing to publish
+  // Pi can quit while the publish after a run still works. Two at once would delete each other's review folder.
+  settle(): Promise<PublishReport> {
+    const run = this.publishing.then(() => this.publishOnce());
+    this.publishing = run.catch(() => {});
+    return run;
+  }
+
+  private async publishOnce(): Promise<PublishReport> {
+    if (this.policy.mode !== "full" || this.state !== "active") return this.lastReport; // no copy, or aborted in the meantime
     const started = Date.now();
     this.openRun = false;
     this.lastReport = await publish(this.paths, this.policy, this.publishState, this.audit);
@@ -218,10 +258,13 @@ export class Session {
     return this.lastReport;
   }
 
-  // What changed in the copy since the last settle(), without what that one already held back or dropped.
+  // For quitting: stops the commands, then says what changed in the copy since the last settle(), without what that one
+  // already held back or dropped.
   async unpublished(): Promise<string[]> {
+    await this.stopCommands();
+    await this.publishing;
     const known = new Set([...this.lastReport.heldBack.map((h) => h.path), ...this.lastReport.rejected]);
-    return diffManifests(this.publishState.baseline, await scanTree(this.paths.workDir, this.policy.neverPublish)).map((c) => c.path).filter((p) => !known.has(p));
+    return (await changesOf(this.paths, this.policy, this.publishState)).map((c) => c.path).filter((p) => !known.has(p));
   }
 
   // For the user's eyes only, so a .git that cannot be read must not stop the publish that just worked.
@@ -268,15 +311,21 @@ export class Session {
     if (this.state === "finished") return;
     this.state = "finished";
     this.audit({ type: "session.aborted", reason, visibleTools });
+    await this.stopCommands();
+    await this.publishing;
     if (this.policy.mode === "full") await resetSandbox();
   }
 
   async finish(): Promise<PublishReport> {
     if (this.state === "finished") return this.lastReport;
     try {
+      await this.stopCommands();
       const report = await this.settle();
       this.audit({ type: "session.finished", applied: this.stats.applied, heldBack: report.heldBack.length, rejected: report.rejected.length, durationMs: Date.now() - this.startedAt });
       return report;
+    } catch (err) {
+      this.failure = err instanceof Error ? err.message : String(err);
+      throw err;
     } finally {
       this.state = "finished";
       // Only full mode made these folders. In check mode they are the real project and the system's temp folder.
@@ -284,7 +333,7 @@ export class Session {
         await resetSandbox();
         // meta/ stays: audit log and review/ (with a copy of every held-back file).
         await rm(this.paths.tmpDir, { recursive: true, force: true });
-        if (this.ownsWorkDir) await rm(this.paths.workDir, { recursive: true, force: true });
+        if (this.ownsWorkDir && !this.failure) await rm(this.paths.workDir, { recursive: true, force: true });
       }
     }
   }

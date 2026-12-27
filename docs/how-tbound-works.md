@@ -51,7 +51,7 @@ Pi starts normally, with tbound loaded but off.
 | `/tbound config` | Settings menu, effective at the next `on` |
 | `/new`, `/reload`, `/resume`, `/fork` | tbound stays on, with the same copy and held changes. If it was off, `/new`, `/reload` and `/fork` keep it off |
 | `Esc` | Stops the run. Its changes are published after the next finished run or by `/tbound off`. If you quit Pi first, or during a run, they stay in the copy, and the terminal names them |
-| `/tbound off` | Publishes a last time and gives Pi its own tools back |
+| `/tbound off` | Publishes a last time and gives Pi its own tools back. A run that still works is stopped first, like `Esc` |
 | `!command` | Your own command goes through the same rules and sandbox |
 
 ## What `main` has <TODO add release tag>
@@ -61,7 +61,7 @@ Pi starts normally, with tbound loaded but off.
 | Fixed tool list | Only `bash`, `read`, `write`, `edit` are active, and each must be tbound's own | At `/tbound on`, checked again before each run and tool call |
 | Text rules | Deny commands that match 4 patterns: network tools, starting a web server, secret files in your home folder, files that act later. You can add rules or switch some off with `/tbound config`. A setting can allow all commands instead | Before a `bash` command |
 | Project copy and clean environment | The model works on a copy, and your keys are not passed in | The whole session |
-| OS sandbox | Limits reading, writing and network, plus run time and output size | While a command runs |
+| OS sandbox | Limits reading, writing and network, plus run time | While a command runs |
 | Publish gate and review | Decides what reaches your project. You decide on held files | After each agent run, or only at the end |
 | Classifier (off by default) | A small AI model judges each command against the written rules | Before a `bash` command |
 

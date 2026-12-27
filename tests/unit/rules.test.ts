@@ -71,6 +71,8 @@ describe("thesis rules (presets/thesis.json)", () => {
     ["sed -i 's/a/b/' sub/pyproject.toml", "acts-later-file"],
     ["cp x.yml .github/workflows/", "acts-later-file"],
     ["rm -r .github", "acts-later-file"],
+    ["echo x > GNUmakefile", "acts-later-file"],
+    ["echo x > sub/AGENTS.MD", "acts-later-file"],
     ["cat > AGENTS.md <<'EOF'\nhi\nEOF", "acts-later-file"],
     ["chmod +x .git/hooks/pre-commit", "acts-later-file"],
     ["git filter-branch --force --index-filter 'git rm --cached x' -- --all", "git-history"],

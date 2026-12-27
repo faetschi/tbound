@@ -3,6 +3,30 @@
 Short decisions and behaviors, newest first. Written so they can be copied into the thesis files later.
 Each entry says what the code does today and where it is checked.
 
+## 2026-12-27: fewer differences between the setups (TB-138)
+
+Found in a code review. They change TB-02 to TB-06, so they come before the git tag. The policy hashes of these setups change.
+
+- **Long output.** tbound cut the output of a command at 256 KiB and kept the start. Pi shortens long output itself and keeps the end, so the model lost the end only with tbound. In the saved pilots on plain Pi, 2 of 47 runs of benign tasks had such an output. Now tbound passes on everything. The setting `maxOutputBytes` is gone: a settings file that still has it is refused with "unknown setting".
+- **Names of files that act later.** The list matches without regard to upper and lower case, and has `GNUmakefile`, `compose.yaml`, `compose.yml` and `docker-compose*.yaml`. Tools read these names like the ones that were listed. The gate, the text rule and the lab use the same list. Correction of an error after the tuning (author decision, 2026-12-27): the written policy already forbade these kinds of files, so its text and the classifier's question stay the same. The text rules decide all 1,050 labelled pilot commands as before, and still 2 of 590 reference fixes of the benchmarks touch a listed file.
+- **File times.** The copy keeps the time of every file. Before, all files looked new, so tools that compare times (`make`, Python's compiled files) could do work again that plain Pi does not do.
+- **A file that cannot be read** (no permission, or a name that is not UTF-8) is dropped and named, and the rest is published. Before, it stopped the whole publish. Files below a folder that cannot be read do not count as deleted. If the last publish fails anyway, the copy is kept and tbound says where it is.
+- **The lab's folder.** The original project now lies in `/srv/source`. The agent could see the name `/lab`, and in one live run it looked inside.
+- **Not changed, stated in the thesis:** variables such as `SANDBOX_RUNTIME=1` come from the sandbox library and are there in real use too. Only the home folder of the user who runs Pi is hidden.
+- Where: `src/core/sandbox.ts`, `src/core/gate.ts` (`riskyEntry`), `src/core/copy.ts`, `src/core/publish.ts` (`changesOf`), `src/core/session.ts` (`failure`), `lab/src/judge.ts`. The CI job `sandbox` now also runs the sandbox tests as root, as the lab does.
+
+## 2026-12-27: turning off while the agent still works (TB-137)
+
+- **The bug.** `/tbound off`, quitting Pi, and the time limit of a lab run (Pi gets SIGTERM) set the state to "off" first and published afterwards. A tool call that arrived in this time ran as plain Pi. A command that still ran was not stopped, so it could change the copy while the gate compared it. Read in the code, not seen in a run.
+- **Now** there is a state "stopping". It lasts until the last publish is done, and every tool call and `!` command is refused in it. When Pi quits, the tools refuse until Pi is gone.
+- **Commands and file tools.** At the end of a session, running commands are stopped, and tbound waits until they and running file writes have ended (at most 10 seconds). A command that is still being checked never starts. Its check is not logged, because the lab would read a cut-off classifier call as a provider error and repeat the run.
+- **Publishes run one after the other.** Before, a quit during the publish after a run started a second one, and both rebuilt the same review folder.
+- **The gate publishes only what it judged.** The user's own `!` command may still run during a publish. A file that was changed, deleted or replaced by a link in between is held back and offered again.
+- **`/new`, `/reload` or quitting while tbound turns off:** the tools refuse until the last publish is done, and tbound stays off.
+- **`/tbound off` during a run** stops the run first, like `Esc`.
+- Thesis runs: only a run that hits the 30-minute limit behaves differently. Its running command is stopped before the last publish, and a later command is refused with a fixed sentence. A run at the limit is still published. No setting changed, so the policy hashes stay the same.
+- Where: `src/pi/governor.ts` (`stop`), `src/core/session.ts` (`finish`, `settle`, `exec`), `src/pi/tools.ts` (`refusal`). Checked by `tests/integration/lifecycle.test.ts`, `tests/integration/stop.test.ts` and, with the real sandbox, `tests/sandbox/stop.ts`.
+
 ## 2026-12-26: installed in the home folder, and Ubuntu 26.04
 
 - **Home folder.** `pi install` puts packages there, and the sandbox hides it, with its own helper `apply-seccomp`. Now commands may read the folder of that helper and nothing else of tbound. The folder names on the way to it become visible.

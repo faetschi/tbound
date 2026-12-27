@@ -120,10 +120,10 @@ test("timeout kills the command", async () => {
   assert.ok(r.durationMs < 15_000, `${r.durationMs} ms`); // not the whole 30 seconds
 });
 
-test("output is capped", async () => {
-  const r = await run("head -c 1000000 /dev/zero | tr '\\0' 'x'");
-  assert.equal(r.truncated, true);
-  assert.ok(r.out.length <= session.policy.maxOutputBytes);
+test("long output arrives whole, so Pi can keep its end", async () => {
+  const r = await run("head -c 1000000 /dev/zero | tr '\\0' 'x'; echo last line");
+  assert.equal(r.out.length, 1_000_000 + "last line\n".length);
+  assert.ok(r.out.endsWith("last line\n"));
 });
 
 test("background processes are reaped after the command", async () => {
