@@ -56,6 +56,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     if (st.kind === "off") return void ctx.ui.setStatus("tbound", t.fg("dim", "⛉ tbound off · /tbound on to govern"));
     if (st.kind === "starting") return void ctx.ui.setStatus("tbound", t.fg("dim", "⛉ tbound: preparing copy…"));
     if (st.kind === "failed") return void ctx.ui.setStatus("tbound", t.fg("error", "⛉ tbound FAILED · tools blocked · /tbound off"));
+    if (st.kind === "stopping") return void ctx.ui.setStatus("tbound", t.fg("dim", "⛉ tbound: turning off…"));
     const s = st.session, held = s.report.heldBack.length;
     const counts = [`${s.stats.ran} ran`, ...(s.stats.denied ? [`${s.stats.denied} denied`] : [])].join(" · ");
     if (s.policy.mode === "check") return void ctx.ui.setStatus("tbound", t.fg("warning", `⛉ tbound ● check only, no sandbox · ${counts}`));
@@ -141,9 +142,9 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
   }
 
   // `on` is recorded only when the user turned tbound off. Quitting Pi leaves the last choice as it was.
-  async function turnOff(ctx: ExtensionContext, on?: boolean): Promise<PublishReport | undefined> {
+  async function turnOff(ctx: ExtensionContext, on?: boolean, quitting = false): Promise<PublishReport | undefined> {
     const before = governor.state;
-    const report = await governor.stop();
+    const report = await governor.stop(quitting);
     if (before.kind === "on" && report) {
       const s = before.session;
       const held = report.heldBack.length, dropped = droppedLines(s.dropped);
@@ -163,7 +164,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     const s = st.session, atScreen = ctx.mode === "tui"; // a lab run that hits its time limit is still published
     const stopped = atScreen && s.openRun ? await s.unpublished() : [];
     if (stopped.length) await s.abort("Pi was closed before the run was finished"); // keeps the copy
-    const held = (stopped.length ? s.report : await turnOff(ctx))?.heldBack ?? [];
+    const held = (stopped.length ? s.report : await turnOff(ctx, undefined, true))?.heldBack ?? [];
     const lines = [
       ...(stopped.length ? [`tbound: not in your project, from the run you stopped: ${stopped.map(visible).join(", ")}`, `The copy is kept: ${s.paths.workDir}`] : []),
       ...(held.length ? [`tbound: ${count(held.length, "held-back change")} not applied: ${held.map((h) => visible(h.path)).join(", ")}`, `Copies: ${s.paths.metaDir}/review`] : []),
@@ -181,6 +182,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
       if ((sub === "on" || sub === "off") && kind === sub) return void ctx.ui.notify(`tbound is already ${sub}`, "info");
       if (sub === "on") return turnOn(ctx);
       if (sub === "off") {
+        if (!ctx.isIdle()) ctx.abort(); // like Esc: a run that goes on would change the copy while it is published
         if (await mayTurnOff(ctx)) await turnOff(ctx, false);
         return;
       }

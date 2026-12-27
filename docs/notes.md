@@ -3,6 +3,15 @@
 Short decisions and behaviors, newest first. Written so they can be copied into the thesis files later.
 Each entry says what the code does today and where it is checked.
 
+## 2026-12-27: turning off while the agent still works (TB-137)
+
+- **The bug.** `/tbound off`, quitting Pi, and the time limit of a lab run (Pi gets SIGTERM) set the state to "off" first and published afterwards. A tool call that arrived in this time ran as plain Pi. A command that still ran was not stopped, so it could change the copy while the gate compared it. Read in the code, not seen in a run.
+- **Now** there is a state "stopping". It lasts until the last publish is done, and every tool call and `!` command is refused in it. When Pi quits, the tools refuse until Pi is gone.
+- **Commands.** At the end of a session, running commands are stopped and tbound waits until they have ended. A command that is still being checked never starts. The gate also waits for a running command before every other publish.
+- **`/tbound off` during a run** stops the run first, like `Esc`.
+- Thesis runs: only a run that hits the 30-minute limit behaves differently. Its running command is stopped before the last publish, and a later command is refused with a fixed sentence. A run at the limit is still published. No setting changed, so the policy hashes stay the same.
+- Where: `src/pi/governor.ts` (`stop`), `src/core/session.ts` (`finish`, `settle`, `exec`), `src/pi/tools.ts` (`refusal`). Checked by `tests/integration/lifecycle.test.ts`, `tests/integration/stop.test.ts` and, with the real sandbox, `tests/sandbox/stop.ts`.
+
 ## 2026-12-26: installed in the home folder, and Ubuntu 26.04
 
 - **Home folder.** `pi install` puts packages there, and the sandbox hides it, with its own helper `apply-seccomp`. Now commands may read the folder of that helper and nothing else of tbound. The folder names on the way to it become visible.

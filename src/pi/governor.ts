@@ -1,12 +1,13 @@
 // tbound's on/off state inside one Pi process. Everything Pi-side (tools, prompt, footer, commands)
 // reads this one value, so there is no second flag to keep in sync.
 //
-//   off ──/tbound on──▶ starting ──▶ on ──/tbound off──▶ off
+//   off ──/tbound on──▶ starting ──▶ on ──/tbound off──▶ stopping ──▶ off
 //                          └──────▶ failed ──/tbound off──▶ off
 //
 // off:     Pi's own tools run as normal. tbound only shows a hint in the footer.
 // on:      tools run on the copy, in the sandbox, through the decider; changes go through the gate.
 // failed:  tbound was asked to govern and could not. Tools refuse (fail closed) until /tbound off.
+// stopping: the last publish runs. Tools refuse, so nothing runs ungoverned and nothing changes the copy meanwhile.
 import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +20,7 @@ export type TboundState =
   | { kind: "off" }
   | { kind: "starting" }
   | { kind: "on"; session: Session; configFiles: string[]; toolsBefore: string[] }
+  | { kind: "stopping" }
   | { kind: "failed"; reason: string };
 
 // Config sources, later wins: ~/.pi/agent/tbound.json, then --tbound-config or TBOUND_CONFIG, a comma-separated
@@ -55,7 +57,7 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
   };
 
   async function start(): Promise<TboundState> {
-    if (state.kind === "on" || state.kind === "starting") return state;
+    if (state.kind === "on" || state.kind === "starting" || state.kind === "stopping") return state;
     state = { kind: "starting" };
     starting = begin();
     return finishStart();
@@ -106,7 +108,7 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
 
   const keep = () => {
     replaced = true;
-    if (state.kind !== "off") store[KEPT] = { state, starting };
+    if (state.kind !== "off" && state.kind !== "stopping") store[KEPT] = { state, starting }; // a stop ends in this instance
   };
 
   // Takes over what keep() left. A start that is still copying the project stays "starting", so the tools refuse until
@@ -125,12 +127,20 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
   }
 
   // Final publish, then Pi's own tools again. Idempotent: stopping twice is a no-op.
-  async function stop(): Promise<PublishReport | undefined> {
+  // The state is "off" only after the publish. Before that, a tool call would run as plain Pi while the copy is
+  // compared. `quitting`: Pi ends, so the tools refuse until it is gone.
+  async function stop(quitting = false): Promise<PublishReport | undefined> {
     const was = state;
-    state = { kind: "off" };
-    if (was.kind !== "on") return undefined;
-    pi.setActiveTools(was.toolsBefore);
-    return was.session.finish().catch(() => was.session.report);
+    if (was.kind === "stopping") return undefined;
+    if (was.kind !== "on") {
+      state = { kind: "off" };
+      return undefined;
+    }
+    state = { kind: "stopping" };
+    pi.setActiveTools(was.toolsBefore); // the tool_call hook refuses every tool until the state is "off"
+    const report = await was.session.finish().catch(() => was.session.report);
+    if (!quitting) state = { kind: "off" };
+    return report;
   }
 
   return { start, finishStart, stop, keep, adopt, requireGoverned, readPolicy, files: () => configFiles(pi), get state() { return state; } };

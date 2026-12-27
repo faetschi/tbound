@@ -38,7 +38,7 @@ afterEach(() => { process.chdir(cwd); vi.unstubAllEnvs(); rmSync(root, { recursi
 
 async function turnOn(settings = {}) {
   writeFileSync(join(root, "agent", "tbound.json"), JSON.stringify({ sessionRoot: join(root, "sessions"), ...settings }));
-  const on = new Map<string, (event: object, ctx: object) => Promise<any>>(), ctx = { hasUI: false, mode: "print", ui: { notify() {} }, sessionManager: { getEntries: () => [] } };
+  const on = new Map<string, (event: object, ctx: object) => Promise<any>>(), ctx = { hasUI: false, mode: "print", ui: { notify() {} }, sessionManager: { getEntries: () => [] }, isIdle: () => true, abort() {} };
   tools = new Map();
   tbound({
     appendEntry() {}, on: (name: string, f: never) => on.set(name, f), getFlag: () => undefined, registerFlag() {}, registerEntryRenderer() {},

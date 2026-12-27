@@ -91,6 +91,7 @@ export async function runSandboxed(command: string, paths: SessionPaths, policy:
   }
 
   return new Promise((resolve, reject) => {
+    if (opts.signal?.aborted) return reject(new Error("aborted")); // stopped while the sandbox was prepared: the listener below would never fire
     // detached: the command gets its own process group, so background children die with it.
     const child = spawn(policy.shell, ["-c", wrapped], { cwd: paths.workDir, env: cleanEnv(paths, policy), detached: true, stdio: ["ignore", "pipe", "pipe"] });
     let bytes = 0, truncated = false, timedOut = false;
