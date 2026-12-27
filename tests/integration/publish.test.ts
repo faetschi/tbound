@@ -1,7 +1,7 @@
 // Copy and publish on real temp folders. No sandbox involved, so this runs on any OS.
 import { execFileSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, open, readdir, readFile, readlink, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -136,6 +136,14 @@ describe("copy and publish", () => {
     expect(await readdir(join(paths.realProject, "src"))).toEqual(["a.ts"]);
     race.before = undefined;
     expect((await publish(paths, policy, state, audit)).applied).toEqual(["src/a.ts"]); // offered again
+  });
+
+  it("a file that is deleted after the gate judged its edit is no deletion", async () => {
+    await writeFile(join(paths.workDir, "src", "a.ts"), "a2");
+    // publish.applying is logged between the judging and the first write
+    const report = await publish(paths, policy, state, (e) => { if (e.type === "publish.applying") rmSync(join(paths.workDir, "src", "a.ts")); });
+    expect(report.heldBack).toEqual([{ path: "src/a.ts", rule: "apply failed: the file changed during the publish" }]);
+    expect(await readFile(join(paths.realProject, "src", "a.ts"), "utf8")).toBe("a1");
   });
 
   it("a change that cannot be written leaves nothing behind", async () => {

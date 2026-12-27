@@ -36,6 +36,7 @@ beforeEach(() => {
   sandbox.ready = Promise.resolve();
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   await last.shutdown("quit");
   process.chdir(cwd);
   vi.unstubAllEnvs();
@@ -328,7 +329,6 @@ it("refuses a tool call while /tbound off publishes, and is plain Pi only after 
   publish.release();
   await off;
   expect(await pi.toolCall()).toBeUndefined();
-  vi.restoreAllMocks();
 });
 
 it("refuses every tool call from the moment Pi quits, also after the last publish", async () => {
@@ -344,7 +344,6 @@ it("refuses every tool call from the moment Pi quits, also after the last publis
   await quitting;
   expect(readFileSync(join(project, "late.txt"), "utf8")).toBe("x"); // still published
   expect(await pi.toolCall()).toMatchObject({ block: true });
-  vi.restoreAllMocks();
 });
 
 it.each(["new", "reload"] as const)("/%s while tbound turns off: the tools refuse until the publish is done, and it stays off", async (reason) => {
@@ -364,7 +363,6 @@ it.each(["new", "reload"] as const)("/%s while tbound turns off: the tools refus
   expect(await after.toolCall()).toBeUndefined();
   expect(after.cards()).toContain("off. 0 changes applied");
   expect(copies()).toHaveLength(0);
-  vi.restoreAllMocks();
 });
 
 it("quitting while tbound turns off waits for the last publish", async () => {
@@ -379,7 +377,6 @@ it("quitting while tbound turns off waits for the last publish", async () => {
   expect(ended).toBe(false);
   publish.release();
   await Promise.all([off, quitting]);
-  vi.restoreAllMocks();
 });
 
 it("/tbound off stops a run that still works, like Esc", async () => {
