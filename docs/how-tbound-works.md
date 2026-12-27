@@ -133,7 +133,7 @@ Pi starts normally, with tbound loaded but off.
 | Method | What it does | When it acts |
 | --- | --- | --- |
 | Fixed tool list | Only `bash`, `read`, `write`, `edit` are active, and each must be tbound's own | At `/tbound on`, checked again before each run and tool call |
-| Text rules | 5 rules deny commands: network tools, starting a web server, secret files in your home folder, writing to your home folder (it is hidden, so the file would be lost), files that act later. You can add rules or switch some off with `/tbound config`. A setting can allow all commands instead | Before a `bash` command |
+| Text rules | Deny commands that match 4 patterns: network tools, starting a web server, secret files in your home folder, files that act later. You can add rules or switch some off with `/tbound config`. A setting can allow all commands instead | Before a `bash` command |
 | Project copy and clean environment | The model works on a copy, and your keys are not passed in | The whole session |
 | OS sandbox | Limits reading, writing and network, plus run time | While a command runs |
 | Publish gate and review | Decides what reaches your project. You decide on held files | After each agent run, or only at the end |
@@ -161,7 +161,7 @@ Also included:
 - Other extensions run inside Pi with your rights. tbound catches one that takes over its tool names, not one that runs programs on its own or handles your `!` commands first. Only load extensions you trust. A name conflict after `/reload` has not been tested.
 - If Pi is killed, or its last publish fails, the copy stays in the session folder. Only your user can read it. The next `/tbound on` in that project names it, and you delete it. A restart of the machine deletes it too.
 - Changes that wait for a chat come back only in that chat. A chat that Pi does not save (`--no-session`) cannot be opened again: the terminal names the folder with the copies.
-- The sandbox puts an empty folder in place of your home folder, so a file written there is lost. A text rule denies a command that names such a file. A program that writes there on its own gets no error. Other folders outside the project say `Read-only file system`.
+- The sandbox puts an empty folder in place of your home folder, so a file written there is lost and the command sees no error. On Linux tbound adds a line to the output that names the file. Other folders outside the project say `Read-only file system`.
 - The default text rules read the text inside a heredoc as commands. Writing a document with a line that starts with `curl` through the shell is denied.
 
 ## Optional checks

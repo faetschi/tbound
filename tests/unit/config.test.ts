@@ -159,11 +159,11 @@ describe("the rules menu", () => {
       return notes;
     };
     const saved = () => JSON.parse(readFileSync(f, "utf8"));
-    await menu(["Text rules: 5 on", "Add a rule", "Back", "Done"], ["npm publish", "publishing is not allowed"]);
+    await menu(["Text rules: 4 on", "Add a rule", "Back", "Done"], ["npm publish", "publishing is not allowed"]);
     expect(saved().addRules).toHaveLength(1);
-    await menu(["Text rules: 6 on", "on   network-tool", "Keep it as it is", "on   network-tool", "Change it", "Back", "Done"]);
+    await menu(["Text rules: 5 on", "on   network-tool", "Keep it as it is", "on   network-tool", "Change it", "Back", "Done"]);
     expect(saved().removeRules).toEqual(["network-tool"]);
-    expect(read().policy.rules.map((r) => r.id)).toEqual(["network-server", "secret-home-path", "hidden-home", "acts-later-file", "npm-publish"]);
+    expect(read().policy.rules.map((r) => r.id)).toEqual(["network-server", "secret-home-path", "acts-later-file", "npm-publish"]);
     await menu(["Text rules", "off  network-tool", "on   npm-publish", "Change it", "Back", "Done"]);
     expect(read().policy.rules).toEqual(DEFAULT_POLICY.rules);
     await menu(["Hold back deletions: on", "Change it", "Hold back deletions: off", "Hold back deletions: on", "Change it", "Done"]);

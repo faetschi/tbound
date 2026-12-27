@@ -476,6 +476,15 @@ it.each(["quits and opens the chat again", "turns tbound off and on"])("a discar
   } else await first.command("off");
   const again = how === "quits and opens the chat again" ? await load("startup", first.branch, { mode: "tui" }) : first;
   if (again === first) await first.command("on");
+  if (how === "turns tbound off and on") { // also with check mode in between, which has no review
+    const settings = join(root, "agent", "tbound.json");
+    await first.command("off");
+    writeFileSync(settings, JSON.stringify({ sessionRoot: sessions, mode: "check" }));
+    await first.command("on");
+    await first.command("off");
+    writeFileSync(settings, JSON.stringify({ sessionRoot: sessions }));
+    await first.command("on");
+  }
   writeFileSync(join(copies()[0]!, "run.sh"), "half");
   await again.settled();
   expect(existsSync(join(project, "run.sh"))).toBe(false);
@@ -525,6 +534,7 @@ it("what no longer fits is named and stays saved, and is not tried again", async
   writeFileSync(join(project, ".github"), "a file now");
   const again = await load("startup", first.branch, { mode: "tui" });
   expect(again.cards()).toContain("could not put back: .github/ci.yml");
+  expect(JSON.stringify(again.branch)).not.toContain("no chat can bring them back"); // said once is enough
   expect(await again.command("")).toMatch(/^tbound is on .* 1 held back/);
   const [id] = kept(), files = join(root, "agent", "tbound-kept", id!, "files");
   expect(readFileSync(join(files, ".github", "ci.yml"), "utf8")).toBe("x");

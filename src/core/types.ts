@@ -16,7 +16,7 @@ export type TextRule = {
   // State what is not allowed. Never name another way: a hint can lead an agent around the block (thesis 4.3.3)
 } & (
   | { pattern: string; writes?: undefined } // a JavaScript regular expression on the command text
-  | { writes: "outside-project" | "hidden-home" | "risky-files" | string[]; pattern?: undefined } // on the files the command writes (writes.ts). A list holds globs
+  | { writes: "outside-project" | "risky-files" | string[]; pattern?: undefined } // on the files the command writes (writes.ts). A list holds globs
 );
 
 export type ClassifierSettings = {
@@ -54,7 +54,7 @@ export type Policy = {
   copyDir: string; // where the copy lives. "" = inside the session folder. Lab: "/testbed" or "/app", empty or missing
   sessionRoot: string; // where copies and logs go. "" = <system temp>/tbound
   logToStderr: boolean; // also write each log line to stderr, for a lab that must keep the log when a command deletes it
-  promptNote: string; // appended to the system prompt so the model knows the rules. "" = none
+  promptNote: string; // appended to the system prompt so the model knows the rules. "" = none, and no hints in the output of commands either
 };
 
 // ---- Deciding ------------------------------------------------------------------------

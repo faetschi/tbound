@@ -96,10 +96,10 @@ LAUNCHER
 # Two copies of tbound, for example this one and a clone, stop every Pi of this user from starting.
 refuse_second_copy() {
   local list source path
-  list="$("$START" list)" || die "Pi does not start. The reason is above"
+  list="$(env -u FORCE_COLOR NO_COLOR=1 "$START" list)" || die "Pi does not start. The reason is above"
   # `pi list` prints each source, and below it the folder.
   while IFS=$'\t' read -r source path; do
-    case "$source" in npm:tbound | npm:tbound@*) continue ;; esac
+    case "$source" in npm:tbound | npm:tbound@* | "npm:tbound "*) continue ;; esac
     grep -qs '"name": "tbound"' "$path/package.json" || continue
     case "$source" in *:*) ;; *) source=$path ;; esac # a folder: the source is relative to Pi's settings
     die "Pi already loads another copy of tbound, and two do not work together. Remove it from Pi, then run this again: tbound remove '$source'"

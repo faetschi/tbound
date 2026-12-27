@@ -320,8 +320,8 @@ export class Session {
     const paths = (held: boolean) => restored.filter((c) => !!c.rule === held).map((c) => c.path);
     this.audit({ type: "changes.restored", dir: kept.dir, paths: restored.map((c) => c.path) });
     this.lastReport = { ...this.lastReport, heldBack: [...this.lastReport.heldBack, ...restored.flatMap(({ path, rule }) => (rule ? [{ path, rule }] : []))] };
-    await writeReview(this.paths, this.lastReport.heldBack, this.lastReport.rejected);
     if (paths(false).length) this.openRun = true; // still not published: quitting once more must not do it
+    await writeReview(this.paths, this.lastReport.heldBack, this.lastReport.rejected).catch(() => {}); // only copies for the user. The next publish writes them again
     return { heldBack: paths(true), open: paths(false), left };
   }
 

@@ -1,17 +1,29 @@
 // Pi's built-in bash, read, write and edit, re-registered so that while tbound is on they act on the copy.
 // Same pattern as Pi's examples/extensions/ssh.ts: keep the tool's schema, swap its operations.
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import {
   createBashTool, createEditTool, createReadTool, createWriteTool,
   type BashOperations, type EditOperations, type ExtensionAPI, type ReadOperations, type WriteOperations,
 } from "@earendil-works/pi-coding-agent";
-import type { Session } from "../core/session.ts";
+import { isInside, type Session } from "../core/session.ts";
 import type { Denial } from "../core/types.ts";
+import { visible } from "./cards.ts";
 import type { Governor, TboundState } from "./governor.ts";
 import type { setupUi } from "./ui.ts";
 
 // One style for every decider and both modes.
 export const denialText = (d: Denial) => `tbound denied this command. ${d.reason}`;
+
+// The sandbox puts an empty folder over the home folder and the real project, so a file written there is lost and the
+// command sees no error. The sandbox reports each try. Only a hint: the list decides nothing.
+// Linux only: on macOS the command gets an error. Never in thesis runs, which tell the model nothing (no promptNote).
+export function lostHint({ policy, paths }: Pick<Session, "policy" | "paths">, violations: string[]): string {
+  if (!policy.promptNote) return "";
+  const tried = violations.flatMap((v) => /^deny \w+ (\/.*)$/s.exec(v)?.[1] ?? []);
+  const lost = [...new Set(tried)].filter((p) => isInside(p, homedir()) || isInside(p, paths.realProject));
+  return lost.length ? `tbound: commands cannot reach this folder, so nothing was saved or changed there: ${lost.slice(0, 5).map(visible).join(", ")}${lost.length > 5 ? ` and ${lost.length - 5} more` : ""}\n` : "";
+}
 
 // For the tool, a denial is thrown: the model then reads the same bare text as from the hook in check mode.
 const bashOps = (s: Session, onDenied: (command: string, d: Denial) => void, denialAs: "error" | "output"): BashOperations => ({
@@ -23,6 +35,8 @@ const bashOps = (s: Session, onDenied: (command: string, d: Denial) => void, den
       onData(Buffer.from(`${denialText(r.decision)}\n`));
       return { exitCode: 126 };
     }
+    const hint = lostHint(s, r.violations);
+    if (hint) onData(Buffer.from(hint));
     if (r.timedOut) throw new Error(`timeout:${timeout ?? s.policy.commandTimeoutMs / 1000}`); // Pi's own timeout format
     return { exitCode: r.exitCode };
   },

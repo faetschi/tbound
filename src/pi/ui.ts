@@ -131,12 +131,13 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
       card(`on, check only. bash commands are checked, then run directly in ${st.session.paths.realProject}. There is no sandbox and no review.`,
         { tone: "wait", title: "On, check only: no sandbox and no review", lines: [`Allowed bash commands run directly in ${visible(st.session.paths.realProject)}`] }, { on: true });
     } else if (st.kind === "on") {
+      const elsewhere = listKept(keptFolder(), st.session.paths.realProject).filter((k) => k.chat !== ctx.sessionManager.getSessionId());
       const { back, cards } = await comeBack(ctx, st.session);
       const when = st.session.policy.publish === "end" ? "when tbound turns off" : "after each run"; // the message must not promise more than the settings do
       card(`on. Commands run in a sandboxed copy of ${st.session.paths.realProject}. Allowed changes reach your project ${when}; risky ones are held back.`,
         { tone: "good", title: "On: the agent works in a sandboxed copy", lines: [`Your project: ${visible(st.session.paths.realProject)}`, `Allowed changes reach it ${when}. Risky ones wait for your review.`,
           ...(gitOutside(st.session.paths.realProject) ? ["Git will not work for the agent: the repository's .git folder is outside this folder. Start Pi in the main folder of the repository."] : []),
-          ...listKept(keptFolder(), st.session.paths.realProject).map(waitingElsewhere),
+          ...elsewhere.map(waitingElsewhere),
           ...leftovers(st.session.policy.sessionRoot, st.session.paths.realProject).map((dir) => `Left from an earlier Pi, may hold unpublished changes. Delete it when you do not need it: ${visible(dir)}`)] },
         { on: true, copy: st.session.paths.workDir, discarded: st.session.discarded, tell: movedTell(st.session, before, back) });
       for (const showCard of cards) showCard();
@@ -217,7 +218,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     card(`off. ${s.stats.applied} changes applied, ${held} held back. Log and held-back files: ${s.paths.metaDir}${dropped.map((l) => `\n${l}`).join("")}`, {
       tone: held ? "wait" : "good", title: `Off, plain Pi again · ${count(s.stats.applied, "change")} published${held ? `, ${held} not applied` : ""}`,
       items: s.report.heldBack.map((h) => `not applied: ${visible(h.path)}`), lines: [...dropped, `${held ? "Log and copies of these files" : "Log"}: ${s.paths.metaDir}`],
-    }, { on, discarded: s.discarded });
+    }, { on, ...(s.policy.mode === "full" ? { discarded: s.discarded } : {}) }); // check mode has no review, and must not empty the list
   }
 
   async function turnOff(ctx: ExtensionContext, on?: boolean, quit?: { keep?: KeepFor }): Promise<void> {
