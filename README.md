@@ -232,7 +232,7 @@ Every default lives in `src/core/defaults.ts`. Change settings with `/tbound con
 | `extraAllowWrite` | more folders commands may write to (empty: only the copy and a scratch folder). Changes there do not go through the gate. Thesis runs: `/tmp` |
 | `envPassthrough`, `extraEnv` | variables copied from Pi, and fixed variables, for each command |
 | `srt` | extra sandbox-runtime settings, e.g. `{ "enableWeakerNestedSandbox": true }` |
-| `shell`, `commandTimeoutMs`, `maxOutputBytes` | how each command runs |
+| `shell`, `commandTimeoutMs` | how each command runs |
 | `copyDir` | where the copy lives (empty: inside the session folder). Lab: `/testbed`. Must be empty or missing |
 | `sessionRoot` | where copies and logs go (empty: system temp) |
 | `logToStderr` | also write each log line to stderr. The lab uses it, because a command can delete the log in `check` mode |

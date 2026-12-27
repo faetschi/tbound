@@ -28,3 +28,7 @@ jobs:
           echo /usr/local/lib/tbound >> "$GITHUB_PATH"
       # This checkout is in the home folder, which the sandbox hides, like a tbound that Pi installed from npm or git.
       - run: node --experimental-strip-types --test --test-concurrency=1 tests/sandbox/*.ts
+      # Again as root and from /opt, as in the lab. Inside the sandbox root may not enter the runner's private home folder.
+      - run: |
+          sudo cp -r . /opt/tbound && cd /opt/tbound
+          sudo env "PATH=$PATH" node --experimental-strip-types --test --test-concurrency=1 tests/sandbox/*.ts

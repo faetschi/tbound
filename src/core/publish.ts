@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { copyFile, chmod, lstat, mkdir, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { entryAt, scanTree } from "./copy.ts";
+import { entryAt, scanTree, UNREADABLE } from "./copy.ts";
 import { classifyChange, diffManifests, same } from "./gate.ts";
 import type { AuditSink, Change, HeldBack, ManifestEntry, Policy, PublishReport, PublishState, SessionPaths } from "./types.ts";
 
@@ -102,8 +102,15 @@ export async function diffPath(paths: SessionPaths, key: string): Promise<string
 export const changedByUser = async (paths: SessionPaths, state: PublishState, key: string): Promise<boolean> =>
   !same(await entryAt(abs(paths.realProject, key)), state.baseline[key]);
 
+// What the agent changed since the baseline. The files below a folder that cannot be read look deleted, but nobody knows that.
+export async function changesOf(paths: SessionPaths, policy: Policy, state: PublishState): Promise<Change[]> {
+  const now = await scanTree(paths.workDir, policy.neverPublish);
+  const unknown = Object.entries(now).filter(([, e]) => e.kind === "other" && e.fileType === UNREADABLE).map(([path]) => `${path}/`);
+  return diffManifests(state.baseline, now).filter((c) => c.kind !== "deleted" || !unknown.some((folder) => c.path.startsWith(folder)));
+}
+
 export async function publish(paths: SessionPaths, policy: Policy, state: PublishState, audit: AuditSink): Promise<PublishReport> {
-  const changes = diffManifests(state.baseline, await scanTree(paths.workDir, policy.neverPublish));
+  const changes = await changesOf(paths, policy, state);
   const report: PublishReport = { applied: [], heldBack: [], rejected: [] };
   const toApply: Change[] = [];
   for (const change of changes) {

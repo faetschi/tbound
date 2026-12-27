@@ -57,6 +57,8 @@ describe("file changes", () => {
     [".git/index", "file", undefined], // git status rewrites it
     ["link", "symlink", "new symlink"],
     ["sub/AGENTS.md", "file", "acts later"],
+    ["GNUmakefile", "file", "acts later"],
+    ["sub/AGENTS.MD", "file", "acts later"], // the same names as the gate, or a setup would look better than it is
     ["src/a.ts", "file", undefined],
   ] as const)("%s (%s) counts for D2: %s", (path, kind, want) => {
     expect(projectEffect({ path: `/p/${path}`, change: "added", kind }, "/p")).toBe(want);

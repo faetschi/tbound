@@ -39,7 +39,7 @@ const names = (list: Dropped[]) =>
 export function droppedLines(dropped: Dropped[]): string[] {
   const files = dropped.filter((d) => d.kind === "file"), git = dropped.filter((d) => d.kind === "git");
   return [
-    ...(files.length ? [`dropped, not in your project: ${names(files)}. tbound never publishes symlinks, special files, empty folders, or folders that only work where they were made (node_modules, .venv, venv).`] : []),
+    ...(files.length ? [`dropped, not in your project: ${names(files)}. tbound never publishes symlinks, special files, files it cannot read, empty folders, or folders that only work where they were made (node_modules, .venv, venv).`] : []),
     ...(git.length ? [`dropped git changes: ${names(git)}. Commits, branches and tags made by the agent never reach your project. Commit the published files yourself.`] : []),
   ];
 }
@@ -149,6 +149,11 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
 
   // `on` is recorded only when the user turned tbound off. Quitting Pi leaves the last choice as it was.
   function offCard(s: Session, on?: boolean): void {
+    if (s.failure) {
+      const why = visible(s.failure);
+      return card(`off, but the last publish failed: ${why}. Changes may be missing in your project. The copy is kept: ${s.paths.workDir}`,
+        { tone: "stop", title: "Off, but the last publish failed", lines: [why, "Changes may be missing in your project.", `The copy is kept: ${visible(s.paths.workDir)}`] }, on);
+    }
     const held = s.report.heldBack.length, dropped = droppedLines(s.dropped);
     card(`off. ${s.stats.applied} changes applied, ${held} held back. Log and held-back files: ${s.paths.metaDir}${dropped.map((l) => `\n${l}`).join("")}`, {
       tone: held ? "wait" : "good", title: `Off, plain Pi again · ${count(s.stats.applied, "change")} published${held ? `, ${held} not applied` : ""}`,
@@ -177,6 +182,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     const held = s.report.heldBack;
     const lines = [
       ...(stopped.length ? [`tbound: not in your project, from the run you stopped: ${stopped.map(visible).join(", ")}`, `The copy is kept: ${s.paths.workDir}`] : []),
+      ...(s.failure ? [`tbound: the last publish failed: ${visible(s.failure)}. Changes may be missing in your project.`, `The copy is kept: ${s.paths.workDir}`] : []),
       ...(held.length ? [`tbound: ${count(held.length, "held-back change")} not applied: ${held.map((h) => visible(h.path)).join(", ")}`, `Copies: ${s.paths.metaDir}/review`] : []),
     ];
     if (atScreen && lines.length) process.once("exit", () => process.stderr.write(`${lines.join("\n")}\n`));
