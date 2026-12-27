@@ -13,6 +13,11 @@ vi.mock("../../src/core/sandbox.ts", () => ({
   initSandbox: async () => { sandbox.starts++; await sandbox.ready; if (!sandbox.works) throw new Error("the sandbox does not work on this system"); },
   resetSandbox: async () => {}, runSandboxed: async () => { throw new Error("not used"); },
 }));
+const running = vi.hoisted(() => ({ pi: "" })); // "": the installed Pi
+vi.mock("@earendil-works/pi-coding-agent", async (original) => {
+  const real = await original<typeof import("@earendil-works/pi-coding-agent")>();
+  return { ...real, get VERSION() { return running.pi || real.VERSION; } };
+});
 vi.mock("node:os", async (original) => ({ ...(await original<typeof import("node:os")>()), homedir: () => "/no-such-home" }));
 
 const cwd = process.cwd();
@@ -34,6 +39,7 @@ beforeEach(() => {
   process.chdir(project);
   sandbox.works = true;
   sandbox.ready = Promise.resolve();
+  running.pi = "";
 });
 afterEach(async () => {
   await last.shutdown("quit");
@@ -304,4 +310,24 @@ it("suggests commands only until the word is complete, so one Enter runs it", as
   const pi = await load("startup");
   expect(pi.complete("o")).toEqual(["on", "off"]);
   expect(pi.complete("on")).toEqual([]);
+});
+
+it("says that a Pi other than the tested one is not tested, and still turns on", async () => {
+  const seen = async () => {
+    const pi = await load("startup", [], { mode: "tui" });
+    await pi.command("on");
+    return [pi.cards(), loadingFooter.at(-1), await pi.command("")];
+  };
+  for (const text of await seen()) expect(text).not.toContain("tested"); // so TESTED_PI is the Pi of package.json
+  await last.shutdown("quit");
+  running.pi = "1.12.0";
+  const [cards, footer, status] = await seen();
+  expect(cards).toContain("tested with Pi 1.4.0. This is Pi 1.12.0");
+  expect(footer).toContain("tbound ● on · Pi 1.12.0 not tested");
+  expect(status).toContain("tbound is on");
+  expect(status).toContain("tested with Pi 1.4.0. This is Pi 1.12.0");
+  await last.shutdown("quit");
+  sandbox.works = false; // the other Pi may be the cause of a failed start
+  const [failedCards, , failedStatus] = await seen();
+  for (const text of [failedCards, failedStatus]) expect(text).toContain("This is Pi 1.12.0");
 });
