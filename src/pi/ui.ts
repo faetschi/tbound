@@ -4,7 +4,7 @@
 // modes) the footer and dialogs are skipped.
 import { existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, type ExtensionContext, VERSION } from "@earendil-works/pi-coding-agent";
 import { leftovers, type Session } from "../core/session.ts";
 import type { Dropped, PublishReport } from "../core/types.ts";
 import { type Card, count, heldBackCard, publishedCard, renderCard, reviewedCard, shortReason, type View, visible } from "./cards.ts";
@@ -18,6 +18,9 @@ const SUBCOMMANDS = [
   { value: "review", label: "review", description: "look at held-back changes; apply or discard each" },
   { value: "config", label: "config", description: "change tbound settings from a menu" },
 ];
+
+const TESTED_PI = "1.4.0"; // the Pi that package.json installs for the tests
+const otherPi = () => (VERSION === TESTED_PI ? [] : [`tbound is tested with Pi ${TESTED_PI}. This is Pi ${VERSION}, so something may not work. After the Quick Install, the command "tbound" starts the tested Pi.`]);
 
 // The last card that recorded this, on any branch of the chat.
 const lastCard = <K extends "on" | "copy">(ctx: ExtensionContext, key: K): Card[K] =>
@@ -57,9 +60,10 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     if (st.kind === "starting") return void ctx.ui.setStatus("tbound", t.fg("dim", "⛉ tbound: preparing copy…"));
     if (st.kind === "failed") return void ctx.ui.setStatus("tbound", t.fg("error", "⛉ tbound FAILED · tools blocked · /tbound off"));
     const s = st.session, held = s.report.heldBack.length;
+    const untested = otherPi().length ? t.fg("warning", ` · Pi ${VERSION} not tested`) : "";
     const counts = [`${s.stats.ran} ran`, ...(s.stats.denied ? [`${s.stats.denied} denied`] : [])].join(" · ");
-    if (s.policy.mode === "check") return void ctx.ui.setStatus("tbound", t.fg("warning", `⛉ tbound ● check only, no sandbox · ${counts}`));
-    ctx.ui.setStatus("tbound", t.fg("success", "⛉ tbound ● on") + t.fg("dim", ` · ${counts}${s.stats.applied ? ` · ${s.stats.applied} published` : ""}`)
+    if (s.policy.mode === "check") return void ctx.ui.setStatus("tbound", t.fg("warning", "⛉ tbound ● check only, no sandbox") + untested + t.fg("warning", ` · ${counts}`));
+    ctx.ui.setStatus("tbound", t.fg("success", "⛉ tbound ● on") + untested + t.fg("dim", ` · ${counts}${s.stats.applied ? ` · ${s.stats.applied} published` : ""}`)
       + (held ? t.fg("warning", ` · ${held} held back → /tbound review`) : ""));
   }
 
@@ -84,6 +88,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
           ...(gitOutside(st.session.paths.realProject) ? ["Git will not work for the agent: the repository's .git folder is outside this folder. Start Pi in the main folder of the repository."] : []),
           ...leftovers(st.session.policy.sessionRoot).map((dir) => `Left from an earlier Pi, may hold unpublished changes. Delete it when you do not need it: ${visible(dir)}`)] }, true, st.session.paths.workDir);
     } else if (st.kind === "failed") failedCard(ctx, st.reason);
+    for (const line of otherPi()) card(line, { tone: "wait", title: line }); // after a failed start too: it may be the cause
     refresh(ctx);
   }
 
@@ -194,7 +199,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
       }
       const st = governor.state;
       if (st.kind !== "on") {
-        const msg = st.kind === "failed" ? `tbound failed: ${st.reason}` : `tbound is ${st.kind}. /tbound on to govern this session.`;
+        const msg = st.kind === "failed" ? [`tbound failed: ${st.reason}`, ...otherPi()].join("\n") : `tbound is ${st.kind}. /tbound on to govern this session.`;
         return void ctx.ui.notify(msg, st.kind === "failed" ? "error" : "info");
       }
       const s = st.session, held = s.report.heldBack;
@@ -202,6 +207,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
         const lines = [`tbound is on · ${s.stats.ran} ran · ${s.stats.denied} denied · ${s.stats.applied} published · ${held.length} held back`];
         for (const h of held) lines.push(`  held back: ${visible(h.path)} · ${visible(shortReason(h.rule))}`);
         for (const l of droppedLines(s.dropped)) lines.push(`  ${l}`);
+        lines.push(...otherPi());
         lines.push(s.policy.mode === "check" ? "check only: commands run in your project" : `copy: ${s.paths.workDir}`, `log and review: ${s.paths.metaDir}`);
         return void ctx.ui.notify(lines.join("\n"), "info");
       }
