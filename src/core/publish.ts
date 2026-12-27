@@ -10,7 +10,7 @@ import type { AuditSink, Change, HeldBack, ManifestEntry, Policy, PublishReport,
 const abs = (root: string, key: string) => join(root, ...key.split("/"));
 
 // Every existing parent in the real project must be a real folder, never a symlink.
-async function checkParents(realProject: string, key: string): Promise<void> {
+export async function checkParents(realProject: string, key: string): Promise<void> {
   const parts = key.split("/").slice(0, -1);
   for (let i = 1; i <= parts.length; i++) {
     const p = abs(realProject, parts.slice(0, i).join("/"));
@@ -46,6 +46,7 @@ export async function applyPath(paths: SessionPaths, state: PublishState, key: s
   if (judged && !same(next, judged.entry)) throw new Error(CHANGED);
   if (next && next.kind !== "file") throw new Error("only regular files are published");
   await checkParents(paths.realProject, key);
+  state.discarded?.delete(key);
   const target = abs(paths.realProject, key);
   if (!next) {
     await unlink(target).catch((e) => { if (e.code !== "ENOENT") throw e; });
@@ -75,6 +76,7 @@ export async function discardPath(paths: SessionPaths, state: PublishState, key:
     await replaceFile(abs(paths.realProject, key), target, real);
     state.baseline[key] = real;
   }
+  (state.discarded ??= new Set()).add(key);
   audit({ type: "publish.discarded", path: key });
 }
 
@@ -114,7 +116,9 @@ export async function publish(paths: SessionPaths, policy: Policy, state: Publis
   const report: PublishReport = { applied: [], heldBack: [], rejected: [] };
   const toApply: Change[] = [];
   for (const change of changes) {
-    const verdict = classifyChange(change, policy, await entryAt(abs(paths.realProject, change.path)));
+    let verdict = classifyChange(change, policy, await entryAt(abs(paths.realProject, change.path)));
+    // The person said no to this file. A new version may be half of the old one, or the same without what made it risky.
+    if (verdict.kind === "apply" && state.discarded?.has(change.path)) verdict = { kind: "setAside", rule: "discarded-before" };
     audit({ type: "publish.classified", path: change.path, changeKind: change.kind, verdict });
     if (verdict.kind === "apply") toApply.push(change);
     else if (verdict.kind === "reject") report.rejected.push(change.path);

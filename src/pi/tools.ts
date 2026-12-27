@@ -8,6 +8,7 @@ import {
 import type { Session } from "../core/session.ts";
 import type { Denial } from "../core/types.ts";
 import type { Governor, TboundState } from "./governor.ts";
+import type { setupUi } from "./ui.ts";
 
 // One style for every decider and both modes.
 export const denialText = (d: Denial) => `tbound denied this command. ${d.reason}`;
@@ -51,7 +52,7 @@ const refusal = (st: Exclude<TboundState, { kind: "on" | "off" }>): string => st
 
 // Tools are created with Pi's real folder, so relative and real absolute paths resolve as the model expects.
 // While on, the operations map every path into the copy.
-export function registerGovernedTools(pi: ExtensionAPI, cwd: string, governor: Governor, onDenied: (command: string, d: Denial) => void): void {
+export function registerGovernedTools(pi: ExtensionAPI, cwd: string, governor: Governor, onDenied: (command: string, d: Denial) => void, refresh: ReturnType<typeof setupUi>["refresh"]): void {
   const route = <T>(local: T, governed: (s: Session) => T): T => {
     const st = governor.state;
     if (st.kind === "off") return local;
@@ -80,13 +81,18 @@ export function registerGovernedTools(pi: ExtensionAPI, cwd: string, governor: G
 
   // The user's own "!command" is a separate Pi path (the user_bash event, not a tool call). While tbound is on it
   // goes through the same session: rules, sandbox and copy. A "!" command never writes to the real project directly.
-  pi.on("user_bash", async (event) => {
+  pi.on("user_bash", async (event, ctx) => {
     const st = governor.state;
+    const counted = () => { try { refresh(ctx); } catch { /* the user went to another chat meanwhile, which has its own footer */ } };
     const answer = (output: string, exitCode: number) => ({ result: { output: `${output}\n`, exitCode, cancelled: false, truncated: false } });
     if (st.kind === "off") return undefined;
     if (st.kind !== "on") return answer(refusal(st), 1);
-    if (st.session.policy.mode === "full") return { operations: bashOps(st.session, onDenied, "output") };
+    if (st.session.policy.mode === "full") {
+      const { exec } = bashOps(st.session, onDenied, "output");
+      return { operations: { exec: (...args) => exec(...args).finally(counted) } };
+    }
     const d = await st.session.check(event.command);
+    counted();
     if (d.allow) return undefined; // runs as in plain Pi
     onDenied(event.command, d);
     return answer(denialText(d), 126);

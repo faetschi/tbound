@@ -45,11 +45,11 @@ async function startPi() {
     getAllTools: () => [{ name: "bash", sourceInfo: { path: own } }],
   };
   tbound(pi as never);
-  const ctx = { hasUI: false, ui: { notify: (text: string) => notes.push(text) }, sessionManager: { getEntries: () => [] }, isIdle: () => true, abort() {} };
+  const ctx = { hasUI: false, ui: { notify: (text: string) => notes.push(text) }, sessionManager: { getEntries: () => [], getBranch: () => [], getSessionId: () => "chat", getSessionFile: () => undefined }, isIdle: () => true, abort() {} };
   await on.get("session_start")!({}, ctx);
   expect(cards.splice(0)[0]).toMatch(/^on\./);
   return {
-    copy: join(sessions, readdirSync(sessions)[0]!, "work"),
+    copy: join(sessions, readdirSync(sessions)[0]!, "work", "project"),
     settle: async () => { await on.get("agent_settled")!({}, ctx); return cards.splice(0); },
     status: async () => { await command("", ctx); return notes.splice(0)[0]!; },
     off: async () => { await command("off", ctx); return cards.splice(0)[0]!; },

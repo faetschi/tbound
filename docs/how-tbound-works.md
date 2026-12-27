@@ -123,7 +123,8 @@ Pi starts normally, with tbound loaded but off.
 | `/tbound review` | Shows each held file's diff on one screen: apply (`a`), discard (`d`) or decide later |
 | `/tbound config` | Settings menu, effective at the next `on` |
 | `/new`, `/reload`, `/resume`, `/fork` | tbound stays on, with the same copy and held changes. If it was off, `/new`, `/reload` and `/fork` keep it off |
-| `Esc` | Stops the run. Its changes are published after the next finished run or by `/tbound off`. If you quit Pi first, or during a run, they stay in the copy, and the terminal names them |
+| `Esc` | Stops the run. Its changes are published after the next finished run or by `/tbound off` |
+| Quitting Pi | Publishes a last time, but not a run that you stopped or that still works. That and everything held back is saved in `~/.pi/agent/tbound-kept/`, the terminal names it, and it comes back when you open the same chat again |
 | `/tbound off` | Publishes a last time and gives Pi its own tools back. A run that still works is stopped first, like `Esc` |
 | `!command` | Your own command goes through the same rules and sandbox |
 
@@ -155,10 +156,12 @@ Also included:
 - `read`, `write` and `edit` are not logged and not checked by the text rules.
 - The copy includes `.env` files, so the model can read them.
 - Symlinks, special files, empty folders, `node_modules`, `.venv`, `venv` and git changes made by the agent (commits, branches, tags) are dropped. A card, `/tbound` and `/tbound off` say so. Not reported: changes inside a `node_modules`, `.venv` or `venv` your project already has, changes to `.git/config` or git hooks, repos inside your project, and repos that use git's `reftable` format.
-- After `/tbound off`, you can no longer review held changes in Pi, so it asks first, after it published the allowed changes. Quitting Pi does not ask: it prints which changes were not applied. Copies of the held files and a `changes.patch` stay in the log folder, inside your system's temp folder.
+- After `/tbound off`, you can no longer review held changes in Pi, so it asks first, after it published the allowed changes. Quitting Pi does not ask, because the changes come back with the chat. Copies of the held files and a `changes.patch` stay in the log folder, inside your system's temp folder.
 - The gate looks at paths and file types, not at content. Harmful code in an ordinary source file is applied.
 - Other extensions run inside Pi with your rights. tbound catches one that takes over its tool names, not one that runs programs on its own or handles your `!` commands first. Only load extensions you trust. A name conflict after `/reload` has not been tested.
-- If Pi is killed, or you quit it during or after a stopped run, the copy stays in the session folder. Only your user can read it. The next `/tbound on` names it, and you delete it.
+- If Pi is killed, or its last publish fails, the copy stays in the session folder. Only your user can read it. The next `/tbound on` in that project names it, and you delete it. A restart of the machine deletes it too.
+- Changes that wait for a chat come back only in that chat. A chat that Pi does not save (`--no-session`) cannot be opened again: the terminal names the folder with the copies.
+- A command that writes to your home folder gets no error, but the file is lost. The sandbox puts an empty folder there. Other folders outside the project say `Read-only file system`.
 - The default text rules read the text inside a heredoc as commands. Writing a document with a line that starts with `curl` through the shell is denied.
 
 ## Optional checks

@@ -39,7 +39,7 @@ afterEach(() => { process.chdir(cwd); vi.unstubAllEnvs(); rmSync(root, { recursi
 
 async function turnOn(settings = {}) {
   writeFileSync(join(root, "agent", "tbound.json"), JSON.stringify({ sessionRoot: join(root, "sessions"), ...settings }));
-  const on = new Map<string, (event: object, ctx: object) => Promise<any>>(), ctx = { hasUI: false, mode: "print", ui: { notify() {} }, sessionManager: { getEntries: () => [] }, isIdle: () => true, abort() {} };
+  const on = new Map<string, (event: object, ctx: object) => Promise<any>>(), ctx = { hasUI: false, mode: "print", ui: { notify() {} }, sessionManager: { getEntries: () => [], getBranch: () => [], getSessionId: () => "chat", getSessionFile: () => undefined }, isIdle: () => true, abort() {} };
   tools = new Map();
   tbound({
     appendEntry() {}, on: (name: string, f: never) => on.set(name, f), getFlag: () => undefined, registerFlag() {}, registerEntryRenderer() {},
@@ -53,7 +53,7 @@ async function turnOn(settings = {}) {
   await command("on");
 }
 const use = async (name: string, params: object) => tools.get(name)!.execute("1", params);
-const session = (part: string) => join(root, "sessions", readdirSync(join(root, "sessions"))[0]!, part);
+const session = (part: "work" | "meta") => join(root, "sessions", readdirSync(join(root, "sessions"))[0]!, part, part === "work" ? "project" : "");
 
 it("read, write and edit work on the copy, also with the real project's paths", async () => {
   await turnOn();

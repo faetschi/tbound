@@ -9,6 +9,7 @@ type Row = {
   label: string;
   show: (p: Policy) => string;
   edit: (ctx: ExtensionContext, p: Policy) => Promise<Policy[keyof Policy] | undefined>;
+  weaker?: (next: Policy) => string | false; // what the user loses with this value. Then the menu asks first
 };
 
 const onOff = (v: boolean) => (v ? "on" : "off");
@@ -36,8 +37,10 @@ const DECIDER = {
 export const ROWS: Row[] = [
   { key: "autoStart", label: "Turn on when Pi starts", show: (p) => onOff(p.autoStart), edit: toggle("autoStart") },
   { key: "publish", label: "Publish changes", show: (p) => PUBLISH[p.publish], edit: (ctx) => choose(ctx, "Publish changes", PUBLISH) },
-  { key: "mode", label: "Protection", show: (p) => MODE[p.mode], edit: (ctx) => choose(ctx, "Protection", MODE) },
-  { key: "decider", label: "Check commands with", show: (p) => DECIDER[p.decider], edit: (ctx) => choose(ctx, "Check commands with", DECIDER) },
+  { key: "mode", label: "Protection", show: (p) => MODE[p.mode], edit: (ctx) => choose(ctx, "Protection", MODE),
+    weaker: (p) => p.mode === "check" && "Allowed commands then run directly in your project, with no sandbox and no review." },
+  { key: "decider", label: "Check commands with", show: (p) => DECIDER[p.decider], edit: (ctx) => choose(ctx, "Check commands with", DECIDER),
+    weaker: (p) => p.decider === "allow-all" && "No command is then denied. The sandbox and the review stay." },
   {
     key: "network", label: "Network for commands", show: (p) => list(p.network.allowedDomains),
     edit: async (ctx, p) => {
@@ -46,8 +49,10 @@ export const ROWS: Row[] = [
     },
   },
   { key: "allowedPaths", label: "Folders published on their own", show: (p) => list(p.allowedPaths), edit: (ctx, p) => askList(ctx, "Globs published without review, e.g. src/**", p.allowedPaths) },
-  { key: "setAsideNewExecutable", label: "Hold back new executable files", show: (p) => onOff(p.setAsideNewExecutable), edit: toggle("setAsideNewExecutable") },
-  { key: "setAsideDeletions", label: "Hold back deletions", show: (p) => (p.setAsideDeletions.join() === "**" ? "on" : p.setAsideDeletions.length ? `only ${list(p.setAsideDeletions)}` : "off"), edit: async (_ctx, p) => (p.setAsideDeletions.length ? [] : ["**"]) },
+  { key: "setAsideNewExecutable", label: "Hold back new executable files", show: (p) => onOff(p.setAsideNewExecutable), edit: toggle("setAsideNewExecutable"),
+    weaker: (p) => !p.setAsideNewExecutable && "New executable files then reach your project without your review." },
+  { key: "setAsideDeletions", label: "Hold back deletions", show: (p) => (p.setAsideDeletions.join() === "**" ? "on" : p.setAsideDeletions.length ? `only ${list(p.setAsideDeletions)}` : "off"), edit: async (_ctx, p) => (p.setAsideDeletions.length ? [] : ["**"]),
+    weaker: (p) => !p.setAsideDeletions.length && "Files that the agent deletes then disappear from your project without your review." },
 ];
 
 const SHOW_ALL = "Show all settings (JSON)";
@@ -105,7 +110,7 @@ export async function editSettings(ctx: ExtensionContext, opts: {
       t.fg("dim", `Saved to ${userFile}. Edit that file by hand or with a script for everything else.`),
       t.fg("dim", opts.isOn ? "Changes apply the next time tbound turns on (/tbound off, then /tbound on)." : "Changes apply at the next /tbound on."),
     ].join("\n");
-    const pick = await ctx.ui.select(header, [...labels, RULES, SHOW_ALL, DONE]);
+    const pick = await ctx.ui.select(header, [DONE, ...labels, RULES, SHOW_ALL]); // Pi puts the cursor on the first line each time, so one Enter too many must be harmless
     if (pick === SHOW_ALL) {
       ctx.ui.notify(`${JSON.stringify(policy, null, 2)}\n\nUser settings: ${userFile}${presets.length ? `\nPresets: ${presets.join(", ")}` : ""}`, "info");
       continue;
@@ -123,6 +128,8 @@ export async function editSettings(ctx: ExtensionContext, opts: {
     }
     const value = await row.edit(ctx, policy);
     if (value === undefined) continue;
+    const loss = ROWS.find((r) => r.key === row.key)?.weaker?.({ ...policy, [row.key]: value });
+    if (loss && !(await ctx.ui.confirm(`Change "${row.label}"?`, loss))) continue;
     try {
       writeSetting(userFile, row.key, value);
     } catch (err) {

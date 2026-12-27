@@ -3,6 +3,20 @@
 Short decisions and behaviors, newest first. Written so they can be copied into the thesis files later.
 Each entry says what the code does today and where it is checked.
 
+## 2026-12-27: fixes from a test of alpha.2 on a new machine
+
+An AI agent installed alpha.2 on a new Ubuntu and used it for a while. Each point was checked in the code first.
+
+- **After a discard** the agent did not know that its file was gone. Once it added a line to a script that no longer existed, and the project got a script with that line only. Now the model gets one message with the next prompt, and the gate holds back every later change to a discarded file until the user applies one.
+- **Quitting Pi.** Held-back changes were only in the temp folder, and the next copy did not have them. Now they and the changes of a stopped run are saved in Pi's own folder and go into the next copy of the same chat. The baseline of such a file is the version it was made from, so a file the user changed meanwhile is held back as changed on both sides. Other chats only name them: their agent never made these changes.
+- **A new copy in an old chat.** The model is told that it has another copy, and to read a file again before it changes it.
+- **The note to the model** listed the held-back files right after "governs", and some models refused to write them. It now says that they are a normal part of the task.
+- **The copy's folder** has the project's name (`work/<name>`). `npm init` names a package after its folder, and called it `work`.
+- **Small things.** `/tbound config` asks before a protection is switched off, and starts on "Done". The review uses small terminals better. The footer counts `!` commands at once. `/tbound` names what a stopped run left unpublished. A failed start on Ubuntu links to the fix.
+- **Not fixed:** a write to the hidden home folder still gives no error. That is how the sandbox library hides a folder. It is in the known limits, and the note tells the model.
+- Thesis runs: nothing changes. They start new chats, nobody discards or comes back, their note is empty, and their copy has a fixed place (`copyDir`). The policy hashes of TB-02 to TB-06 stay the same. A test checks that a new chat gets no message.
+- Where: `src/core/kept.ts`, `src/core/publish.ts` (`discarded`), `src/pi/ui.ts` (`untold`, `comeBack`). Checked by `tests/integration/lifecycle.test.ts` and `review.test.ts`.
+
 ## 2026-12-27: one script installs everything
 
 - `install.sh` sets up Linux and WSL2: the sandbox programs, Node, Pi 1.4.0 and tbound from npm. It ends with one command in the sandbox.

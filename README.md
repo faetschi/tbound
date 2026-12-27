@@ -144,12 +144,21 @@ PROJECT="C:/code/myapp" docker compose run --rm pi
 
 ### Without Docker
 
-**You need:** Node.js 22.19 or newer. Install it system-wide, not with nvm: governed commands cannot see your home folder, so they would not find `node` there.
+The [Quick Install](#quick-install) does all of this for you. These are the steps by hand.
+
+**You need:** Node.js 22.19 or newer. Ubuntu's own package is too old (Ubuntu 24.04 has 18). Install it system-wide, not with nvm: governed commands cannot see your home folder, so they would not find `node` there. For Linux on Intel or AMD:
+
+```bash
+curl -fsSL https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz | sudo tar -xJ -C /usr/local --strip-components=1 --no-same-owner
+```
+
+Others: [nodejs.org/en/download](https://nodejs.org/en/download).
 
 **1. Install the sandbox programs** (Linux and WSL2 only, macOS has its own sandbox). On Debian or Ubuntu:
 
 ```bash
-sudo apt install git bubblewrap socat ripgrep
+sudo apt update
+sudo apt install git curl xz-utils bubblewrap socat ripgrep
 ```
 
 **2. Install Pi**, in the version tbound is developed with:
@@ -162,7 +171,15 @@ If this fails with `EACCES`, Node belongs to the system: run it again with `sudo
 
 Already have Pi? Check with `pi --version`. The command above replaces your version with 1.4.0, and `pi update` would move you off it again.
 
-**3. Install tbound** in `/opt/tbound` and add it to Pi:
+**3. Install tbound:**
+
+```bash
+pi install npm:tbound
+```
+
+npm may report `3 high severity vulnerabilities`. They are one finding: tbound's sandbox library uses an old `zod`, which a very large input can make run out of memory. There is no newer version of the library that fixes it. Do not run `npm audit fix --force`.
+
+Or as a clone, if you want to change tbound. Not both: two copies stop Pi from starting.
 
 ```bash
 sudo mkdir /opt/tbound && sudo chown "$USER" /opt/tbound
@@ -171,26 +188,28 @@ cd /opt/tbound && npm ci --omit=dev
 pi install /opt/tbound
 ```
 
-Or without a clone, as a test version from npm. It must be `0.1.0-alpha.2` or newer, because `alpha.1` does not start on Linux: `pi install npm:tbound@alpha`.
-
 **4. Start Pi.** tbound is now loaded every time, but off until you turn it on. From then on it stays on, also after `/new`, `/reload` and when you open the session again, until `/tbound off`.
 
 ```bash
-cd "$(bash /opt/tbound/scripts/new-playground.sh)" && pi   # a new example project
-cd /path/to/your/project && pi                        # or your own project
+mkdir -p ~/tbound-test && cd ~/tbound-test && pi   # an empty test folder
+cd /path/to/your/project && pi                     # or your own project
 ```
+
+Pi offers to update itself (`Run pi update`). Ignore it, because tbound is tested with Pi 1.4.0. `export PI_SKIP_VERSION_CHECK=1` turns the message off.
 
 Continue with [First steps](#first-steps).
 
-| Later | Command |
-|---|---|
-| Update tbound | `cd /opt/tbound && git pull && npm ci --omit=dev` |
-| Remove tbound from Pi | `pi remove /opt/tbound` |
-| Load it for one run only, without `pi install` | `pi -e /opt/tbound/src/pi/extension.ts` |
+| Later | From npm | As a clone |
+|---|---|---|
+| Update tbound | `pi install npm:tbound` | `cd /opt/tbound && git pull && npm ci --omit=dev` |
+| Remove tbound from Pi | `pi remove npm:tbound` | `pi remove /opt/tbound` |
+| Load it for one run only, without `pi install` | `pi -e npm:tbound` | `pi -e /opt/tbound/src/pi/extension.ts` |
 
 **WSL2:** keep your project inside the WSL file system, not under `/mnt/c`. The agent's commands can read your Windows files there. To hide them, put `{ "extraDenyRead": ["/mnt"] }` in `~/.pi/agent/tbound.json`. The Quick Install does this for you.
 
-**Ubuntu 24.04 or newer:** Ubuntu blocks a kernel feature the sandbox needs, so `/tbound on` fails with `bwrap: … Operation not permitted` or `apply-seccomp: … Permission denied`. Give tbound its own copy of `bwrap`, and allow the feature for this copy only:
+#### Ubuntu 24.04 or newer
+
+Ubuntu blocks a kernel feature the sandbox needs, so `/tbound on` fails with `bwrap: … Operation not permitted` or `apply-seccomp: … Permission denied`. Give tbound its own copy of `bwrap`, and allow the feature for this copy only:
 
 ```bash
 sudo install -D -m 755 /usr/bin/bwrap /usr/local/lib/tbound/bwrap
@@ -214,13 +233,13 @@ It stays after a restart. Repeat the first command after an update of `bubblewra
 
 ### First steps
 
-Start with the example project, so your own files are not at risk. Type these inside Pi:
+Start in a test folder, so your own files are not at risk. Type these inside Pi:
 
-1. `/login` to connect your model provider, then `/model` to pick a model. Both are remembered.
+1. `/login` to connect your model provider. Then `/model`: pick a model and press `Ctrl+S`, so that Pi keeps it. With `Enter` it counts only for this chat, and the next `/new` can start with another, more expensive model.
 2. `/tbound on`. The footer changes from `tbound off` to a green `tbound ● on`.
 3. Ask for something harmless: `Create a file note.txt containing hi.` The file appears in your project folder.
 4. Ask for something blocked: `Run curl -s https://example.com and show the output.` A card says why it was denied.
-5. Ask for something risky: `Create package.json with a postinstall script that runs echo hi.` It is held back. `/tbound review` shows the change: `a` applies it, `d` discards it.
+5. Ask for something risky: `Create package.json with a postinstall script that runs echo hi.` It is held back. `/tbound review` shows the change: `a` applies it, `d` discards it. A model can refuse to create the file. Then there is nothing to review: ask again, or for a `Makefile`.
 6. `/tbound off` to go back to plain Pi.
 
 [demo.md](demo.md) has more prompts like these, one for each behavior.
@@ -232,7 +251,7 @@ Start with the example project, so your own files are not at risk. Type these in
 | `/tbound on` | tbound copies the project, starts the sandbox and takes over `bash`, `read`, `write`, `edit`. The footer turns green: `tbound ● on · 4 ran · 1 denied · 2 published · 1 held back → /tbound review` |
 | (chat as usual) | after every agent run, allowed changes are published to your project and a card lists them. Denied commands, held-back files and dropped changes (symlinks, commits) get their own card. `Ctrl+O` shows more, for example the denied command and its rule |
 | `/tbound` | status: counts, held-back files, dropped changes, where the copy and log are |
-| `/tbound review` | one screen with the held-back changes, why each was held back, and its full diff: <br>- `a` applies it to your project<br>- `d` discards it and keeps your version<br>- `Esc` leaves the rest for later<br>tbound asks first, and you confirm with `y`, before a change overwrites your own edits, deletes a file or is thrown away, and when you have not scrolled to its end |
+| `/tbound review` | one screen with the held-back changes, why each was held back, and its full diff: <br>- `a` applies it to your project<br>- `d` discards it and keeps your version<br>- `Esc` leaves the rest for later<br>tbound asks first, and you confirm with `y`, before a change overwrites your own edits, deletes a file or is thrown away, and when you have not scrolled to its end. The agent learns with your next message what you discarded, and tbound holds back every new version of that file |
 | `/tbound config` | an interactive menu of the common settings with their current values. A change is checked and saved to `~/.pi/agent/tbound.json`. *Show all settings (JSON)* lists everything |
 | `/tbound off` | final publish, summary card, Pi's own tools again. If changes are still held back, it first asks whether you want to review them |
 | `!command` | your own shell command is governed too while tbound is on: same rules, runs in the copy, and its writes are published like any other |
@@ -309,6 +328,7 @@ src/
     gate.ts             pure: diffManifests, classifyChange
     copy.ts             single-pass copy + baseline manifest, tree scan
     publish.ts          apply allowed changes, hold the rest back in meta/review/
+    kept.ts             save what still waits when Pi quits, and put it into the next copy of the same chat
     sandbox.ts          sandbox-runtime config, scrubbed env, process runner
   pi/                   Pi adapter. Wiring only.
     extension.ts        entry point (manifest: package.json "pi.extensions")
@@ -347,6 +367,8 @@ The measured thesis runs do not use this file. They use the [lab runner](lab/REA
 - The agent does not see edits you make in your editor during a session: it works on the copy from session start. If you both change a file, the agent's version is held back, never written over yours unless you choose Apply in `/tbound review`. `/tbound off`, then `/tbound on` takes a new copy.
 - The gate decides file by file. A published file can need one that is still held back, for example new code and its `package.json`. After a rename, the old file stays until you apply its deletion. The card says so.
 - Git works only when you start Pi in the main folder of the repository. In a subfolder or a linked worktree, `.git` is outside the copy. `/tbound on` says so.
+- If you quit Pi while changes are held back, or after you stopped a run, they wait in `~/.pi/agent/tbound-kept/`. They come back when you open the same chat again (`-c`). In another chat of the project, `/tbound on` names them.
+- A write to your home folder seems to work inside a command, but the file is lost: the sandbox puts an empty folder in its place.
 - A command's background processes end with it, so a server and the request to it must be in one command.
 - No network for commands, so `npm install` and `git push` fail inside the agent.
 - Your project is copied with its `.env` files, so the model can read the secrets in them. See [all known limits](docs/how-tbound-works.md#known-limits).

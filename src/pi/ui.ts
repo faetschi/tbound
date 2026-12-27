@@ -1,14 +1,15 @@
 // What the user sees inside Pi: one footer line that always shows tbound's state, a card in the chat
-// for each event worth noticing (never sent to the model), and the /tbound command.
+// for each event worth noticing, and the /tbound command.
 // Display only: it reads the governor's state and makes no decisions. Without a UI (print and JSON
 // modes) the footer and dialogs are skipped.
 import { existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { type Kept, listKept } from "../core/kept.ts";
 import { leftovers, type Session } from "../core/session.ts";
-import type { Dropped } from "../core/types.ts";
-import { type Card, count, heldBackCard, publishedCard, renderCard, reviewedCard, shortReason, type View, visible } from "./cards.ts";
-import type { Governor } from "./governor.ts";
+import type { Dropped, KeepFor } from "../core/types.ts";
+import { type Card, count, type Facts, heldBackCard, publishedCard, renderCard, reviewedCard, shortReason, type View, visible } from "./cards.ts";
+import { type Governor, keptFolder } from "./governor.ts";
 import { reviewHeldBack } from "./review.ts";
 import { editSettings } from "./settings.ts";
 
@@ -25,6 +26,18 @@ const lastCard = <K extends "on" | "copy">(ctx: ExtensionContext, key: K): Card[
 export const wasOn = (ctx: ExtensionContext): boolean => lastCard(ctx, "on") ?? false; // did the user leave tbound on in this session?
 export const lastCopy = (ctx: ExtensionContext): string | undefined => lastCard(ctx, "copy");
 
+// What the model of this chat has not been told yet, as a message for the next prompt. Read from the chat itself, so it
+// also survives /reload and quitting Pi. A message on another branch of the chat does not count: this model never saw it.
+const TOLD = "tbound-told";
+export function untold(ctx: ExtensionContext) {
+  const told = new Set(ctx.sessionManager.getBranch().flatMap((e) => (e.type === "custom_message" && e.customType === TOLD ? (e.details as { cards: string[] }).cards : [])));
+  const news = ctx.sessionManager.getEntries().flatMap((e) => {
+    const tell = e.type === "custom" && e.customType === "tbound-card" ? (e.data as Card).tell : undefined;
+    return tell && !told.has(e.id) ? [{ id: e.id, tell }] : [];
+  });
+  return news.length ? { customType: TOLD, content: news.map((n) => n.tell).join("\n\n"), display: false, details: { cards: news.map((n) => n.id) } } : undefined;
+}
+
 // A subfolder of a repository, or a linked worktree, whose .git is a file that points elsewhere.
 function gitOutside(project: string): boolean {
   if (existsSync(join(project, ".git"))) return statSync(join(project, ".git")).isFile();
@@ -32,8 +45,8 @@ function gitOutside(project: string): boolean {
 }
 
 const MAX_NAMES = 5;
-const names = (list: Dropped[]) =>
-  list.slice(0, MAX_NAMES).map((d) => visible(d.name)).join(", ") + (list.length > MAX_NAMES ? ` and ${list.length - MAX_NAMES} more` : "");
+const some = (list: string[]) => list.slice(0, MAX_NAMES).map(visible).join(", ") + (list.length > MAX_NAMES ? ` and ${list.length - MAX_NAMES} more` : "");
+const names = (list: Dropped[]) => some(list.map((d) => d.name));
 
 // One line per reason, none when nothing was dropped.
 export function droppedLines(dropped: Dropped[]): string[] {
@@ -46,7 +59,7 @@ export function droppedLines(dropped: Dropped[]): string[] {
 
 export function setupUi(pi: ExtensionAPI, governor: Governor) {
   const show = (c: Card) => pi.appendEntry<Card>("tbound-card", c);
-  const card = (text: string, view?: View, on?: boolean, copy?: string) => show({ text, view, on, copy });
+  const card = (text: string, view?: View, facts: Facts = {}) => show({ text, view, ...facts });
 
   pi.registerEntryRenderer<Card>("tbound-card", (entry, { expanded }, theme) => renderCard(entry.data, expanded, theme));
 
@@ -66,24 +79,57 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
 
   function failedCard(ctx: ExtensionContext, reason: string): void {
     card(`could not start: ${reason}. Tools are blocked until you fix it or run /tbound off.`,
-      { tone: "stop", title: "Could not start, so the agent's tools are blocked", lines: [visible(reason), "Fix it and run /tbound off, then /tbound on. Or only /tbound off for plain Pi."] }, true);
+      { tone: "stop", title: "Could not start, so the agent's tools are blocked", lines: [visible(reason), "Fix it and run /tbound off, then /tbound on. Or only /tbound off for plain Pi."] }, { on: true });
     if (ctx.hasUI) ctx.ui.notify(`tbound could not start: ${reason}`, "error");
   }
 
+  const keepFor = (ctx: ExtensionContext): KeepFor => ({ folder: keptFolder(), chat: ctx.sessionManager.getSessionId() });
+
+  // This chat now works in another copy than the one its messages talk about.
+  function movedTell(s: Session, before: string | undefined, back: string[]): string | undefined {
+    if (!before || before === s.paths.workDir) return undefined;
+    return [`You now work in a new copy of the user's project: ${s.paths.workDir}. The copy ${before} is gone.`,
+      ...(back.length ? [`Changes of yours that were not in the project yet are in the new copy too: ${back.map(visible).join(", ")}.`] : []),
+      "Other files are as they are in the user's project now, so they can differ from what you remember. Read a file again before you change it."].join(" ");
+  }
+
+  // Puts back what waited when the user quit this chat. Returns the names, and what the user has to know.
+  async function comeBack(ctx: ExtensionContext, s: Session): Promise<{ back: string[]; cards: (() => void)[] }> {
+    const { folder, chat } = keepFor(ctx), back: string[] = [], cards: (() => void)[] = [];
+    for (const kept of listKept(folder, s.paths.realProject).filter((k) => k.chat === chat)) {
+      const { heldBack, open, left } = await s.restore(kept);
+      back.push(...heldBack, ...open);
+      if (heldBack.length) cards.push(() => card(`still held back from before you quit Pi: ${heldBack.map(visible).join(", ")}. See /tbound review`,
+        { tone: "wait", title: `Still held back from before you quit Pi: ${count(heldBack.length, "file")}`, items: heldBack.map(visible), lines: ["/tbound review shows each change and lets you apply or discard it"] }));
+      if (open.length) cards.push(() => card(`back in the copy, from the run you stopped: ${open.map(visible).join(", ")}. They are published after the next finished run, or by /tbound off.`,
+        { tone: "wait", title: `From the run you stopped, not in your project yet: ${count(open.length, "file")}`, items: open.map(visible), lines: ["They are published after the next finished run, or by /tbound off"] }));
+      if (left.length) cards.push(() => card(`could not put back: ${left.map(visible).join(", ")}. Copies: ${kept.dir}`,
+        { tone: "stop", title: `Could not put back: ${count(left.length, "file")}`, items: left.map(visible), lines: [`Copies: ${visible(kept.dir)}`] }));
+    }
+    return { back, cards };
+  }
+  const waitingElsewhere = (k: Kept) =>
+    `Not in your project, ${k.chat ? "from another chat" : "could not be put back"}: ${some(k.changes.map((c) => c.path))}.${k.chat ? " Open that chat again to decide on them." : ""} Copies, delete them when you do not need them: ${visible(k.dir)}`;
+
   async function turnOn(ctx: ExtensionContext, start = governor.start): Promise<void> {
+    const before = lastCopy(ctx);
     const starting = start();
     refresh(ctx);
     const st = await starting;
     if (st.kind === "starting") return; // the next session took this start over, and ctx no longer works
     if (st.kind === "on" && st.session.policy.mode === "check") {
       card(`on, check only. bash commands are checked, then run directly in ${st.session.paths.realProject}. There is no sandbox and no review.`,
-        { tone: "wait", title: "On, check only: no sandbox and no review", lines: [`Allowed bash commands run directly in ${visible(st.session.paths.realProject)}`] }, true);
+        { tone: "wait", title: "On, check only: no sandbox and no review", lines: [`Allowed bash commands run directly in ${visible(st.session.paths.realProject)}`] }, { on: true });
     } else if (st.kind === "on") {
+      const { back, cards } = await comeBack(ctx, st.session);
       const when = st.session.policy.publish === "end" ? "when tbound turns off" : "after each run"; // the message must not promise more than the settings do
       card(`on. Commands run in a sandboxed copy of ${st.session.paths.realProject}. Allowed changes reach your project ${when}; risky ones are held back.`,
         { tone: "good", title: "On: the agent works in a sandboxed copy", lines: [`Your project: ${visible(st.session.paths.realProject)}`, `Allowed changes reach it ${when}. Risky ones wait for your review.`,
           ...(gitOutside(st.session.paths.realProject) ? ["Git will not work for the agent: the repository's .git folder is outside this folder. Start Pi in the main folder of the repository."] : []),
-          ...leftovers(st.session.policy.sessionRoot).map((dir) => `Left from an earlier Pi, may hold unpublished changes. Delete it when you do not need it: ${visible(dir)}`)] }, true, st.session.paths.workDir);
+          ...listKept(keptFolder(), st.session.paths.realProject).map(waitingElsewhere),
+          ...leftovers(st.session.policy.sessionRoot, st.session.paths.realProject).map((dir) => `Left from an earlier Pi, may hold unpublished changes. Delete it when you do not need it: ${visible(dir)}`)] },
+        { on: true, copy: st.session.paths.workDir, tell: movedTell(st.session, before, back) });
+      for (const showCard of cards) showCard();
     } else if (st.kind === "failed") failedCard(ctx, st.reason);
     refresh(ctx);
   }
@@ -108,7 +154,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
   // One review from start to end, with one card that says what the person decided.
   async function review(ctx: ExtensionContext, s: Session): Promise<void> {
     const { applied, discarded } = await reviewHeldBack(ctx, s, () => refresh(ctx));
-    if (applied.length || discarded.length) show(reviewedCard(applied, discarded));
+    if (applied.length || discarded.length) show(reviewedCard(applied, discarded, (p) => !existsSync(join(s.paths.realProject, p))));
     refresh(ctx);
   }
 
@@ -140,9 +186,12 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
       return refresh(ctx);
     }
     if (st.kind === "failed" && !wasOn(ctx)) failedCard(ctx, st.reason);
-    if (st.kind === "on" && !wasOn(ctx)) {
-      const check = st.session.policy.mode === "check";
-      card("still on.", { tone: "good", title: check ? "Still on, check only" : "Still on: the same copy, held-back changes are kept" }, true, check ? undefined : st.session.paths.workDir);
+    if (st.kind === "on" && st.session.policy.mode === "check") {
+      if (!wasOn(ctx)) card("still on.", { tone: "good", title: "Still on, check only" }, { on: true });
+    } else if (st.kind === "on") {
+      const before = lastCopy(ctx), copy = st.session.paths.workDir, { back, cards } = await comeBack(ctx, st.session);
+      if (!wasOn(ctx) || before !== copy) card("still on.", { tone: "good", title: "Still on: the same copy, held-back changes are kept" }, { on: true, copy, tell: movedTell(st.session, before, back) });
+      for (const showCard of cards) showCard();
     }
     refresh(ctx);
   }
@@ -152,21 +201,21 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     if (s.failure) {
       const why = visible(s.failure);
       return card(`off, but the last publish failed: ${why}. Changes may be missing in your project. The copy is kept: ${s.paths.workDir}`,
-        { tone: "stop", title: "Off, but the last publish failed", lines: [why, "Changes may be missing in your project.", `The copy is kept: ${visible(s.paths.workDir)}`] }, on);
+        { tone: "stop", title: "Off, but the last publish failed", lines: [why, "Changes may be missing in your project.", `The copy is kept: ${visible(s.paths.workDir)}`] }, { on });
     }
     const held = s.report.heldBack.length, dropped = droppedLines(s.dropped);
     card(`off. ${s.stats.applied} changes applied, ${held} held back. Log and held-back files: ${s.paths.metaDir}${dropped.map((l) => `\n${l}`).join("")}`, {
       tone: held ? "wait" : "good", title: `Off, plain Pi again · ${count(s.stats.applied, "change")} published${held ? `, ${held} not applied` : ""}`,
       items: s.report.heldBack.map((h) => `not applied: ${visible(h.path)}`), lines: [...dropped, `${held ? "Log and copies of these files" : "Log"}: ${s.paths.metaDir}`],
-    }, on);
+    }, { on });
   }
 
-  async function turnOff(ctx: ExtensionContext, on?: boolean, quitting = false): Promise<void> {
+  async function turnOff(ctx: ExtensionContext, on?: boolean, quit?: { keep?: KeepFor }): Promise<void> {
     const before = governor.state;
-    await governor.stop(quitting);
-    if (!quitting && governor.state.kind === "stopping") return; // the next session took over, and ctx no longer works
+    await governor.stop(quit);
+    if (!quit && governor.state.kind === "stopping") return; // the next session took over, and ctx no longer works
     if (before.kind === "on") offCard(before.session, on);
-    else if (before.kind !== "off") card("off.", { tone: "good", title: "Off, plain Pi again" }, on);
+    else if (before.kind !== "off") card("off.", { tone: "good", title: "Off, plain Pi again" }, { on });
     refresh(ctx);
   }
 
@@ -174,16 +223,17 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
   async function quit(ctx: ExtensionContext): Promise<void> {
     const st = governor.state;
     if (st.kind !== "on" && st.kind !== "stopping") return;
-    const s = st.session, atScreen = ctx.mode === "tui"; // a lab run that hits its time limit is still published
-    const stopped = st.kind === "on" && atScreen && s.openRun ? await s.unpublished() : [];
+    const s = st.session, atScreen = ctx.mode === "tui"; // a lab run that hits its time limit is still published, and nobody comes back to it
     if (st.kind === "stopping") await st.done; // Pi would end in the middle of the last publish
-    else if (stopped.length) await s.abort("Pi was closed before the run was finished"); // keeps the copy
-    else await turnOff(ctx, undefined, true);
-    const held = s.report.heldBack;
+    else await turnOff(ctx, undefined, { keep: atScreen ? keepFor(ctx) : undefined });
+    const held = s.report.heldBack, stopped = s.kept?.changes.filter((c) => !c.rule).map((c) => c.path) ?? [];
+    const chat = ctx.sessionManager.getSessionFile(); // no file: a chat that Pi does not save
     const lines = [
-      ...(stopped.length ? [`tbound: not in your project, from the run you stopped: ${stopped.map(visible).join(", ")}`, `The copy is kept: ${s.paths.workDir}`] : []),
+      ...(stopped.length ? [`tbound: not in your project, from the run you stopped: ${stopped.map(visible).join(", ")}`] : []),
       ...(s.failure ? [`tbound: the last publish failed: ${visible(s.failure)}. Changes may be missing in your project.`, `The copy is kept: ${s.paths.workDir}`] : []),
-      ...(held.length ? [`tbound: ${count(held.length, "held-back change")} not applied: ${held.map((h) => visible(h.path)).join(", ")}`, `Copies: ${s.paths.metaDir}/review`] : []),
+      ...(held.length ? [`tbound: ${count(held.length, "held-back change")} not applied: ${held.map((h) => visible(h.path)).join(", ")}`] : []),
+      ...(s.kept && chat && existsSync(chat) ? ["They come back when you open this chat again (option -c)."] : []),
+      ...(s.kept ? [`Copies: ${s.kept.dir}`] : held.length ? [`Copies: ${s.paths.metaDir}/review`] : []),
     ];
     if (atScreen && lines.length) process.once("exit", () => process.stderr.write(`${lines.join("\n")}\n`));
   }
@@ -221,6 +271,8 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
         const lines = [`tbound is on · ${s.stats.ran} ran · ${s.stats.denied} denied · ${s.stats.applied} published · ${held.length} held back`];
         for (const h of held) lines.push(`  held back: ${visible(h.path)} · ${visible(shortReason(h.rule))}`);
         for (const l of droppedLines(s.dropped)) lines.push(`  ${l}`);
+        const open = s.openRun ? await s.unpublished() : [];
+        if (open.length) lines.push(`  not in your project yet, published after the next finished run: ${some(open)}`);
         lines.push(s.policy.mode === "check" ? "check only: commands run in your project" : `copy: ${s.paths.workDir}`, `log and review: ${s.paths.metaDir}`);
         return void ctx.ui.notify(lines.join("\n"), "info");
       }

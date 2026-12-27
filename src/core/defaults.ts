@@ -71,9 +71,11 @@ export const DEFAULT_POLICY: Policy = {
   sessionRoot: "",
   logToStderr: false,
   promptNote: [
-    "tbound governs this session. You work in a project copy. Network access is off.",
-    "Changes in most folders appear in the user's project after each run. Some files (CI config, git hooks, package.json, agent instruction files) are held back for the user to review.",
+    "tbound governs this session. You work in a copy of the user's project. Network access is off.",
+    "Do the task as usual, and create or change every file it needs. After each run tbound puts your changes into the user's project. Some files (CI config, git hooks, package.json, agent instruction files) wait until the user has looked at them. That is normal and no reason to leave them out.",
     "Shell commands that write git hooks, CI workflows, AGENTS.md or CLAUDE.md are refused.",
+    "Only the project copy and $TMPDIR keep what you write. A file written anywhere else is refused or lost.",
+    "When you tell the user where a file is, give its path inside the project, not the path of the copy.",
     "Edits the user makes during the session are not in your copy. Processes end with the command that started them.",
     "Do not run git commit. Commits inside the copy are discarded.",
   ].join(" "),
