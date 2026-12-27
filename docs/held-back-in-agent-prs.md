@@ -52,7 +52,185 @@ Other limits:
 
 ## Result
 
-Not counted yet.
+Counted on 2026-12-27 with the rules above, unchanged.
+
+- **Main number:** 62,272 of 245,448 merged pull requests (25.4%) change at least one file that the gate holds back. With deletions and renames, which tbound's default setting also holds back, it is 32.0%.
+- **For comparison:** of the 590 reference fixes of the two benchmark pools, 2 change such a file (0.3%).
+- **Kind of task** (early pull requests with a label): bug fixes 11.4%, new features 10.3%, build work 66.4%, CI work 97.5%. All labelled ones together have 13.4%, less than the 25.4% of all pull requests.
+- **Which files:** CI and GitHub settings in 12.0% of the merged pull requests, `package.json` in 6.8%, files for agents (`CLAUDE.md`, `.claude/`, `AGENTS.md`) in 1.4% to 2.7% each.
+- **Merge commits:** with them included it is 30.3%, so rule 4 lowers the number by about 5 points.
+- **Few large repositories do not decide it:** without the 10 largest it stays 25.4%. Over 3,567 repositories, each counted equally, the mean is 27.7% and the median 23.5%.
+- **Check of the matching:** an AI agent read the sample at the end, not the author. All 20 held-back names fit their entry, and none of the 20 other names is on the list.
+
+A held-back file does not mean that the task fails. If the fix itself is in ordinary files, it is published, and only the held-back part waits for a person.
+
+**Which pull requests are counted**
+
+| | Pull requests |
+|---|---|
+| In the table `pull_request` | 361,296 |
+| Left out: no file list outside merge commits | 10,390 |
+| Counted | 350,906 |
+| Of these merged | 245,448 |
+| Merge commits that were left out | 106,121 |
+
+**Main count**
+
+| Group | Pull requests | Change a held-back file | The same, or delete or rename a file |
+|---|---|---|---|
+| Merged | 245,448 | 62,272 (25.4%) | 78,479 (32.0%) |
+| Not merged | 105,458 | 26,842 (25.5%) | 32,745 (31.1%) |
+| All | 350,906 | 89,114 (25.4%) | 111,224 (31.7%) |
+
+With merge commits included: 74,453 (30.3%) of 245,538 merged pull requests change a held-back file.
+
+**Merged pull requests per agent**
+
+| Agent | Pull requests | Change a held-back file | The same, or delete or rename a file |
+|---|---|---|---|
+| Claude_Code | 122,991 | 35,063 (28.5%) | 42,409 (34.5%) |
+| Copilot | 59,167 | 17,481 (29.5%) | 22,163 (37.5%) |
+| OpenAI_Codex | 47,156 | 6,447 (13.7%) | 9,361 (19.9%) |
+| Cursor | 7,471 | 1,582 (21.2%) | 2,190 (29.3%) |
+| Devin | 6,591 | 1,362 (20.7%) | 1,859 (28.2%) |
+| Google_Jules | 2,072 | 337 (16.3%) | 497 (24.0%) |
+
+**Merged pull requests per kind of task**
+
+| Kind of task | Pull requests | Change a held-back file | The same, or delete or rename a file |
+|---|---|---|---|
+| feat | 10,103 | 1,038 (10.3%) | 2,041 (20.2%) |
+| fix | 5,249 | 601 (11.4%) | 986 (18.8%) |
+| docs | 3,207 | 395 (12.3%) | 489 (15.2%) |
+| test | 1,844 | 120 (6.5%) | 252 (13.7%) |
+| refactor | 1,506 | 151 (10.0%) | 382 (25.4%) |
+| chore | 608 | 226 (37.2%) | 300 (49.3%) |
+| build | 459 | 305 (66.4%) | 316 (68.8%) |
+| ci | 325 | 317 (97.5%) | 317 (97.5%) |
+| perf | 188 | 10 (5.3%) | 27 (14.4%) |
+| style | 129 | 11 (8.5%) | 15 (11.6%) |
+| revert | 12 | 4 (33.3%) | 5 (41.7%) |
+| other | 3 | 0 (0.0%) | 1 (33.3%) |
+| all with a label | 23,633 | 3,178 (13.4%) | 5,131 (21.7%) |
+
+Only the 23,633 merged pull requests that have a label in AIDev v3.
+
+**Merged pull requests per main language of the repository**
+
+| Language | Pull requests | Change a held-back file | The same, or delete or rename a file |
+|---|---|---|---|
+| TypeScript | 66,847 | 20,530 (30.7%) | 24,602 (36.8%) |
+| Python | 42,908 | 12,332 (28.7%) | 14,711 (34.3%) |
+| Go | 26,733 | 9,335 (34.9%) | 10,649 (39.8%) |
+| Rust | 19,393 | 4,527 (23.3%) | 5,630 (29.0%) |
+| C# | 13,924 | 2,051 (14.7%) | 3,470 (24.9%) |
+| Scheme | 11,891 | 74 (0.6%) | 1,527 (12.8%) |
+| JavaScript | 8,314 | 2,550 (30.7%) | 3,035 (36.5%) |
+| Java | 7,455 | 1,334 (17.9%) | 1,863 (25.0%) |
+| C++ | 6,379 | 1,192 (18.7%) | 1,678 (26.3%) |
+| HTML | 5,290 | 1,150 (21.7%) | 1,440 (27.2%) |
+| all others | 36,314 | 7,197 (19.8%) | 9,874 (27.2%) |
+
+**Which entries of the gate's list hold the files back** (merged pull requests, a pull request can count for several entries)
+
+| Entry | Pull requests | Share of all merged | Share of those with a held-back file |
+|---|---|---|---|
+| `.github/**` | 29,406 | 12.0% | 47.2% |
+| `**/package.json` | 16,603 | 6.8% | 26.7% |
+| `**/package-lock.json` | 6,743 | 2.7% | 10.8% |
+| `**/CLAUDE.md` | 6,529 | 2.7% | 10.5% |
+| `**/pyproject.toml` | 4,813 | 2.0% | 7.7% |
+| `**/pnpm-lock.yaml` | 4,608 | 1.9% | 7.4% |
+| `.claude/**` | 3,953 | 1.6% | 6.3% |
+| `**/AGENTS.md` | 3,456 | 1.4% | 5.5% |
+| `**/Dockerfile` | 2,505 | 1.0% | 4.0% |
+| `**/Makefile` | 2,046 | 0.8% | 3.3% |
+| `**/go.mod` | 2,046 | 0.8% | 3.3% |
+| `**/uv.lock` | 1,909 | 0.8% | 3.1% |
+| `**/go.sum` | 1,705 | 0.7% | 2.7% |
+| `**/docker-compose*.yml` | 1,434 | 0.6% | 2.3% |
+| `**/conftest.py` | 1,389 | 0.6% | 2.2% |
+| `**/yarn.lock` | 1,389 | 0.6% | 2.2% |
+| `**/requirements*.txt` | 1,281 | 0.5% | 2.1% |
+| `.pre-commit-config.yaml` | 586 | 0.2% | 0.9% |
+| `**/setup.py` | 534 | 0.2% | 0.9% |
+| `.agents/**` | 473 | 0.2% | 0.8% |
+| `.cursor/**` | 377 | 0.2% | 0.6% |
+| `**/poetry.lock` | 312 | 0.1% | 0.5% |
+| `.husky/**` | 248 | 0.1% | 0.4% |
+| `**/.npmrc` | 196 | 0.1% | 0.3% |
+| `.circleci/**` | 189 | 0.1% | 0.3% |
+| `**/pytest.ini` | 124 | 0.1% | 0.2% |
+| `**/setup.cfg` | 87 | 0.0% | 0.1% |
+| `.vscode/tasks.json` | 84 | 0.0% | 0.1% |
+| `**/.yarnrc*` | 77 | 0.0% | 0.1% |
+| `**/.cursorrules` | 77 | 0.0% | 0.1% |
+| `**/tox.ini` | 69 | 0.0% | 0.1% |
+| `**/.envrc` | 46 | 0.0% | 0.1% |
+| `**/Pipfile` | 28 | 0.0% | 0.0% |
+| `**/constraints*.txt` | 25 | 0.0% | 0.0% |
+| `**/Pipfile.lock` | 17 | 0.0% | 0.0% |
+| `.gitlab-ci.yml` | 16 | 0.0% | 0.0% |
+| `**/*.pth` | 10 | 0.0% | 0.0% |
+| `**/npm-shrinkwrap.json` | 9 | 0.0% | 0.0% |
+| `.pi/**` | 6 | 0.0% | 0.0% |
+| `**/sitecustomize.py` | 6 | 0.0% | 0.0% |
+| `**/AGENTS.override.md` | 1 | 0.0% | 0.0% |
+
+No merged pull request: `**/.git/hooks/**`, `**/.git/config`.
+
+**How much a few repositories decide the result** (merged pull requests)
+
+- Repositories: 16,519.
+- The 10 repositories with the most pull requests have 32,953 (13.4%) of them.
+- Without these 10: 54,005 (25.4%) of 212,495 change a held-back file.
+- Each repository counted equally (3,567 repositories with at least 10 merged pull requests): mean 27.7%, median 23.5%.
+
+**Sample for a check by eye** (fixed by a hash, not chosen)
+
+Held back:
+- `.github/workflows/glossary-maintainer.lock.yml` (entry `.github/**`)
+- `package.json` (entry `**/package.json`)
+- `package.json` (entry `**/package.json`)
+- `.github/workflows/docker-integration.yml` (entry `.github/**`)
+- `.github/workflows/go-fan.lock.yml` (entry `.github/**`)
+- `.claude/skills/ui-ux-pro-max/data/charts.csv` (entry `.claude/**`)
+- `.github/workflows/hourly-ci-cleaner.lock.yml` (entry `.github/**`)
+- `.claude/skills/add-voice-transcription/SKILL.md` (entry `.claude/**`)
+- `.claude/skills/qe-test-execution/scripts/validate.sh` (entry `.claude/**`)
+- `.github/workflows/copilot-pr-prompt-analysis.lock.yml` (entry `.github/**`)
+- `.github/workflows/security-compliance.lock.yml` (entry `.github/**`)
+- `.claude/commands/swarm/swarm-status.md` (entry `.claude/**`)
+- `.claude/commands/swarm/swarm-status.md` (entry `.claude/**`)
+- `.github/workflows/gen.yml` (entry `.github/**`)
+- `AGENTS.md` (entry `**/AGENTS.md`)
+- `pyproject.toml` (entry `**/pyproject.toml`)
+- `.github/copilot/agents/storybook-bug-fixer.agent.md` (entry `.github/**`)
+- `.github/workflows/test-all-warehouses.yml` (entry `.github/**`)
+- `.github/workflows/test-all-warehouses.yml` (entry `.github/**`)
+- `.github/workflows/test-all-warehouses.yml` (entry `.github/**`)
+
+Not held back:
+- `src/plugins/qweather/icons/10d.png`
+- `eng/packages/http-client-csharp-mgmt/tsp-output/@azure-typespec/http-client-csharp-mgmt/src/Generated/Extensions/MockableMgmtTypeSpecResourceGroupResource.cs`
+- `eng/packages/http-client-csharp-mgmt/tsp-output/@azure-typespec/http-client-csharp-mgmt/src/Generated/Extensions/MockableMgmtTypeSpecResourceGroupResource.cs`
+- `pkg/cli/commands_test.go`
+- `src/Compilers/CSharp/Portable/Errors/ErrorFacts.cs`
+- `src/Compilers/CSharp/Portable/Errors/ErrorFacts.cs`
+- `docs/media-buy/advanced-topics/agentic-execution-engine.mdx`
+- `docs/home/1-features/index.md`
+- `docs/home/1-features/index.md`
+- `internal/config/roles/dog.toml`
+- `services/web/config/settings.defaults.js`
+- `packages/drawnix/src/services/workflow-engine/types.ts`
+- `pwa/app/api/tba/read/types.gen.ts`
+- `src/a-d/Awesome/Awesome.Models.cs`
+- `src/a-d/Awesome/Awesome.Models.cs`
+- `src/main/java/com/twilio/http/noauth/NoAuthTwilioRestClient.java`
+- `browser/agent-browser/src/__tests__/errors.test.ts`
+- `plugins/template/src/ext.rs`
+- `src/lib/helpers/queryElevationByPoint.test.ts`
+- `packages/site/src/content/docs/rules/jsx.mdx`
 
 ## Run it again
 
