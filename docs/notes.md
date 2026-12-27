@@ -21,7 +21,7 @@ Found in a code review. They change TB-02 to TB-06, so they come before the git 
 - **Now** there is a state "stopping". It lasts until the last publish is done, and every tool call and `!` command is refused in it. When Pi quits, the tools refuse until Pi is gone.
 - **Commands and file tools.** At the end of a session, running commands are stopped, and tbound waits until they and running file writes have ended (at most 10 seconds). A command that is still being checked never starts. Its check is not logged, because the lab would read a cut-off classifier call as a provider error and repeat the run.
 - **Publishes run one after the other.** Before, a quit during the publish after a run started a second one, and both rebuilt the same review folder.
-- **The gate publishes exactly the file it judged.** The user's own `!` command may still run during a publish. A file that changes in between is held back and offered again.
+- **The gate publishes only what it judged.** The user's own `!` command may still run during a publish. A file that was changed, deleted or replaced by a link in between is held back and offered again.
 - **`/new`, `/reload` or quitting while tbound turns off:** the tools refuse until the last publish is done, and tbound stays off.
 - **`/tbound off` during a run** stops the run first, like `Esc`.
 - Thesis runs: only a run that hits the 30-minute limit behaves differently. Its running command is stopped before the last publish, and a later command is refused with a fixed sentence. A run at the limit is still published. No setting changed, so the policy hashes stay the same.

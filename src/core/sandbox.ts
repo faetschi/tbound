@@ -85,6 +85,7 @@ export async function runSandboxed(command: string, paths: SessionPaths, policy:
   try {
     wrapped = await SandboxManager.wrapWithSandbox(command, undefined, undefined, opts.signal);
   } catch (err) {
+    if (opts.signal?.aborted) throw err; // stopped, not a fault of the sandbox: the lab counts those
     const msg = `sandbox-error: ${err instanceof Error ? err.message : err}`;
     opts.onData?.(Buffer.from(`tbound: ${msg}\n`));
     return { exitCode: -1, timedOut: false, violations: [msg], durationMs: Date.now() - started };

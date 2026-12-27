@@ -131,7 +131,7 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
   // compared. `quitting`: Pi ends, so the tools refuse until it is gone.
   async function stop(quitting = false): Promise<PublishReport | undefined> {
     const was = state;
-    if (was.kind === "stopping") return undefined;
+    if (was.kind === "stopping") return was.done; // a quit must not end Pi before that publish is done
     if (was.kind !== "on") {
       state = { kind: "off" };
       return undefined;

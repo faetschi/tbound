@@ -14,7 +14,7 @@ const lastWrite = (paths: SessionPaths, name: string) => new Promise<void>((r) =
 vi.mock("../../src/core/sandbox.ts", () => ({
   initSandbox: async () => {}, resetSandbox: async () => {},
   // "forever" runs until it is stopped. Every other command ends by itself.
-  runSandboxed: (command: string, paths: SessionPaths, _policy: unknown, opts: ExecOptions) => command === "forever"
+  runSandboxed: (command: string, paths: SessionPaths, _policy: unknown, opts: ExecOptions) => command === "survivor" ? new Promise(() => { sandbox.started++; }) : command === "forever"
     ? new Promise((_resolve, reject) => {
         sandbox.started++;
         opts.signal!.addEventListener("abort", () => void lastWrite(paths, "last.txt").then(() => reject(new Error("aborted"))));
@@ -84,6 +84,17 @@ it("finish waits for a file tool that still writes, and refuses a later one", as
   await write;
   expect(report.applied).toEqual(["written.txt"]);
   await expect(session.track(async () => {})).rejects.toThrow("finished");
+});
+
+it("does not hang on a program that survives the kill", async () => {
+  void session.exec("survivor");
+  await started();
+  writeFileSync(join(session.paths.workDir, "a.txt"), "changed");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const finished = session.finish();
+  await vi.advanceTimersByTimeAsync(10_000);
+  vi.useRealTimers();
+  expect((await finished).applied).toEqual(["a.txt"]);
 });
 
 it("unpublished stops the commands before it looks", async () => {
