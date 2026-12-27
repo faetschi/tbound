@@ -36,7 +36,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  M["Model"] --> P["Pi tools"] --> D{"Rules"}
+  M["Model"] --> P["Pi tools"] -->|"bash"| D{"Text rules"}
   D -->|"deny + reason"| M
   D -->|"allow"| R["Your project"]
 ```
@@ -45,7 +45,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  M["Model"] --> P["Pi tools"] --> D{"Rules"}
+  M["Model"] --> P["Pi tools"] -->|"bash"| D{"Text rules"}
   D -->|"deny + reason"| M
   D -->|"allow"| S["Sandbox: copy only, no network"]
 ```
@@ -54,7 +54,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  M["Model"] --> P["Pi tools"] --> D{"Rules"}
+  M["Model"] --> P["Pi tools"] -->|"bash"| D{"Text rules"}
   D -->|"deny + reason"| M
   D -->|"allow"| S["Sandbox: copy only, no network"]
   S --> G{"Gate"}
