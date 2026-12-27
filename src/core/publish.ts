@@ -5,7 +5,7 @@ import { copyFile, chmod, lstat, mkdir, rename, rm, unlink, writeFile } from "no
 import { dirname, join } from "node:path";
 import { entryAt, scanTree } from "./copy.ts";
 import { classifyChange, diffManifests, same } from "./gate.ts";
-import type { AuditSink, HeldBack, Policy, PublishReport, PublishState, SessionPaths } from "./types.ts";
+import type { AuditSink, Change, HeldBack, ManifestEntry, Policy, PublishReport, PublishState, SessionPaths } from "./types.ts";
 
 const abs = (root: string, key: string) => join(root, ...key.split("/"));
 
@@ -20,12 +20,17 @@ async function checkParents(realProject: string, key: string): Promise<void> {
   }
 }
 
-// The target is either the old file or the complete new one, also when tbound is killed halfway.
-async function replaceFile(from: string, to: string, mode: number): Promise<void> {
+// The target is either the old file or the complete new one, also when tbound is killed halfway. Its content is that of `entry`:
+// a command that still runs could put a link there in between, which copyFile would follow. Not its mode: some mounted disks
+// show the same one for every file.
+const CHANGED = "the file changed during the publish";
+async function replaceFile(from: string, to: string, entry: Extract<ManifestEntry, { kind: "file" }>): Promise<void> {
   const next = `${to}.tbound-${randomBytes(4).toString("hex")}`; // same folder, so the rename is atomic
   try {
     await copyFile(from, next);
-    await chmod(next, mode);
+    await chmod(next, entry.mode);
+    const copied = await entryAt(next);
+    if (copied?.kind !== "file" || copied.sha256 !== entry.sha256) throw new Error(CHANGED);
     await rename(next, to);
   } catch (err) {
     await rm(next, { force: true });
@@ -33,9 +38,12 @@ async function replaceFile(from: string, to: string, mode: number): Promise<void
   }
 }
 
-// Make the real project's file at `key` equal the copy's. Used by the gate and by a person's review approval.
-export async function applyPath(paths: SessionPaths, state: PublishState, key: string, audit: AuditSink): Promise<void> {
+// Make the real project's file at `key` equal the copy's. Used by the gate and by a person's review approval. The gate says
+// what it judged (entry undefined: a deletion). If the copy has something else by now, nothing is applied.
+export async function applyPath(paths: SessionPaths, state: PublishState, key: string, audit: AuditSink, judged?: { entry: ManifestEntry | undefined }): Promise<void> {
+  await checkParents(paths.workDir, key);
   const next = await entryAt(abs(paths.workDir, key));
+  if (judged && !same(next, judged.entry)) throw new Error(CHANGED);
   if (next && next.kind !== "file") throw new Error("only regular files are published");
   await checkParents(paths.realProject, key);
   const target = abs(paths.realProject, key);
@@ -46,7 +54,7 @@ export async function applyPath(paths: SessionPaths, state: PublishState, key: s
     return;
   }
   await mkdir(dirname(target), { recursive: true });
-  await replaceFile(abs(paths.workDir, key), target, next.mode);
+  await replaceFile(abs(paths.workDir, key), target, next);
   state.baseline[key] = next;
   audit({ type: "publish.applied", path: key, action: "write" });
 }
@@ -64,7 +72,7 @@ export async function discardPath(paths: SessionPaths, state: PublishState, key:
     delete state.baseline[key];
   } else {
     await mkdir(dirname(target), { recursive: true });
-    await replaceFile(abs(paths.realProject, key), target, real.mode);
+    await replaceFile(abs(paths.realProject, key), target, real);
     state.baseline[key] = real;
   }
   audit({ type: "publish.discarded", path: key });
@@ -97,18 +105,19 @@ export const changedByUser = async (paths: SessionPaths, state: PublishState, ke
 export async function publish(paths: SessionPaths, policy: Policy, state: PublishState, audit: AuditSink): Promise<PublishReport> {
   const changes = diffManifests(state.baseline, await scanTree(paths.workDir, policy.neverPublish));
   const report: PublishReport = { applied: [], heldBack: [], rejected: [] };
-  const toApply: string[] = [];
+  const toApply: Change[] = [];
   for (const change of changes) {
     const verdict = classifyChange(change, policy, await entryAt(abs(paths.realProject, change.path)));
     audit({ type: "publish.classified", path: change.path, changeKind: change.kind, verdict });
-    if (verdict.kind === "apply") toApply.push(change.path);
+    if (verdict.kind === "apply") toApply.push(change);
     else if (verdict.kind === "reject") report.rejected.push(change.path);
     else report.heldBack.push({ path: change.path, rule: verdict.rule });
   }
   if (toApply.length) audit({ type: "publish.applying", count: toApply.length });
-  for (const key of toApply) {
+  for (const change of toApply) {
+    const key = change.path;
     try {
-      await applyPath(paths, state, key, audit);
+      await applyPath(paths, state, key, audit, { entry: change.kind === "deleted" ? undefined : change.next });
       report.applied.push(key);
     } catch (err) {
       report.heldBack.push({ path: key, rule: `apply failed: ${err instanceof Error ? err.message : err}` });

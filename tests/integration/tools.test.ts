@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DEFAULT_POLICY } from "../../src/core/defaults.ts";
+import { Session } from "../../src/core/session.ts";
 import tbound from "../../src/pi/extension.ts";
 
 const box = vi.hoisted(() => ({ ran: [] as unknown[], works: true, timedOut: false }));
@@ -38,7 +39,7 @@ afterEach(() => { process.chdir(cwd); vi.unstubAllEnvs(); rmSync(root, { recursi
 
 async function turnOn(settings = {}) {
   writeFileSync(join(root, "agent", "tbound.json"), JSON.stringify({ sessionRoot: join(root, "sessions"), ...settings }));
-  const on = new Map<string, (event: object, ctx: object) => Promise<any>>(), ctx = { hasUI: false, mode: "print", ui: { notify() {} }, sessionManager: { getEntries: () => [] } };
+  const on = new Map<string, (event: object, ctx: object) => Promise<any>>(), ctx = { hasUI: false, mode: "print", ui: { notify() {} }, sessionManager: { getEntries: () => [] }, isIdle: () => true, abort() {} };
   tools = new Map();
   tbound({
     appendEntry() {}, on: (name: string, f: never) => on.set(name, f), getFlag: () => undefined, registerFlag() {}, registerEntryRenderer() {},
@@ -64,6 +65,17 @@ it("read, write and edit work on the copy, also with the real project's paths", 
   expect(readFileSync(join(session("work"), "new", "b.txt"), "utf8")).toBe("b");
   expect(readFileSync(join(project, "a.txt"), "utf8")).toBe("real");
   expect(existsSync(join(project, "new"))).toBe(false);
+});
+
+it("write and edit are tracked, so the last publish waits for them", async () => {
+  await turnOn();
+  const track = vi.spyOn(Session.prototype, "track");
+  await use("write", { path: "b.txt", content: "b" });
+  expect(track).toHaveBeenCalled();
+  track.mockClear();
+  await use("edit", { path: "b.txt", edits: [{ oldText: "b", newText: "c" }] });
+  expect(track).toHaveBeenCalled();
+  track.mockRestore();
 });
 
 it.skipIf(process.platform === "win32")("no path leads a tool out of the copy", async () => {

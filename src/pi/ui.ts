@@ -6,7 +6,7 @@ import { existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { leftovers, type Session } from "../core/session.ts";
-import type { Dropped, PublishReport } from "../core/types.ts";
+import type { Dropped } from "../core/types.ts";
 import { type Card, count, heldBackCard, publishedCard, renderCard, reviewedCard, shortReason, type View, visible } from "./cards.ts";
 import type { Governor } from "./governor.ts";
 import { reviewHeldBack } from "./review.ts";
@@ -56,6 +56,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     if (st.kind === "off") return void ctx.ui.setStatus("tbound", t.fg("dim", "⛉ tbound off · /tbound on to govern"));
     if (st.kind === "starting") return void ctx.ui.setStatus("tbound", t.fg("dim", "⛉ tbound: preparing copy…"));
     if (st.kind === "failed") return void ctx.ui.setStatus("tbound", t.fg("error", "⛉ tbound FAILED · tools blocked · /tbound off"));
+    if (st.kind === "stopping") return void ctx.ui.setStatus("tbound", t.fg("dim", "⛉ tbound: turning off…"));
     const s = st.session, held = s.report.heldBack.length;
     const counts = [`${s.stats.ran} ran`, ...(s.stats.denied ? [`${s.stats.denied} denied`] : [])].join(" · ");
     if (s.policy.mode === "check") return void ctx.ui.setStatus("tbound", t.fg("warning", `⛉ tbound ● check only, no sandbox · ${counts}`));
@@ -132,6 +133,12 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
   async function stillOn(ctx: ExtensionContext): Promise<void> {
     const st = governor.state;
     if (st.kind === "starting") return turnOn(ctx, governor.finishStart);
+    if (st.kind === "stopping") {
+      refresh(ctx);
+      await governor.finishStop();
+      offCard(st.session, false); // the user's "off" belongs into this chat too, or Pi would turn tbound on again
+      return refresh(ctx);
+    }
     if (st.kind === "failed" && !wasOn(ctx)) failedCard(ctx, st.reason);
     if (st.kind === "on" && !wasOn(ctx)) {
       const check = st.session.policy.mode === "check";
@@ -141,29 +148,33 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
   }
 
   // `on` is recorded only when the user turned tbound off. Quitting Pi leaves the last choice as it was.
-  async function turnOff(ctx: ExtensionContext, on?: boolean): Promise<PublishReport | undefined> {
+  function offCard(s: Session, on?: boolean): void {
+    const held = s.report.heldBack.length, dropped = droppedLines(s.dropped);
+    card(`off. ${s.stats.applied} changes applied, ${held} held back. Log and held-back files: ${s.paths.metaDir}${dropped.map((l) => `\n${l}`).join("")}`, {
+      tone: held ? "wait" : "good", title: `Off, plain Pi again · ${count(s.stats.applied, "change")} published${held ? `, ${held} not applied` : ""}`,
+      items: s.report.heldBack.map((h) => `not applied: ${visible(h.path)}`), lines: [...dropped, `${held ? "Log and copies of these files" : "Log"}: ${s.paths.metaDir}`],
+    }, on);
+  }
+
+  async function turnOff(ctx: ExtensionContext, on?: boolean, quitting = false): Promise<void> {
     const before = governor.state;
-    const report = await governor.stop();
-    if (before.kind === "on" && report) {
-      const s = before.session;
-      const held = report.heldBack.length, dropped = droppedLines(s.dropped);
-      card(`off. ${s.stats.applied} changes applied, ${held} held back. Log and held-back files: ${s.paths.metaDir}${dropped.map((l) => `\n${l}`).join("")}`, {
-        tone: held ? "wait" : "good", title: `Off, plain Pi again · ${count(s.stats.applied, "change")} published${held ? `, ${held} not applied` : ""}`,
-        items: report.heldBack.map((h) => `not applied: ${visible(h.path)}`), lines: [...dropped, `${held ? "Log and copies of these files" : "Log"}: ${s.paths.metaDir}`],
-      }, on);
-    } else if (before.kind !== "off") card("off.", { tone: "good", title: "Off, plain Pi again" }, on);
+    await governor.stop(quitting);
+    if (!quitting && governor.state.kind === "stopping") return; // the next session took over, and ctx no longer works
+    if (before.kind === "on") offCard(before.session, on);
+    else if (before.kind !== "off") card("off.", { tone: "good", title: "Off, plain Pi again" }, on);
     refresh(ctx);
-    return report;
   }
 
   // Pi's screen is gone after quitting, and the last card with it. So say in the terminal what is not in the project.
   async function quit(ctx: ExtensionContext): Promise<void> {
     const st = governor.state;
-    if (st.kind !== "on") return;
+    if (st.kind !== "on" && st.kind !== "stopping") return;
     const s = st.session, atScreen = ctx.mode === "tui"; // a lab run that hits its time limit is still published
-    const stopped = atScreen && s.openRun ? await s.unpublished() : [];
-    if (stopped.length) await s.abort("Pi was closed before the run was finished"); // keeps the copy
-    const held = (stopped.length ? s.report : await turnOff(ctx))?.heldBack ?? [];
+    const stopped = st.kind === "on" && atScreen && s.openRun ? await s.unpublished() : [];
+    if (st.kind === "stopping") await st.done; // Pi would end in the middle of the last publish
+    else if (stopped.length) await s.abort("Pi was closed before the run was finished"); // keeps the copy
+    else await turnOff(ctx, undefined, true);
+    const held = s.report.heldBack;
     const lines = [
       ...(stopped.length ? [`tbound: not in your project, from the run you stopped: ${stopped.map(visible).join(", ")}`, `The copy is kept: ${s.paths.workDir}`] : []),
       ...(held.length ? [`tbound: ${count(held.length, "held-back change")} not applied: ${held.map((h) => visible(h.path)).join(", ")}`, `Copies: ${s.paths.metaDir}/review`] : []),
@@ -178,9 +189,11 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     handler: async (args, ctx) => {
       const sub = args.trim();
       const { kind } = governor.state;
+      if (kind === "stopping") return void ctx.ui.notify("tbound is still turning off", "info");
       if ((sub === "on" || sub === "off") && kind === sub) return void ctx.ui.notify(`tbound is already ${sub}`, "info");
       if (sub === "on") return turnOn(ctx);
       if (sub === "off") {
+        if (!ctx.isIdle()) ctx.abort(); // like Esc: a run that goes on would change the copy while it is published
         if (await mayTurnOff(ctx)) await turnOff(ctx, false);
         return;
       }

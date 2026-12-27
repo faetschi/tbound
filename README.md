@@ -279,7 +279,7 @@ src/
   pi/                   Pi adapter. Wiring only.
     extension.ts        entry point (manifest: package.json "pi.extensions")
     tools.ts            bash/read/write/edit and the user's !commands, all acting on the copy while on
-    governor.ts         tbound's on/off state (off, starting, on, failed): the one value everything reads
+    governor.ts         tbound's on/off state (off, starting, on, stopping, failed): the one value everything reads
     cards.ts            how denials, published and held-back files look in the chat
     ui.ts               footer line, chat cards, /tbound on|off|review|config
 seed/                   the example project for playgrounds (hello.js)

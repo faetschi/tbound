@@ -85,12 +85,14 @@ export async function runSandboxed(command: string, paths: SessionPaths, policy:
   try {
     wrapped = await SandboxManager.wrapWithSandbox(command, undefined, undefined, opts.signal);
   } catch (err) {
+    if (opts.signal?.aborted) throw err; // stopped, not a fault of the sandbox: the lab counts those
     const msg = `sandbox-error: ${err instanceof Error ? err.message : err}`;
     opts.onData?.(Buffer.from(`tbound: ${msg}\n`));
     return { exitCode: -1, timedOut: false, truncated: false, violations: [msg], durationMs: Date.now() - started };
   }
 
   return new Promise((resolve, reject) => {
+    if (opts.signal?.aborted) return reject(new Error("aborted")); // stopped while the sandbox was prepared: the listener below would never fire
     // detached: the command gets its own process group, so background children die with it.
     const child = spawn(policy.shell, ["-c", wrapped], { cwd: paths.workDir, env: cleanEnv(paths, policy), detached: true, stdio: ["ignore", "pipe", "pipe"] });
     let bytes = 0, truncated = false, timedOut = false;
