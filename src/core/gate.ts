@@ -19,7 +19,8 @@ export const matchesAny = (path: string, globs: string[]) => globs.some((g) => g
 
 // The first entry of a list of risky files that matches. Upper and lower case count as the same: tools accept AGENTS.MD and
 // makefile too, and some disks do not tell the names apart.
-export const riskyEntry = (path: string, globs: string[]) => globs.find((g) => new RegExp(globToRegExp(g), "i").test(path));
+export const riskyRegExp = (glob: string) => new RegExp(globToRegExp(glob), "i");
+export const riskyEntry = (path: string, globs: string[]) => globs.find((g) => riskyRegExp(g).test(path));
 
 export const same = (a: ManifestEntry | undefined, b: ManifestEntry | undefined): boolean => {
   if (!a || !b) return a === b;

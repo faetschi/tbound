@@ -55,7 +55,8 @@ async function walk(root: string, rel: string, manifest: Manifest, skip: string[
           await utimes(dst, st.atimeMs / 1000, st.mtimeMs / 1000); // build tools compare times, and would build again
           if (!hidden) manifest[toKey(r)] = { kind: "file", size: st.size, mode: st.mode & 0o777, sha256: hash.digest("hex") };
         } else if (!hidden) {
-          manifest[toKey(r)] = (await entryAt(src))!;
+          const entry = await entryAt(src);
+          if (entry) manifest[toKey(r)] = entry; // undefined: deleted since the lstat above
         }
       } else if (!hidden) {
         manifest[toKey(r)] = { kind: "other", fileType: fileType(st) }; // FIFOs etc. are never opened
