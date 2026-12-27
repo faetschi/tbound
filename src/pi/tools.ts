@@ -33,20 +33,21 @@ const readOps = (s: Session): ReadOperations => ({
 });
 
 const writeOps = (s: Session): WriteOperations => ({
-  writeFile: (p, content) => writeFile(s.toWork(p), content),
-  mkdir: async (dir) => { await mkdir(s.toWork(dir), { recursive: true }); },
+  writeFile: (p, content) => s.track(() => writeFile(s.toWork(p), content)),
+  mkdir: async (dir) => { await s.track(() => mkdir(s.toWork(dir), { recursive: true })); },
 });
 
 const editOps = (s: Session): EditOperations => ({
   readFile: (p) => readFile(s.toWork(p)),
-  writeFile: (p, content) => writeFile(s.toWork(p), content),
+  writeFile: (p, content) => s.track(() => writeFile(s.toWork(p), content)),
   access: (p) => access(s.toWork(p)),
 });
 
-// off: Pi's own thing runs. on: the governed one. starting/failed: refuse, never run ungoverned by surprise.
+// off: Pi's own thing runs. on: the governed one. starting/failed/stopping: refuse, never run ungoverned by surprise.
 // Tools and the user's "!" shell commands share this one rule.
-const refusal = (st: Extract<TboundState, { kind: "starting" | "failed" }>): string =>
-  `tbound is not active: ${st.kind === "failed" ? `it could not start (${st.reason})` : "it is still starting"}. Fix it, or run /tbound off to use Pi without tbound.`;
+const refusal = (st: Exclude<TboundState, { kind: "on" | "off" }>): string => st.kind === "stopping"
+  ? "tbound is turning off and publishes the last changes. Nothing runs until it is done."
+  : `tbound is not active: ${st.kind === "failed" ? `it could not start (${st.reason})` : "it is still starting"}. Fix it, or run /tbound off to use Pi without tbound.`;
 
 // Tools are created with Pi's real folder, so relative and real absolute paths resolve as the model expects.
 // While on, the operations map every path into the copy.

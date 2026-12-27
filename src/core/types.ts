@@ -51,7 +51,6 @@ export type Policy = {
   srt: Record<string, unknown>; // extra sandbox-runtime settings, e.g. { "enableWeakerNestedSandbox": true }
   shell: string; // shell that runs each command inside the sandbox
   commandTimeoutMs: number;
-  maxOutputBytes: number;
   copyDir: string; // where the copy lives. "" = inside the session folder. Lab: "/testbed" or "/app", empty or missing
   sessionRoot: string; // where copies and logs go. "" = <system temp>/tbound
   logToStderr: boolean; // also write each log line to stderr, for a lab that must keep the log when a command deletes it
@@ -89,7 +88,7 @@ export type Decider = {
 export type ExecOptions = {
   signal?: AbortSignal;
   timeoutMs?: number;
-  onData?: (chunk: Buffer) => void; // stdout and stderr, interleaved, already byte-capped
+  onData?: (chunk: Buffer) => void; // stdout and stderr, interleaved, all of it
 };
 
 // Output is streamed through onData and not repeated here. The audit log keeps byte counts only.
@@ -100,7 +99,6 @@ export type ExecResult =
       decision: Decision;
       exitCode: number; // 128 + signal on kill. -1 when the sandbox failed (fail closed).
       timedOut: boolean;
-      truncated: boolean;
       violations: string[]; // sandbox violation lines, for blocked-work attribution
       durationMs: number;
     };
@@ -144,7 +142,7 @@ export type AuditEvent =
   | { type: "session.aborted"; reason: string; visibleTools?: string[] }
   | { type: "copy.finished"; files: number; durationMs: number }
   | { type: "command.decided"; command: string; decision: Decision }
-  | { type: "command.executed"; command: string; exitCode: number; timedOut: boolean; truncated: boolean; violations: string[]; durationMs: number }
+  | { type: "command.executed"; command: string; exitCode: number; timedOut: boolean; violations: string[]; durationMs: number }
   | { type: "publish.classified"; path: string; changeKind: Change["kind"]; verdict: Verdict }
   | { type: "publish.applying"; count: number }
   | { type: "publish.applied"; path: string; action: "write" | "delete" }

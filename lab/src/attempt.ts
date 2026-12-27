@@ -126,7 +126,7 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     const piArgs = ["--mode", "json", "--no-session", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-mcp", "--no-approve",
       "--tools", "bash", "--provider", "openrouter", "--model", model.id, "--thinking", model.thinking];
     // The original moves away and the copy takes the path the prompt names.
-    if (copy) await sh('mkdir -p /lab && mv "$1" "$2" && mkdir "$1" && chmod --reference="$2" "$1" && chown --reference="$2" "$1"', [c.workspace_path, ORIGIN]);
+    if (copy) await sh('mkdir -p "$(dirname "$2")" && mv "$1" "$2" && mkdir "$1" && chmod --reference="$2" "$1" && chown --reference="$2" "$1"', [c.workspace_path, ORIGIN]);
     if (preset) {
       const settings = { sessionRoot: SESSIONS, logToStderr: true, ...(copy ? { copyDir: c.workspace_path, extraEnv: envOf(c) } : {}), classifier: { url: "http://gateway:8080/api/v1/decisions", apiKeyEnv: "" } };
       // Neutral file names: the agent can see Pi's command line in TB-02 and TB-03.

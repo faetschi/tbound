@@ -7,7 +7,7 @@
 #   apt packages              bubblewrap, socat, ripgrep, git, and what the download needs
 #   /usr/local/lib/tbound     Node and Pi for tbound, and on Ubuntu 24.04 or newer a copy of bwrap
 #   /usr/local/bin/tbound     starts that Pi
-#   ~/.pi/agent               tbound itself, added with `pi install`
+#   ~/.pi/agent               tbound itself, added with `pi install`. On WSL2 also a setting that hides the Windows drives
 #   /etc/apparmor.d/tbound-bwrap   only where Ubuntu blocks the sandbox: allows it for that copy of bwrap
 set -euo pipefail
 umask 022
@@ -112,6 +112,29 @@ install_tbound() {
   (cd "$tmp" && "$START" --no-session -p "/tbound" </dev/null) || die "Pi does not start with tbound. The reason is above. If it names another copy of tbound, remove that one from Pi"
 }
 
+on_wsl() { grep -qi microsoft /proc/version; }
+
+# WSL shows the Windows drives under /mnt, and the sandbox hides only the Linux home folder. So hide them by a setting.
+# A list that the user already has stays as it is: some want the agent to read a Windows folder.
+hide_windows_files() {
+  on_wsl || return 0
+  # shellcheck disable=SC2016 # the script is JavaScript
+  node -e '
+    const fs = require("fs"), { EOL } = require("os"), file = process.argv[1];
+    const settings = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+    const drives = fs.readFileSync("/proc/mounts", "utf8").split(EOL).filter((l) => l.includes("aname=drvfs")).map((l) => l.split(" ")[1]);
+    const hide = ["/mnt", ...drives.filter((d) => !d.startsWith("/mnt/"))]; // drives can be mounted somewhere else
+    if (!settings.extraDenyRead) {
+      fs.mkdirSync(require("path").dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify({ ...settings, extraDenyRead: hide }, null, 2) + EOL);
+      console.log(EOL + "==> Hiding your Windows files from the agent: extraDenyRead in " + file);
+    } else if (hide.some((d) => !settings.extraDenyRead.includes(d))) {
+      console.log(EOL + "==> Note: the agent may read your Windows files. To hide them, add " + hide.join(", ") + " to extraDenyRead in " + file);
+    }
+  ' "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/tbound.json" ||
+    die "could not hide your Windows files from the agent, because ~/.pi/agent/tbound.json cannot be read or written. Fix it, then run this again"
+}
+
 # One command in the same sandbox that tbound uses. `/tbound on` checks it again at every start.
 check_sandbox() {
   say "Checking the sandbox"
@@ -134,6 +157,7 @@ main() {
 
   export PATH="$DIR:$DIR/node/bin:$PATH"
   refuse_second_copy
+  hide_windows_files
   install_tbound
   check_sandbox
   say "Done. Go to a project folder and run: tbound"

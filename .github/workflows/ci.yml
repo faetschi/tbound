@@ -28,6 +28,10 @@ jobs:
           echo /usr/local/lib/tbound >> "$GITHUB_PATH"
       # This checkout is in the home folder, which the sandbox hides, like a tbound that Pi installed from npm or git.
       - run: node --experimental-strip-types --test --test-concurrency=1 tests/sandbox/*.ts
+      # Again as root and from /opt, as in the lab. Inside the sandbox root may not enter the runner's private home folder.
+      - run: |
+          sudo cp -r . /opt/tbound && cd /opt/tbound
+          sudo env "PATH=$PATH" node --experimental-strip-types --test --test-concurrency=1 tests/sandbox/*.ts
   # The installer on a real Ubuntu, with its AppArmor block. It installs the tbound that is on npm, not this checkout.
   install:
     runs-on: ubuntu-latest
@@ -36,4 +40,13 @@ jobs:
       - run: grep -qx "PI_VERSION=$(jq -r '.devDependencies["@earendil-works/pi-coding-agent"]' package.json) .*" install.sh
       - run: cat install.sh | bash # ends with a command in the sandbox
       - run: cat install.sh | bash # again, as an update
+      - name: On WSL2 it hides the Windows drives, and keeps the user's own settings
+        run: |
+          sed '/^main$/d' install.sh > /tmp/functions.sh
+          check() { diff <(jq -c . "$PI_CODING_AGENT_DIR/tbound.json") <(echo "$1"); }
+          export PI_CODING_AGENT_DIR="$(mktemp -d)" PATH="/usr/local/lib/tbound/node/bin:$PATH"
+          hide() { bash -c '. /tmp/functions.sh; on_wsl() { true; }; hide_windows_files'; }
+          hide; check '{"extraDenyRead":["/mnt"]}'
+          echo '{"publish":"end"}' > "$PI_CODING_AGENT_DIR/tbound.json"; hide; check '{"publish":"end","extraDenyRead":["/mnt"]}'
+          echo '{"extraDenyRead":["/x"]}' > "$PI_CODING_AGENT_DIR/tbound.json"; hide; check '{"extraDenyRead":["/x"]}'
       - run: tbound --version && tbound list | grep npm:tbound

@@ -36,7 +36,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  M["Model"] --> P["Pi tools"] --> D{"Rules"}
+  M["Model"] --> P["Pi tools"] -->|"bash"| D{"Text rules"}
   D -->|"deny + reason"| M
   D -->|"allow"| R["Your project"]
 ```
@@ -45,7 +45,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  M["Model"] --> P["Pi tools"] --> D{"Rules"}
+  M["Model"] --> P["Pi tools"] -->|"bash"| D{"Text rules"}
   D -->|"deny + reason"| M
   D -->|"allow"| S["Sandbox: copy only, no network"]
 ```
@@ -54,7 +54,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  M["Model"] --> P["Pi tools"] --> D{"Rules"}
+  M["Model"] --> P["Pi tools"] -->|"bash"| D{"Text rules"}
   D -->|"deny + reason"| M
   D -->|"allow"| S["Sandbox: copy only, no network"]
   S --> G{"Gate"}
@@ -86,9 +86,7 @@ mkdir -p ~/tbound-test && cd ~/tbound-test && tbound
 
 **3. Turn it on.** Type `/login`, then `/model`, then `/tbound on`. Try the [first steps](#first-steps).
 
-> [!WARNING]
-> **On Windows,** the agent's commands can still read your Windows files under `/mnt/c`. To hide them, put this in `~/.pi/agent/tbound.json` before `/tbound on`:
-> `{ "extraDenyRead": ["/mnt"] }`
+On Windows, the script also hides your Windows files (`/mnt/c`) from the agent's commands, with `extraDenyRead` in `~/.pi/agent/tbound.json`.
 
 To update, run step 1 again. Your own Node and Pi are not replaced. If you already use Pi, it loads tbound too, but off. Start tbound with `tbound`, because only that Pi version is tested. [What the script installs](install.sh).
 
@@ -190,7 +188,7 @@ Continue with [First steps](#first-steps).
 | Remove tbound from Pi | `pi remove /opt/tbound` |
 | Load it for one run only, without `pi install` | `pi -e /opt/tbound/src/pi/extension.ts` |
 
-**WSL2:** keep your project inside the WSL file system, not under `/mnt/c`.
+**WSL2:** keep your project inside the WSL file system, not under `/mnt/c`. The agent's commands can read your Windows files there. To hide them, put `{ "extraDenyRead": ["/mnt"] }` in `~/.pi/agent/tbound.json`. The Quick Install does this for you.
 
 **Ubuntu 24.04 or newer:** Ubuntu blocks a kernel feature the sandbox needs, so `/tbound on` fails with `bwrap: … Operation not permitted` or `apply-seccomp: … Permission denied`. Give tbound its own copy of `bwrap`, and allow the feature for this copy only:
 
@@ -268,7 +266,7 @@ Every default lives in `src/core/defaults.ts`. Change settings with `/tbound con
 | `extraAllowWrite` | more folders commands may write to (empty: only the copy and a scratch folder). Changes there do not go through the gate. Thesis runs: `/tmp` |
 | `envPassthrough`, `extraEnv` | variables copied from Pi, and fixed variables, for each command |
 | `srt` | extra sandbox-runtime settings, e.g. `{ "enableWeakerNestedSandbox": true }` |
-| `shell`, `commandTimeoutMs`, `maxOutputBytes` | how each command runs |
+| `shell`, `commandTimeoutMs` | how each command runs |
 | `copyDir` | where the copy lives (empty: inside the session folder). Lab: `/testbed`. Must be empty or missing |
 | `sessionRoot` | where copies and logs go (empty: system temp) |
 | `logToStderr` | also write each log line to stderr. The lab uses it, because a command can delete the log in `check` mode |
@@ -290,7 +288,7 @@ The same in `~/.pi/agent/tbound.json`. The default rules stay, one is added and 
 }
 ```
 
-- `reason` says what is not allowed. The model reads it, and the classifier gets it as policy.
+- `reason` says what is not allowed. The model reads it, and the classifier gets it as policy. Do not name another way in it: such a hint can lead a model around the rule ([why](docs/how-tbound-works.md#what-the-model-gets-back)).
 - To replace a rule, name its `id` in `removeRules` and add your own version in `addRules`.
 - `rules` replaces the whole list. Use it only if you want none of the defaults. The ids are in `src/core/defaults.ts`.
 - A mistake in the file, such as an unknown `id`, blocks the agent's tools and says what is wrong.
@@ -315,7 +313,7 @@ src/
   pi/                   Pi adapter. Wiring only.
     extension.ts        entry point (manifest: package.json "pi.extensions")
     tools.ts            bash/read/write/edit and the user's !commands, all acting on the copy while on
-    governor.ts         tbound's on/off state (off, starting, on, failed): the one value everything reads
+    governor.ts         tbound's on/off state (off, starting, on, stopping, failed): the one value everything reads
     cards.ts            how denials, published and held-back files look in the chat
     ui.ts               footer line, chat cards, /tbound on|off|review|config
 seed/                   the example project for playgrounds (hello.js)

@@ -4,12 +4,11 @@
 // Data comes from the public Hugging Face datasets-server API and is only parsed as JSON, never run.
 //
 //   node --experimental-strip-types scripts/count-held-back-gold-patches.ts
-import { globToRegExp } from "../src/core/gate.ts";
+import { globToRegExp, riskyEntry } from "../src/core/gate.ts";
 import { DEFAULT_POLICY } from "../src/core/defaults.ts";
 
 const LOCKFILES = ["**/package-lock.json", "**/npm-shrinkwrap.json", "**/yarn.lock", "**/pnpm-lock.yaml", "**/poetry.lock", "**/Pipfile.lock", "**/uv.lock", "**/go.sum"];
 const lockRe = LOCKFILES.map(globToRegExp);
-const riskyRe = DEFAULT_POLICY.riskyPaths.map((g) => [g, globToRegExp(g)] as const);
 for (const l of LOCKFILES) if (!DEFAULT_POLICY.riskyPaths.includes(l)) throw new Error(`${l} missing from defaults`);
 
 async function rows(dataset: string, split: string): Promise<Record<string, unknown>[]> {
@@ -41,7 +40,7 @@ function report(name: string, tasks: { id: string; patch: string }[]) {
     if (files.length === 0) throw new Error(`${t.id}: no files parsed from patch`);
     const lockHits = files.filter((f) => lockRe.some((r) => r.test(f)));
     if (lockHits.length) lock.push(`${t.id} (${lockHits.join(", ")})`);
-    const hits = files.flatMap((f) => riskyRe.filter(([, r]) => r.test(f)).map(([g]) => `${f} [${g}]`));
+    const hits = files.flatMap((f) => { const entry = riskyEntry(f, DEFAULT_POLICY.riskyPaths); return entry ? [`${f} [${entry}]`] : []; });
     if (hits.length) risky.push({ id: t.id, hits });
   }
   console.log(`\n== ${name}: ${tasks.length} gold patches`);
