@@ -10,6 +10,7 @@
     .e { text-anchor: end; }
     .stage { stroke: #2b2b2b; stroke-width: 0.8; }
     .proc { fill: #ececec; }
+    .prot { fill: #e2efe2; }
     .opt { fill: #fbf0e0; stroke-dasharray: 4 3; }
     .data { fill: #e6edf9; }
     .mdl { fill: #f8e3e0; }
@@ -36,8 +37,8 @@
   <rect class="zone zg" x="200" y="30" width="326" height="260" rx="5"/>
   <text class="zt zt-g" x="210" y="49"><tspan class="mono">tbound</tspan>, in the Pi process</text>
   <text class="a i" x="210" y="66">trusted · decides and publishes</text>
-  <rect class="zone zn" x="588" y="30" width="180" height="204" rx="5"/>
-  <text class="zt zt-n" x="598" y="49">OS sandbox</text>
+  <rect class="zone zg" x="588" y="30" width="180" height="204" rx="5"/>
+  <text class="zt zt-g" x="598" y="49">OS sandbox</text>
   <text class="a i" x="598" y="66">limits the effect</text>
 
   <!-- the model's tool calls -->
@@ -79,7 +80,7 @@
   <!-- after each run: the gate -->
   <path class="res" d="M640,222 V252 H515" marker-end="url(#tg)"/>
   <text class="a" x="536" y="245">changed files</text>
-  <rect class="stage proc" x="394" y="230" width="120" height="44" rx="3.4"/>
+  <rect class="stage prot" x="394" y="230" width="120" height="44" rx="3.4"/>
   <text class="n c" x="454" y="249">Gate</text>
   <text class="a c" x="454" y="266">after each run</text>
   <path class="res" d="M394,252 H333" marker-end="url(#tg)"/>

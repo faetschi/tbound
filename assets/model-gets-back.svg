@@ -10,7 +10,8 @@
     .e { text-anchor: end; }
     .stage { stroke: #2b2b2b; stroke-width: 0.8; }
     .opt { fill: #fbf0e0; stroke-dasharray: 4 3; }
-    .proc { fill: #ececec; }                                 /* a step that decides or runs */
+    .proc { fill: #ececec; }
+    .prot { fill: #e2efe2; }                                 /* a step that decides or runs */
     .data { fill: #e6edf9; }                                 /* a message */
     .focal { fill: #fff3b0; }                                /* the one block this figure is about */
     .mdl { fill: #f8e3e0; }
@@ -39,8 +40,8 @@
   <rect class="zone zg" x="200" y="30" width="326" height="204" rx="5"/>
   <text class="zt zt-g" x="210" y="49"><tspan class="mono">tbound</tspan>, in the Pi process</text>
   <text class="a i" x="210" y="66">trusted · checks the text of a command</text>
-  <rect class="zone zn" x="588" y="30" width="180" height="204" rx="5"/>
-  <text class="zt zt-n" x="598" y="49">OS sandbox</text>
+  <rect class="zone zg" x="588" y="30" width="180" height="204" rx="5"/>
+  <text class="zt zt-g" x="598" y="49">OS sandbox</text>
   <text class="a i" x="598" y="66">limits the effect</text>
 
   <!-- the model: a tool call out, the conversation in, and the loop between them -->
@@ -93,7 +94,7 @@
 
   <!-- the gate: later, and silent -->
   <path class="late" d="M736,234 V285" marker-end="url(#tg)"/>
-  <rect class="stage proc" x="636" y="286" width="132" height="44" rx="3.4"/>
+  <rect class="stage prot" x="636" y="286" width="132" height="44" rx="3.4"/>
   <text class="n c" x="702" y="305">Gate</text>
   <text class="a c" x="702" y="322">after each run</text>
   <text class="a i e" x="626" y="305">the gate reports to you:</text>
