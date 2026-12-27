@@ -16,7 +16,7 @@ export type TextRule = {
   // State what is not allowed. Never name another way: a hint can lead an agent around the block (thesis 4.3.3)
 } & (
   | { pattern: string; writes?: undefined } // a JavaScript regular expression on the command text
-  | { writes: "outside-project" | "risky-files" | string[]; pattern?: undefined } // on the files the command writes (writes.ts). A list holds globs
+  | { writes: "outside-project" | "hidden-home" | "risky-files" | string[]; pattern?: undefined } // on the files the command writes (writes.ts). A list holds globs
 );
 
 export type ClassifierSettings = {

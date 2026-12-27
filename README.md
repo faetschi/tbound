@@ -270,7 +270,7 @@ Every default lives in `src/core/defaults.ts`. Change settings with `/tbound con
 |---|---|
 | `mode` | `full` (sandboxed copy and publish gate) or `check` (only check bash commands, which then run directly in your project: no sandbox, no review) |
 | `decider` | what checks each command: `rules`, `classifier` (a small AI model on OpenRouter), `composite` (rules, then the classifier) or `allow-all` |
-| `rules` | text rules: `{ id, reason }` plus either `pattern` (regex on the command) or `writes` (`outside-project`, `risky-files`, or a list of globs that also hold outside the project, except in the temp folders). `reason` says in plain words what is not allowed: the model reads it on a denial, and the classifier gets all of them as its policy |
+| `rules` | text rules: `{ id, reason }` plus either `pattern` (regex on the command) or `writes` (`outside-project`, `hidden-home`, `risky-files`, or a list of globs that also hold outside the project, except in the temp folders). `reason` says in plain words what is not allowed: the model reads it on a denial, and the classifier gets all of them as its policy |
 | `addRules`, `removeRules` | add rules to the ones that apply so far, or switch some off by their `id`. Example below |
 | `classifier` | model, address, `apiKeyEnv` (name of the variable with your key), `threshold` (0 to 1, lower blocks more). Each command is sent to that provider. Without a clear answer the command is denied |
 | `tools` | the fixed tool list (`bash`, `read`, `write`, `edit`) |
@@ -368,7 +368,7 @@ The measured thesis runs do not use this file. They use the [lab runner](lab/REA
 - The gate decides file by file. A published file can need one that is still held back, for example new code and its `package.json`. After a rename, the old file stays until you apply its deletion. The card says so.
 - Git works only when you start Pi in the main folder of the repository. In a subfolder or a linked worktree, `.git` is outside the copy. `/tbound on` says so.
 - If you quit Pi while changes are held back, or after you stopped a run, they wait in `~/.pi/agent/tbound-kept/`. They come back when you open the same chat again (`-c`). In another chat of the project, `/tbound on` names them.
-- A write to your home folder seems to work inside a command, but the file is lost: the sandbox puts an empty folder in its place.
+- The sandbox puts an empty folder in place of your home folder, so a file written there is lost. tbound denies a command that says so in its text, such as `echo x > /home/me/note`. A program that writes there on its own gets no error.
 - A command's background processes end with it, so a server and the request to it must be in one command.
 - No network for commands, so `npm install` and `git push` fail inside the agent.
 - Your project is copied with its `.env` files, so the model can read the secrets in them. See [all known limits](docs/how-tbound-works.md#known-limits).

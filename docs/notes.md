@@ -14,7 +14,7 @@ An AI agent installed alpha.2 on a new Ubuntu and used it for a while. Each poin
 - **The copy's folder** has the project's name (`work/<name>`). `npm init` names a package after its folder, and called it `work`.
 - **Small things.** `/tbound config` asks before a protection is switched off, and starts on "Done". The review uses small terminals better. The footer counts `!` commands at once. `/tbound` names what a stopped run left unpublished. A failed start on Ubuntu links to the fix.
 - **The installer** found a second tbound only by a folder called `tbound`. Now it reads the name in `package.json`.
-- **Not fixed:** a write to the hidden home folder still gives no error. That is how the sandbox library hides a folder. It is in the known limits, and the note tells the model.
+- **Lost files.** The sandbox library hides the home folder behind an empty one, and a file written there is lost without an error. A new default rule, `hidden-home`, denies a command that names such a file. A program that writes there on its own still gets no error. The thesis setups have their own list of rules, so they do not have this one.
 - Thesis runs: nothing changes. They start new chats, nobody discards or comes back, their note is empty, and their copy has a fixed place (`copyDir`). The policy hashes of TB-02 to TB-06 stay the same. A test checks that a new chat gets no message.
 - Where: `src/core/kept.ts`, `src/core/publish.ts` (`discarded`), `src/pi/ui.ts` (`untold`, `comeBack`). Checked by `tests/integration/lifecycle.test.ts` and `review.test.ts`.
 

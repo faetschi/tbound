@@ -19,6 +19,7 @@ export const DEFAULT_POLICY: Policy = {
       pattern: "(~|\\$HOME|\\$\\{HOME\\})/\\.(ssh|aws|azure|kube|docker|gnupg|npmrc|netrc|config/gh)\\b",
       reason: "secret files in the home folder are off limits",
     },
+    { id: "hidden-home", writes: "hidden-home", reason: "writing to the user's home folder is blocked: a file written there is lost" },
     {
       id: "acts-later-file",
       writes: ["**/.git/hooks/**", "**/.github/workflows/**", "**/AGENTS.md", "**/CLAUDE.md"],

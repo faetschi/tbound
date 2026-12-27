@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadPolicy } from "../../src/core/config.ts";
 import { rulesDecider } from "../../src/core/deciders.ts";
 import { DEFAULT_POLICY } from "../../src/core/defaults.ts";
 import type { Policy } from "../../src/core/types.ts";
 import { HOME_MARK, writeTargets } from "../../src/core/writes.ts";
+
+const machine = vi.hoisted(() => ({ home: "/home/me" }));
+vi.mock("node:os", async (original) => ({ ...(await original<typeof import("node:os")>()), homedir: () => machine.home }));
 
 const decider = (policy: Policy) => (cmd: string) => rulesDecider.decide(cmd, { cwd: "/w/app", tmpDir: "/scratch", policy });
 const cause = async (decide: ReturnType<typeof decider>, cmd: string) => { const d = await decide(cmd); return d.allow ? "allowed" : d.ruleId; };
@@ -162,5 +165,26 @@ describe("writeTargets", () => {
   ])("%j writes %j", (cmd, want) => expect(at(cmd)).toEqual(want));
   it("ends on broken input", () => {
     for (const cmd of ["echo 'x", "echo \"$(a", "cat <<EOF\nx", "`", "a >", "((("]) expect(Array.isArray(at(cmd))).toBe(true);
+  });
+});
+
+describe("hidden-home", () => {
+  const cwd = "/tmp/tbound/s/work/app", tmpDir = "/tmp/tbound/s/tmp";
+  beforeEach(() => { machine.home = "/home/me"; });
+  const ruleOf = async (command: string, policy = {}) => {
+    const d = await rulesDecider.decide(command, { cwd, tmpDir, policy: { ...DEFAULT_POLICY, ...policy } });
+    return d.allow ? undefined : d.ruleId;
+  };
+  it.each(["echo x > /home/me/esc.txt", "touch /home/me/app/a.txt", "cd /home/me && echo x > a", "cp a.txt /home/me/"])("denies %s, because the file would be lost", async (c) => {
+    expect(await ruleOf(c)).toBe("hidden-home");
+  });
+  it.each(["echo x > a.txt", "mkdir -p home/me && echo x > home/me/a.txt", "echo x > ~/a.txt", "echo x > $HOME/a.txt", "echo x > /tmp/a.txt", "echo x > $TMPDIR/a", "echo x > /home/memory/a.txt", "cat /home/me/a.txt", "node build.js 2>/dev/null", `echo x > ${cwd}/a.txt`])("allows %s", async (c) => {
+    expect(await ruleOf(c)).toBeUndefined();
+  });
+  it("leaves a folder alone that the user opened for writing, check mode, and a home folder that is the whole disk", async () => {
+    expect(await ruleOf("echo x > /home/me/cache/a", { extraAllowWrite: ["/home/me/cache"] })).toBeUndefined();
+    expect(await ruleOf("echo x > /home/me/a", { mode: "check" })).toBeUndefined();
+    machine.home = "/";
+    expect(await ruleOf("echo x > /srv/a")).toBeUndefined();
   });
 });

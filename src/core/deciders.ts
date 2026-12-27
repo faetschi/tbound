@@ -1,6 +1,7 @@
 // Deciders, looked up by the name in policy.decider. A new decider is one more entry.
 // They are fast feedback for the model, never a security boundary: the sandbox and the gate hold
 // even when a decider is fooled.
+import { homedir } from "node:os";
 import { posix } from "node:path";
 import { classifier } from "./classifier.ts";
 import { riskyEntry } from "./gate.ts";
@@ -29,6 +30,12 @@ function breaks(rule: TextRule, command: string, { cwd, tmpDir, policy }: Decide
   const targets = writeTargets(command, { cwd, tmpDir });
   if (rule.writes === "outside-project") {
     return targets.some((t) => t.startsWith(HOME_MARK) || (!HARMLESS.test(t) && ![cwd, tmpDir, "/tmp"].some((f) => within(t, f))));
+  }
+  // The sandbox puts an empty folder over the user's home folder, so a file written there is lost without an error. "~" is not
+  // that folder: for a command it is the scratch folder. Check mode has no sandbox.
+  if (rule.writes === "hidden-home") {
+    const home = homedir(), open = [cwd, tmpDir, "/tmp", ...policy.extraAllowWrite];
+    return policy.mode === "full" && home !== "/" && targets.some((t) => within(t, home) && !open.some((f) => within(t, f)));
   }
   // By default the gate's own list, so rules and gate cannot disagree. "x/_" also catches a whole listed folder (rm -r .github).
   const globs = rule.writes === "risky-files" ? policy.riskyPaths : rule.writes;
