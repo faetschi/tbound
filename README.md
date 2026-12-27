@@ -86,10 +86,11 @@ mkdir -p ~/tbound-test && cd ~/tbound-test && tbound
 
 **3. Turn it on.** Type `/login`, then `/model`, then `/tbound on`. Try the [first steps](#first-steps).
 
-> [!NOTE]
-> Pi may show "Update Available" and tell you to run `pi update`. Ignore it: tbound is tested with Pi 1.4.0, and a newer Pi may not work with it.
+> [!WARNING]
+> **On Windows,** the agent's commands can still read your Windows files under `/mnt/c`. To hide them, put this in `~/.pi/agent/tbound.json` before `/tbound on`:
+> `{ "extraDenyRead": ["/mnt"] }`
 
-To update, run step 1 again. Your own Node and Pi are not replaced. If you already use Pi, it loads tbound too, but off. [What the script installs](install.sh).
+To update, run step 1 again. Your own Node and Pi are not replaced. If you already use Pi, it loads tbound too, but off. Start tbound with `tbound`, because only that Pi version is tested. [What the script installs](install.sh).
 
 <details>
 <summary>Uninstall</summary>

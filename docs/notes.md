@@ -8,6 +8,9 @@ Each entry says what the code does today and where it is checked.
 - `install.sh` sets up Linux and WSL2: the sandbox programs, Node, Pi 1.4.0 and tbound from npm. It ends with one command in the sandbox.
 - **Own Node and Pi.** They are in `/usr/local/lib/tbound`, and the command `tbound` starts them. So the user's Node and Pi are not replaced, and Pi has the version tbound is tested with. A system Node stays first for the agent's commands.
 - **Shared settings.** Both Pis use `~/.pi/agent`, so the user's own Pi loads tbound too. It is off until `/tbound on`.
+- **Stopped runs.** Node and Pi are built in a new folder and moved into place when complete. So the next run repairs a stopped one.
+- **Second copy.** A clone added with `pi install` and the npm package together stop every Pi of the user from starting. The script finds the clone first and says how to remove it.
+- **Windows files.** On WSL2 the sandbox hides the Linux home folder, but commands can read `/mnt/c`. The README gives the setting that hides it. A fix in `src/` is open.
 - Ubuntu's block is handled as in the README. The command `tbound` puts the allowed copy of `bwrap` first in `PATH`, so `tbound.json` is not changed.
 - Thesis runs: nothing changes, `src/` is the same.
 - Where: `install.sh`. Checked by the `install` job in CI.

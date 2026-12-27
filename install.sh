@@ -36,33 +36,35 @@ install_packages() {
 }
 
 # In its own folder, outside the home folder: the sandbox hides the home folder, and nothing of yours is replaced.
-install_node() {
-  [ "$("$DIR/node/bin/node" --version 2>/dev/null)" != "v$NODE_VERSION" ] || return 0
-  local arch sum name="node-v$NODE_VERSION-linux"
+# Built next to the old one and moved into place when it is complete, so a stopped run leaves nothing half done.
+install_node_and_pi() {
+  local want="node $NODE_VERSION, pi $PI_VERSION" new="$DIR/node.new.$$" arch sum
+  [ "$(cat "$DIR/node/tbound-versions" 2>/dev/null)" != "$want" ] || return 0
   case "$(uname -m)" in
     x86_64) arch=x64 sum=$NODE_SHA256_x64 ;;
     aarch64) arch=arm64 sum=$NODE_SHA256_arm64 ;;
     *) die "no Node.js build for $(uname -m)" ;;
   esac
   say "Installing Node.js $NODE_VERSION"
-  curl -fsSL --retry 3 -o "$tmp/node.tar.xz" "https://nodejs.org/dist/v$NODE_VERSION/$name-$arch.tar.xz"
-  echo "$sum  $tmp/node.tar.xz" | sha256sum -c --quiet - || die "the Node.js download is damaged"
-  as_root rm -rf "$DIR/node"
-  as_root mkdir -p "$DIR/node"
-  as_root tar -xJf "$tmp/node.tar.xz" -C "$DIR/node" --strip-components=1 --no-same-owner
-}
-
-install_pi() {
-  [ "$("$DIR/node/bin/node" -p "require('$DIR/node/lib/node_modules/@earendil-works/pi-coding-agent/package.json').version" 2>/dev/null)" != "$PI_VERSION" ] || return 0
+  curl -fsSL --retry 3 -o "$tmp/node.tar.xz" "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-$arch.tar.xz" ||
+    die "could not download Node.js from nodejs.org. Check the network, then run this again"
+  echo "$sum  $tmp/node.tar.xz" | sha256sum -c --quiet - || die "the Node.js download is damaged. Run this again"
+  as_root rm -rf "$DIR"/node.new.* 2>/dev/null || true # from a stopped run, whose npm may still be writing
+  as_root mkdir -p "$new"
+  as_root tar -xJf "$tmp/node.tar.xz" -C "$new" --strip-components=1 --no-same-owner
   say "Installing Pi $PI_VERSION"
-  as_root env PATH="$DIR/node/bin:$PATH" npm install -g --no-fund --no-audit "@earendil-works/pi-coding-agent@$PI_VERSION"
+  as_root env PATH="$new/bin:$PATH" npm install -g --prefix "$new" --no-fund --no-audit --no-update-notifier "@earendil-works/pi-coding-agent@$PI_VERSION" ||
+    die "could not install Pi from npm. Check the network, then run this again"
+  echo "$want" | as_root tee "$new/tbound-versions" >/dev/null
+  as_root rm -rf "$DIR/node"
+  as_root mv "$new" "$DIR/node"
 }
 
 # Ubuntu 24.04 and newer block the sandbox. The same steps are in the README, with the reason.
 allow_sandbox() {
   [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] || return 0
   say "Allowing the sandbox in AppArmor, for tbound's own copy of bwrap only"
-  as_root install -D -m 755 "$(command -v bwrap)" "$DIR/bwrap"
+  as_root install -D -m 755 /usr/bin/bwrap "$DIR/bwrap"
   as_root tee /etc/apparmor.d/tbound-bwrap >/dev/null <<'PROFILE'
 abi <abi/4.0>,
 include <tunables/global>
@@ -85,9 +87,29 @@ case "$(command -v node)" in
   *) PATH="$dir:$PATH:$dir/node/bin" ;;
 esac
 export PATH
+export PI_SKIP_VERSION_CHECK=1 # tbound is tested with this Pi, so do not tell the user to update it
 exec "$dir/node/bin/node" "$dir/node/bin/pi" "$@"
 LAUNCHER
   as_root chmod 755 "$START"
+}
+
+# Two copies of tbound, for example this one and a clone, stop every Pi of this user from starting.
+refuse_second_copy() {
+  local other
+  other="$("$START" list | awk '
+    /^  [^ ]/ { source = $1; next }
+    /^    / && source ~ /tbound/ && source !~ /^npm:tbound(@|$)/ { print (source ~ /^[a-z]+:/ ? source : $1) }')"
+  [ -z "$other" ] || die "Pi already loads another copy of tbound, and two do not work together. Remove it from Pi, then run this again: tbound remove $other"
+}
+
+install_tbound() {
+  local newest pkg="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/npm/node_modules/tbound/package.json"
+  say "Installing tbound"
+  newest="$(npm view tbound version)" || die "could not reach npm. Check the network, then run this again"
+  "$START" install npm:tbound || die "could not install tbound. The reason is above"
+  [ "$(node -p 'require(process.argv[1]).version' "$pkg")" = "$newest" ] || die "tbound $newest did not install. Check the network, then run this again"
+  # Pi loads tbound here, without a model. In an empty folder, so that no project settings count.
+  (cd "$tmp" && "$START" --no-session -p "/tbound" </dev/null) || die "Pi does not start with tbound. The reason is above. If it names another copy of tbound, remove that one from Pi"
 }
 
 # One command in the same sandbox that tbound uses. `/tbound on` checks it again at every start.
@@ -103,17 +125,16 @@ main() {
   [ -z "${SUDO_USER:-}" ] || die "run it without sudo. It asks for your password when it needs it"
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
+  cd / # a folder that is deleted meanwhile, or has its own .npmrc, must not matter
 
   install_packages
-  install_node
-  install_pi
+  install_node_and_pi
   allow_sandbox
   install_start_command
 
-  say "Installing tbound"
   export PATH="$DIR:$DIR/node/bin:$PATH"
-  "$START" install npm:tbound
-
+  refuse_second_copy
+  install_tbound
   check_sandbox
   say "Done. Go to a project folder and run: tbound"
   echo "    Then type /login, /model and /tbound on"
