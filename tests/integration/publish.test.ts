@@ -4,11 +4,18 @@ import { chmod, mkdir, mkdtemp, open, readdir, readFile, readlink, rm, stat, sym
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { copyProject, scanTree } from "../../src/core/copy.ts";
 import { applyPath, discardPath, publish } from "../../src/core/publish.ts";
 import { DEFAULT_POLICY } from "../../src/core/defaults.ts";
 import type { AuditEvent, PublishState, SessionPaths } from "../../src/core/types.ts";
+
+// Lets a test change a file between the gate's look at it and the copy.
+const race = vi.hoisted(() => ({ before: undefined as undefined | (() => Promise<void>) }));
+vi.mock("node:fs/promises", async (original) => {
+  const fs = await original<typeof import("node:fs/promises")>();
+  return { ...fs, copyFile: async (from: string, to: string) => { await race.before?.(); return fs.copyFile(from, to); } };
+});
 
 let root: string, paths: SessionPaths, state: PublishState;
 const events: AuditEvent[] = [];
@@ -25,7 +32,7 @@ beforeEach(async () => {
   state = { baseline: await copyProject(paths) };
   events.length = 0;
 });
-afterEach(() => rm(root, { recursive: true, force: true }));
+afterEach(() => { race.before = undefined; return rm(root, { recursive: true, force: true }); });
 
 describe("copy and publish", () => {
   it("copies everything, but keeps .git out of the baseline", async () => {
@@ -150,6 +157,17 @@ describe("copy and publish", () => {
     await discardPath(paths, state, "AGENTS.md", audit);
     expect(existsSync(join(paths.workDir, "AGENTS.md"))).toBe(false);
     expect((await publish(paths, policy, state, audit)).heldBack).toEqual([]);
+  });
+
+  it("a file that changes during the publish is held back, never published unseen", async () => {
+    await writeFile(join(paths.workDir, "src", "a.ts"), "a2");
+    race.before = () => writeFile(join(paths.workDir, "src", "a.ts"), "something else"); // or a link to a file outside, which would be followed
+    const report = await publish(paths, policy, state, audit);
+    expect(report).toEqual({ applied: [], heldBack: [{ path: "src/a.ts", rule: "apply failed: the file changed during the publish" }], rejected: [] });
+    expect(await readFile(join(paths.realProject, "src", "a.ts"), "utf8")).toBe("a1");
+    expect(await readdir(join(paths.realProject, "src"))).toEqual(["a.ts"]);
+    race.before = undefined;
+    expect((await publish(paths, policy, state, audit)).applied).toEqual(["src/a.ts"]); // offered again
   });
 
   it("a change that cannot be written leaves nothing behind", async () => {

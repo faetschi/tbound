@@ -62,6 +62,7 @@ async function walk(root: string, rel: string, manifest: Manifest, skip: string[
       }
     } catch (err) {
       if (copyTo) throw err;
+      if ((err as NodeJS.ErrnoException).code === "ENOENT" && !d.name.includes("�")) continue; // just deleted by a command that still runs
       if (!hidden) manifest[toKey(r)] = { kind: "other", fileType: UNREADABLE };
     }
   }

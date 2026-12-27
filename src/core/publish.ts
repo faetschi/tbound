@@ -5,7 +5,7 @@ import { copyFile, chmod, lstat, mkdir, rename, rm, unlink, writeFile } from "no
 import { dirname, join } from "node:path";
 import { entryAt, scanTree, UNREADABLE } from "./copy.ts";
 import { classifyChange, diffManifests, same } from "./gate.ts";
-import type { AuditSink, Change, HeldBack, Policy, PublishReport, PublishState, SessionPaths } from "./types.ts";
+import type { AuditSink, Change, HeldBack, ManifestEntry, Policy, PublishReport, PublishState, SessionPaths } from "./types.ts";
 
 const abs = (root: string, key: string) => join(root, ...key.split("/"));
 
@@ -20,12 +20,14 @@ async function checkParents(realProject: string, key: string): Promise<void> {
   }
 }
 
-// The target is either the old file or the complete new one, also when tbound is killed halfway.
-async function replaceFile(from: string, to: string, mode: number): Promise<void> {
+// The target is either the old file or the complete new one, also when tbound is killed halfway. It is exactly the file that
+// was looked at (`entry`): a command that still runs could put a link there in between, which copyFile would follow.
+async function replaceFile(from: string, to: string, entry: Extract<ManifestEntry, { kind: "file" }>): Promise<void> {
   const next = `${to}.tbound-${randomBytes(4).toString("hex")}`; // same folder, so the rename is atomic
   try {
     await copyFile(from, next);
-    await chmod(next, mode);
+    await chmod(next, entry.mode);
+    if (!same(await entryAt(next), entry)) throw new Error("the file changed during the publish");
     await rename(next, to);
   } catch (err) {
     await rm(next, { force: true });
@@ -46,7 +48,7 @@ export async function applyPath(paths: SessionPaths, state: PublishState, key: s
     return;
   }
   await mkdir(dirname(target), { recursive: true });
-  await replaceFile(abs(paths.workDir, key), target, next.mode);
+  await replaceFile(abs(paths.workDir, key), target, next);
   state.baseline[key] = next;
   audit({ type: "publish.applied", path: key, action: "write" });
 }
@@ -64,7 +66,7 @@ export async function discardPath(paths: SessionPaths, state: PublishState, key:
     delete state.baseline[key];
   } else {
     await mkdir(dirname(target), { recursive: true });
-    await replaceFile(abs(paths.realProject, key), target, real.mode);
+    await replaceFile(abs(paths.realProject, key), target, real);
     state.baseline[key] = real;
   }
   audit({ type: "publish.discarded", path: key });

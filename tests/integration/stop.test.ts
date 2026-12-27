@@ -1,6 +1,6 @@
 // The end of a session while a command still runs: the command is stopped, and it has ended before the gate
 // compares the copy. The sandbox is replaced by a command that takes a moment to die and writes one last file.
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -47,11 +47,50 @@ it("finish stops a running command and publishes only after it has ended", async
   await expect(session.exec("true")).rejects.toThrow("finished");
 });
 
-it("settle waits for a command that still runs, and does not stop it", async () => {
-  const command = session.exec("slow");
-  const report = await session.settle();
-  expect(report.applied).toEqual(["slow.txt"]);
-  expect(await command).toMatchObject({ denied: false, exitCode: 0 });
+it("a check that the end cuts off is not logged, or the lab would take it for a provider error and repeat the run", async () => {
+  vi.stubGlobal("fetch", (_url: string, { signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted")))));
+  vi.stubEnv("OPENROUTER_API_KEY", "x");
+  const own = await Session.start({ realProject: project, policy: { decider: "classifier", sessionRoot: join(root, "sessions") } });
+  const command = own.exec("ls").then(() => "ran", (e: Error) => e.message);
+  await own.finish();
+  expect(await command).toBe("tbound session is finished");
+  expect(readFileSync(join(own.paths.metaDir, "audit.jsonl"), "utf8")).not.toContain("command.decided");
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+it("publishes one after the other, also when Pi quits during the publish after a run", async () => {
+  for (let i = 0; i < 60; i++) writeFileSync(join(session.paths.workDir, `AGENTS-${i}.md`), "x");
+  mkdirSync(join(session.paths.workDir, "sub"));
+  for (let i = 0; i < 60; i++) { mkdirSync(join(session.paths.workDir, "sub", `${i}`)); writeFileSync(join(session.paths.workDir, "sub", `${i}`, "AGENTS.md"), "x"); }
+  const [, , last] = await Promise.all([session.settle(), session.settle(), session.finish()]);
+  expect(last.heldBack).toHaveLength(60);
+  const review = join(session.paths.metaDir, "review");
+  expect(JSON.parse(readFileSync(join(review, "report.json"), "utf8")).heldBack).toHaveLength(60);
+  expect(readdirSync(join(review, "files", "sub"))).toHaveLength(60);
+});
+
+it("a publish that waits when the session is aborted publishes nothing", async () => {
+  writeFileSync(join(session.paths.workDir, "new.txt"), "x");
+  const abort = session.abort("a test"); // sets the state at once
+  await session.settle();
+  await abort;
+  expect(existsSync(join(project, "new.txt"))).toBe(false);
+});
+
+it("finish waits for a file tool that still writes, and refuses a later one", async () => {
+  const write = session.track(() => lastWrite(session.paths, "written.txt"));
+  const report = await session.finish();
+  await write;
+  expect(report.applied).toEqual(["written.txt"]);
+  await expect(session.track(async () => {})).rejects.toThrow("finished");
+});
+
+it("unpublished stops the commands before it looks", async () => {
+  const command = session.exec("forever").catch(() => {});
+  await started();
+  expect(await session.unpublished()).toEqual(["last.txt"]);
+  await command;
 });
 
 it("abort stops a running command too, and publishes nothing", async () => {
