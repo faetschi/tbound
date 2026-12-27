@@ -254,7 +254,7 @@ The same in `~/.pi/agent/tbound.json`. The default rules stay, one is added and 
 }
 ```
 
-- `reason` says what is not allowed. The model reads it, and the classifier gets it as policy.
+- `reason` says what is not allowed. The model reads it, and the classifier gets it as policy. Do not name another way in it: such a hint can lead a model around the rule ([why](docs/how-tbound-works.md#what-the-model-gets-back)).
 - To replace a rule, name its `id` in `removeRules` and add your own version in `addRules`.
 - `rules` replaces the whole list. Use it only if you want none of the defaults. The ids are in `src/core/defaults.ts`.
 - A mistake in the file, such as an unknown `id`, blocks the agent's tools and says what is wrong.

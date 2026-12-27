@@ -23,9 +23,36 @@ copy ──> gate ──> apply ──> your project
               └─> hold  ──> /tbound review
 ```
 
-- **Rules.** Text patterns on the command. A denied command returns the reason to the model. They are easy to get around, so they are only quick feedback. The sandbox and the gate are the protection.
+- **Rules.** Text patterns on the command. A denied command returns the reason to the model ([details below](#what-the-model-gets-back)). They are easy to get around, so they are only quick feedback. The sandbox and the gate are the protection.
 - **Sandbox.** It cannot read your home folder or the real project. Other folders on your machine stay readable. It can write only to the copy and a temp folder. By default it has no network. Your environment variables and API keys are not passed in, but files in your project are copied and readable, including `.env`.
 - **Gate.** It holds back risky files, newly executable files, deletions, and files you also edited. Risky files include lockfiles, `package.json`, CI files and agent instruction files. It never publishes `.git` changes or symlinks. Other changes are applied. If the agent renames a file, the new one is applied and the old one stays until you approve its deletion. The thesis runs apply deletions too.
+
+## What the model gets back
+
+```mermaid
+sequenceDiagram
+    participant M as Model in Pi
+    participant T as tbound
+    participant S as Sandbox on the copy
+    M->>T: bash command
+    alt a text rule matches
+        T-->>M: "tbound denied this command." + the rule's reason
+    else the classifier denies (only if switched on)
+        T-->>M: "tbound denied this command." + one fixed sentence
+    else allowed
+        T->>S: run the command
+        S-->>M: the command's output
+    end
+    Note over M,T: The model reads the result and chooses its next step.<br/>Every new command is checked again.
+    Note over T,S: After the run, the gate applies or holds the changes.<br/>The model gets no message about it.
+```
+
+- **A denied command does not run.** The model gets one line as the result of its `bash` call: `tbound denied this command.` plus the `reason` of the rule. Like every tool result, the line stays in the conversation, so the model still sees it when it tries again. tbound does not limit retries.
+- **The reason says what is not allowed. It gives no hint at another way.** In one study, a single hint sentence in a denial led seven of nine low-cost models around the block ([Lian et al., 2026](https://arxiv.org/abs/2611.37500), a preprint). In another, the violated rule plus a hint lowered repeated blocked calls, but did not raise task success significantly ([LeanGuard, 2026](https://arxiv.org/abs/2611.02332), a preprint). So tbound returns the rule and no hint. Keep this in mind when you write your own rules.
+- **The classifier returns only a score**, so its denials use a fixed sentence: `It appears to break the policy of this session.` Without a clear answer it is: `It could not be checked against the policy of this session.` No AI model writes text that the agent reads.
+- **The sandbox and the gate send no message of their own.** If the sandbox blocks a file or a connection, the model sees only the command's own error, such as `Permission denied`. The gate works after the run and reports to you, not to the model.
+- **The rule's id, the classifier's score and error details** go to the log and to the card in your chat, not to the model.
+- **One note at the start.** In normal use, a short note in the system prompt tells the model that it works on a copy, that the network is off and that some files are held back (`promptNote` in the settings). Check mode and the thesis presets add no note.
 
 ## Why the model cannot skip it
 
