@@ -20,7 +20,7 @@ export type TboundState =
   | { kind: "off" }
   | { kind: "starting" }
   | { kind: "on"; session: Session; configFiles: string[]; toolsBefore: string[] }
-  | { kind: "stopping" }
+  | { kind: "stopping"; session: Session; done: Promise<PublishReport> }
   | { kind: "failed"; reason: string };
 
 // Config sources, later wins: ~/.pi/agent/tbound.json, then --tbound-config or TBOUND_CONFIG, a comma-separated
@@ -108,7 +108,7 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
 
   const keep = () => {
     replaced = true;
-    if (state.kind !== "off" && state.kind !== "stopping") store[KEPT] = { state, starting }; // a stop ends in this instance
+    if (state.kind !== "off") store[KEPT] = { state, starting };
   };
 
   // Takes over what keep() left. A start that is still copying the project stays "starting", so the tools refuse until
@@ -136,14 +136,21 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
       state = { kind: "off" };
       return undefined;
     }
-    state = { kind: "stopping" };
+    const { session } = was, done = session.finish().catch(() => session.report);
+    state = { kind: "stopping", session, done };
     pi.setActiveTools(was.toolsBefore); // the tool_call hook refuses every tool until the state is "off"
-    const report = await was.session.finish().catch(() => was.session.report);
-    if (!quitting) state = { kind: "off" };
+    return quitting ? done : finishStop();
+  }
+
+  // Also called by the instance that took over while tbound was turning off. The replaced one stays "stopping".
+  async function finishStop(): Promise<PublishReport | undefined> {
+    if (state.kind !== "stopping") return undefined;
+    const report = await state.done;
+    if (!replaced) state = { kind: "off" };
     return report;
   }
 
-  return { start, finishStart, stop, keep, adopt, requireGoverned, readPolicy, files: () => configFiles(pi), get state() { return state; } };
+  return { start, finishStart, stop, finishStop, keep, adopt, requireGoverned, readPolicy, files: () => configFiles(pi), get state() { return state; } };
 }
 
 export type Governor = ReturnType<typeof createGovernor>;

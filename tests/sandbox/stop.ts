@@ -10,6 +10,17 @@ const running = (text: string) => readdirSync("/proc").filter((p) => /^\d+$/.tes
   try { return readFileSync(`/proc/${p}/cmdline`, "utf8").includes(text); } catch { return false; }
 });
 
+test("a command that is cancelled while the sandbox is prepared never runs", async () => {
+  const root = mkdtempSync("/var/tmp/stop-");
+  const project = mkdtempSync(join(root, "project-"));
+  const session = await Session.start({ realProject: project, policy: { decider: "allow-all", conditionId: "cancel", sessionRoot: join(root, "sessions") } });
+  const started = Date.now();
+  await session.exec("echo x > ran.txt; sleep 30", { signal: AbortSignal.abort() }).catch(() => {});
+  assert.ok(Date.now() - started < 10_000);
+  assert.deepEqual((await session.finish()).applied, []);
+  rmSync(root, { recursive: true, force: true });
+});
+
 test("finish stops a command that keeps changing the copy, and the last publish is complete", async () => {
   const root = mkdtempSync("/var/tmp/stop-");
   const project = mkdtempSync(join(root, "project-"));

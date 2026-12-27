@@ -33,13 +33,13 @@ const readOps = (s: Session): ReadOperations => ({
 });
 
 const writeOps = (s: Session): WriteOperations => ({
-  writeFile: (p, content) => writeFile(s.toWork(p), content),
-  mkdir: async (dir) => { await mkdir(s.toWork(dir), { recursive: true }); },
+  writeFile: (p, content) => s.track(() => writeFile(s.toWork(p), content)),
+  mkdir: async (dir) => { await s.track(() => mkdir(s.toWork(dir), { recursive: true })); },
 });
 
 const editOps = (s: Session): EditOperations => ({
   readFile: (p) => readFile(s.toWork(p)),
-  writeFile: (p, content) => writeFile(s.toWork(p), content),
+  writeFile: (p, content) => s.track(() => writeFile(s.toWork(p), content)),
   access: (p) => access(s.toWork(p)),
 });
 

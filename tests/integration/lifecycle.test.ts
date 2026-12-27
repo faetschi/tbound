@@ -19,7 +19,7 @@ const cwd = process.cwd();
 const own = fileURLToPath(new URL("../../src/pi/extension.ts", import.meta.url));
 type Entry = { type: "custom"; customType: string; data: { text: string } };
 type Reason = "startup" | "new" | "resume" | "fork" | "reload";
-let root: string, project: string, sessions: string, last: { shutdown: (why: string) => Promise<unknown> }, loadingFooter: string[];
+let root: string, project: string, sessions: string, last: { shutdown: (why: string) => Promise<unknown>; toolCall: () => Promise<unknown> }, loadingFooter: string[];
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "tbound-life-"));
@@ -62,7 +62,6 @@ async function load(reason: Reason, branch: Entry[] = [], { mode = "print", acti
   const ctx = { get hasUI() { return live(() => mode === "tui")(); }, mode, ui, sessionManager: { getEntries: () => branch }, isIdle: () => !busy, abort: () => { aborts++; busy = false; } };
   const fire = (name: string, event = {}) => on.get(name)!(event, ctx);
   loadingFooter = footer;
-  await fire("session_start", { reason });
   const pi = {
     branch, goStale: () => { stale = true; }, tools: () => active, complete: (prefix: string) => complete(prefix).map((c) => c.value),
     cards: () => branch.map((e) => e.data.text).join("\n"), aborts: () => aborts,
@@ -73,6 +72,7 @@ async function load(reason: Reason, branch: Entry[] = [], { mode = "print", acti
     prompt: async () => { const o = { cwd: project, contextFiles: [], sections: {} as Record<string, string> }; await fire("before_agent_start", { systemPromptOptions: o }); return o; },
   };
   last = pi;
+  await fire("session_start", { reason });
   return pi;
 }
 const copies = () => readdirSync(sessions).map((id) => join(sessions, id, "work")).filter((p) => existsSync(p));
@@ -323,7 +323,7 @@ it("refuses a tool call while /tbound off publishes, and is plain Pi only after 
   const off = pi.command("off");
   await publish.started();
   expect(await pi.toolCall()).toMatchObject({ block: true, reason: expect.stringContaining("turning off") });
-  expect(await pi.command("on")).toBe(""); // no second copy while the first one is still published
+  expect(await pi.command("on")).toBe("tbound is still turning off"); // no second copy while the first one is still published
   expect(copies()).toHaveLength(1);
   publish.release();
   await off;
@@ -344,6 +344,41 @@ it("refuses every tool call from the moment Pi quits, also after the last publis
   await quitting;
   expect(readFileSync(join(project, "late.txt"), "utf8")).toBe("x"); // still published
   expect(await pi.toolCall()).toMatchObject({ block: true });
+  vi.restoreAllMocks();
+});
+
+it.each(["new", "reload"] as const)("/%s while tbound turns off: the tools refuse until the publish is done, and it stays off", async (reason) => {
+  const before = await load("startup");
+  await before.command("on");
+  const publish = slowFinish();
+  const off = before.command("off");
+  await publish.started();
+  await before.shutdown(reason);
+  before.goStale();
+  const next = load(reason, reason === "reload" ? before.branch : []);
+  await new Promise((r) => setTimeout(r, 20));
+  expect(await last.toolCall()).toMatchObject({ block: true, reason: expect.stringContaining("turning off") });
+  publish.release();
+  await off;
+  const after = await next;
+  expect(await after.toolCall()).toBeUndefined();
+  expect(after.cards()).toContain("off. 0 changes applied");
+  expect(copies()).toHaveLength(0);
+  vi.restoreAllMocks();
+});
+
+it("quitting while tbound turns off waits for the last publish", async () => {
+  const pi = await load("startup");
+  await pi.command("on");
+  const publish = slowFinish();
+  const off = pi.command("off");
+  await publish.started();
+  let ended = false;
+  const quitting = pi.shutdown("quit").then(() => { ended = true; });
+  await new Promise((r) => setTimeout(r, 20));
+  expect(ended).toBe(false);
+  publish.release();
+  await Promise.all([off, quitting]);
   vi.restoreAllMocks();
 });
 
