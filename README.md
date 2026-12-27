@@ -68,12 +68,46 @@ Every decision and every command is written to `audit.jsonl` before it takes eff
 
 ## Installation and usage
 
+### Quick Install
+
+For Linux and Windows with WSL2, on Ubuntu or Debian. On Windows, first run `wsl --install` in PowerShell, then open Ubuntu.
+
+**1. Install** tbound and everything it needs. It asks for your password:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/faetschi/tbound/main/install.sh | bash
+```
+
+**2. Start** it in a new test folder:
+
+```bash
+mkdir -p ~/tbound-test && cd ~/tbound-test && tbound
+```
+
+**3. Turn it on.** Type `/login`, then `/model`, then `/tbound on`. Try the [first steps](#first-steps).
+
+On Windows, the script also hides your Windows files (`/mnt/c`) from the agent's commands, with `extraDenyRead` in `~/.pi/agent/tbound.json`.
+
+To update, run step 1 again. Your own Node and Pi are not replaced. If you already use Pi, it loads tbound too, but off. Start tbound with `tbound`, because only that Pi version is tested. [What the script installs](install.sh).
+
+<details>
+<summary>Uninstall</summary>
+
+```bash
+tbound remove npm:tbound
+sudo rm -rf /usr/local/lib/tbound /usr/local/bin/tbound /etc/apparmor.d/tbound-bwrap
+```
+
+</details>
+
+### Other ways to install
+
 Pick the row for your system:
 
 | Your system | Install |
 |---|---|
-| **Windows** | [With Docker](#with-docker) (easiest). Or use WSL2 and follow [Without Docker](#without-docker) inside it |
-| **Linux** | [Without Docker](#without-docker) |
+| **Windows** | [Quick Install](#quick-install) in WSL2, or [With Docker](#with-docker) |
+| **Linux** | [Quick Install](#quick-install), or by hand: [Without Docker](#without-docker) |
 | **macOS** | [Without Docker](#without-docker). Not tested by the author yet |
 
 You also need a model provider: a subscription or an API key. You log in later, inside Pi.
@@ -154,7 +188,7 @@ Continue with [First steps](#first-steps).
 | Remove tbound from Pi | `pi remove /opt/tbound` |
 | Load it for one run only, without `pi install` | `pi -e /opt/tbound/src/pi/extension.ts` |
 
-**WSL2:** keep your project inside the WSL file system, not under `/mnt/c`.
+**WSL2:** keep your project inside the WSL file system, not under `/mnt/c`. The agent's commands can read your Windows files there. To hide them, put `{ "extraDenyRead": ["/mnt"] }` in `~/.pi/agent/tbound.json`. The Quick Install does this for you.
 
 **Ubuntu 24.04 or newer:** Ubuntu blocks a kernel feature the sandbox needs, so `/tbound on` fails with `bwrap: … Operation not permitted` or `apply-seccomp: … Permission denied`. Give tbound its own copy of `bwrap`, and allow the feature for this copy only:
 
