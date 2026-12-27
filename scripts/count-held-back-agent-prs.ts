@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { globToRegExp } from "../src/core/gate.ts";
+import { riskyRegExp } from "../src/core/gate.ts";
 import { DEFAULT_POLICY } from "../src/core/defaults.ts";
 
 type Pr = { id: number; agent: string; merged: boolean; repo: string; language: string | null; type: string | null };
@@ -17,7 +17,7 @@ type FileRow = { pr_id: number; sha: string; filename: string | null; status: st
 // What one pull request changes. own: in its own commits. merge: in commits that merge another branch into it.
 type Seen = { own: boolean; entries: Set<string>; deletes: boolean; merge: boolean; mergeHeld: boolean };
 
-const risky = DEFAULT_POLICY.riskyPaths.map((g) => [g, globToRegExp(g)] as const);
+const risky = DEFAULT_POLICY.riskyPaths.map((g) => [g, riskyRegExp(g)] as const);
 // The first entry of the gate's list that matches, as the gate itself reports it (gate.ts, classifyChange).
 const entryOf = (file: string) => risky.find(([, re]) => re.test(file))?.[0];
 // Rule 4: a merge commit lists the files that others changed on the other branch.
@@ -46,7 +46,7 @@ class Tally {
     // A fixed sample for the check by eye: the rows whose hash is smallest, so it does not depend on the order of the rows.
     const list = this.samples[entry ? "held" : "free"];
     const hash = createHash("sha1").update(`${pr_id}/${filename}`).digest("hex");
-    if (list.length < SAMPLE || hash < list.at(-1)![0]) {
+    if ((list.length < SAMPLE || hash < list.at(-1)![0]) && !list.some(([h]) => h === hash)) { // a file of several commits counts once
       list.push([hash, entry ? `\`${filename}\` (entry \`${entry}\`)` : `\`${filename}\``]);
       list.sort((a, b) => (a[0] < b[0] ? -1 : 1));
       list.length = Math.min(list.length, SAMPLE);
