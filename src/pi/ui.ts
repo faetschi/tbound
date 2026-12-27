@@ -6,7 +6,7 @@ import { existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { leftovers, type Session } from "../core/session.ts";
-import type { Dropped, PublishReport } from "../core/types.ts";
+import type { Dropped } from "../core/types.ts";
 import { type Card, count, heldBackCard, publishedCard, renderCard, reviewedCard, shortReason, type View, visible } from "./cards.ts";
 import type { Governor } from "./governor.ts";
 import { reviewHeldBack } from "./review.ts";
