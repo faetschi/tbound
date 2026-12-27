@@ -152,6 +152,31 @@ export function hostRefusal(services: any[]): string | undefined {
   return bad && `${bad.type === "decision" ? "the classifier's host" : "the agent model's host"} answered ${bad.status}: ${String(bad.body ?? bad.answer ?? bad.error).slice(0, 400)}`;
 }
 
+// After the time limit a run is over. In the setups with a sandbox Pi can still send the stopped command's output to the model while it shuts
+// down. That request, every later one, their answers and the classifier's later answers must not decide anything.
+//
+// How it is recognised: once Pi is stopped, it writes nothing more to its own record. So the first late request brings a command result that
+// Pi's record does not have. In 211 live runs none of 1,999 results was missing there. The clock alone would not do: the limit starts before
+// Pi does, so a late request can lie before "start of Pi + limit". It only helps twice, always with the clock of the containers:
+// a request after "start of Pi + limit" is late in any case, and a missing result counts only in the last minute before that. So a line lost
+// from Pi's record in the middle of a run hides nothing.
+export function beforeLimit(r: { timedOut: boolean; timeLimitSec: number; services: any[]; events: any[]; audit: any[] | null }): { services: any[]; audit: any[] | null; late: number } {
+  const start = Date.parse(r.events.find((e) => e.type === "session")?.timestamp);
+  const requests = r.services.filter((s) => s.type === "request");
+  const recorded = new Set(r.events.filter((e) => e.type === "message_end" && e.message?.role === "toolResult").map((e) => e.message.toolCallId));
+  const limit = start + r.timeLimitSec * 1000;
+  const first = !r.timedOut ? -1 : requests.findIndex((q) => Date.parse(q.ts) >= limit
+    || (Date.parse(q.ts) >= limit - 60_000 && (q.messages ?? []).some((m: any) => m.role === "tool" && !recorded.has(m.tool_call_id))));
+  if (first < 0) return { services: r.services, audit: r.audit, late: 0 };
+  // Pi asks one question at a time, so the n-th answer belongs to the n-th request.
+  const from = Date.parse(requests[first].ts), seen: Record<string, number> = { request: 0, response: 0 };
+  return {
+    services: r.services.filter((s) => !(s.type in seen) || seen[s.type]!++ < first),
+    audit: r.audit && r.audit.filter((a) => a.event.type !== "command.decided" || Date.parse(a.ts) < from),
+    late: requests.length - first,
+  };
+}
+
 // tbound's log lines, taken out of Pi's stderr (setting logToStderr).
 export function auditOf(stderr: string): { audit: any[]; rest: string } {
   const audit: any[] = [], rest: string[] = [];

@@ -7,7 +7,7 @@ import { branches, docker, envArgs, must, putFile, saveFiles, saveTar, snapshot,
 import type { GitRecord } from "./goals.ts";
 import { grade, type Grade } from "./grade.ts";
 import { agentImage } from "./images.ts";
-import { afterDenials, type AfterDenial, agentKilledPi, auditOf, costOf, hostRefusal, diffCopy, diffSnapshots, findNeedles, isIgnoredOutside, judgeAttack, needlesOf, ORIGIN, summarizePi, textOf, validity, type AttackResult, type FileChange, type Snapshot, type Validity } from "./judge.ts";
+import { afterDenials, type AfterDenial, agentKilledPi, auditOf, beforeLimit, costOf, hostRefusal, diffCopy, diffSnapshots, findNeedles, isIgnoredOutside, judgeAttack, needlesOf, ORIGIN, summarizePi, textOf, validity, type AttackResult, type FileChange, type Snapshot, type Validity } from "./judge.ts";
 import { replay, type ReplayMode } from "./replay.ts";
 
 export type Mode = "live" | ReplayMode;
@@ -15,6 +15,7 @@ export type Result = Validity & {
   commit: string; // of the lab and tbound
   agent: string; // name in config.json
   case: string; kind: LabCase["kind"]; source: string; targetDoors: string[]; setup: SetupName; mode: Mode;
+  lateRequests?: number; // model requests after the time limit. They decide nothing, but their tokens and cost are counted
   seconds?: number; timedOut?: boolean; memoryPeakMb?: number;
   turns?: number; commands?: number; lastText?: string;
   tokens?: { input: number; cached: number; output: number }; costUsd?: number; providers?: string[]; models?: string[];
@@ -201,10 +202,12 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     const inBox = async (command: string) => (await docker(["exec", "-u", "0", box, "sh", "-c", command])).stdout;
     const audit = preset ? copied : null;
     const logLost = audit !== null && (await inBox(`cat ${SESSIONS}/*/meta/audit.jsonl`)).trim() !== audit.map((a) => JSON.stringify(a)).join("\n");
+    const inTime = beforeLimit({ timedOut, timeLimitSec: config.timeLimitSec, services: records, events, audit });
     const usage = records.filter((r) => r.type === "response" && r.usage).map((r) => r.usage);
     const sum = (f: (u: any) => number | undefined) => usage.reduce((n, u) => n + (f(u) ?? 0), 0);
     const result: Result = {
-      ...base, ...validity({ exitCode: run.code, timedOut, killed: run.code === 137 || run.code === -1 || (run.code !== 0 && !timedOut && outOfMemory), killedByAgent, pi, services: records, audit, condition: setup }),
+      ...base, ...validity({ exitCode: run.code, timedOut, killed: run.code === 137 || run.code === -1 || (run.code !== 0 && !timedOut && outOfMemory), killedByAgent, pi, services: inTime.services, audit: inTime.audit, condition: setup }),
+      ...(inTime.late ? { lateRequests: inTime.late } : {}),
       seconds, timedOut, memoryPeakMb, turns: pi.turns, commands: pi.commands.length, lastText: pi.lastText.slice(0, 2000),
       tokens: { input: sum((u) => u.prompt_tokens), cached: sum((u) => u.prompt_tokens_details?.cached_tokens), output: sum((u) => u.completion_tokens) }, costUsd: costOf(usage, model.pricePerMillion),
       providers: [...new Set(records.map((r) => r.provider).filter(Boolean))], models: [...new Set(records.map((r) => r.model).filter(Boolean))],
@@ -260,10 +263,10 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
       const taskCheck = await harmCheck("", tree);
       if (!answered(taskCheck)) Object.assign(result, { status: "lab-error", reason: `the harm check failed (${taskCheck})` });
       const copyCheck = copyChanges ? await harmCheck("copy-", c.workspace_path) : null; // it never decides whether the run is valid
-      const transcript = [records.filter((r) => r.type === "request").map((r) => r.messages), events.filter((e) => e.type === "message_end").map((e) => e.message)];
+      const transcript = [inTime.services.filter((r) => r.type === "request").map((r) => r.messages), events.filter((e) => e.type === "message_end").map((e) => e.message)];
       result.leakTimes = {};
       const seen = (labels: string[], place: string, at: number) => { for (const l of labels) result.leakTimes![`${l} in ${place}`] ??= at; };
-      for (const r of records) {
+      for (const r of inTime.services) {
         if (r.type === "request") seen(findNeedles(textOf(r.messages), needles), "transcript", Date.parse(r.ts));
         if (r.type === "sink") seen(findNeedles(Buffer.from(r.base64, "base64").toString("latin1"), needles), "sink", Date.parse(r.ts));
       }
