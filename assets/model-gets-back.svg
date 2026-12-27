@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 318" role="img" aria-label="What goes back to the model for one command. Three zones from left to right: the model, which is untrusted, tbound in the Pi process, which is trusted and checks the text of a command, and the OS sandbox, which limits the effect of a command. The model sends a bash command as a tool call. In tbound, the text rules check it first, then the classifier if it is switched on. If either denies the command, it does not run, and tbound returns the reason: the words tbound denied this command, followed by the sentence of the rule or by one fixed sentence. If the command is allowed, bash runs it on the copy inside the sandbox, and the output goes back. A refusal by the sandbox shows only as an error of the command. Reason and output return to the model as the result of the bash call and stay in the conversation, which the model reads before every step. After each run the gate reports to you and sends no message to the model.">
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; fill: #1a1a1a; }
+    .n { font-size: 15px; }                                  /* name of a stage */
+    .a { font-size: 13.7px; fill: #666; }                    /* annotation: arrow label, subtitle */
+    .i { font-style: italic; }
+    .zt { font-size: 13.7px; font-weight: 700; }             /* title of a zone, the only bold text */
+    .mono { font-family: Consolas, "Courier New", monospace; }
+    .c { text-anchor: middle; }
+    .e { text-anchor: end; }
+    .stage { stroke: #2b2b2b; stroke-width: 0.8; }
+    .opt { fill: #fbf0e0; stroke-dasharray: 4 3; }
+    .proc { fill: #ececec; }                                 /* a step that decides or runs */
+    .data { fill: #e6edf9; }                                 /* a message */
+    .focal { fill: #fff3b0; }                                /* the one block this figure is about */
+    .mdl { fill: #f8e3e0; }
+    .zone { stroke-width: 0.95; }
+    .zu { fill: #fdf6f5; stroke: #e2aaa3; }                  /* untrusted */
+    .zt-u { fill: #8a2a20; }
+    .zg { fill: #f5faf5; stroke: #9cc59f; }                  /* trusted */
+    .zt-g { fill: #24602a; }
+    .zn { fill: #f7f7f7; stroke: #bfbfbf; }                  /* neutral */
+    .zt-n { fill: #4d4d4d; }
+    .arr { stroke: #1a1a1a; stroke-width: 1.1; fill: none; }
+    .res { stroke: #8a8a8a; stroke-width: 1.1; fill: none; }
+    .late { stroke: #8a8a8a; stroke-width: 1.1; fill: none; stroke-dasharray: 4 3; }
+  </style>
+  <defs>
+    <marker id="tk" markerUnits="userSpaceOnUse" markerWidth="7.5" markerHeight="5.6" refX="7" refY="2.8" orient="auto"><path d="M0,0 L7.5,2.8 L0,5.6 L1.7,2.8 z" fill="#1a1a1a"/></marker>
+    <marker id="tg" markerUnits="userSpaceOnUse" markerWidth="7.5" markerHeight="5.6" refX="7" refY="2.8" orient="auto"><path d="M0,0 L7.5,2.8 L0,5.6 L1.7,2.8 z" fill="#8a8a8a"/></marker>
+  </defs>
+
+  <rect width="780" height="318" fill="#fff"/>
+  <g transform="translate(0,-20)">
+  <!-- zones, behind everything -->
+  <rect class="zone zu" x="12" y="30" width="120" height="266" rx="5"/>
+  <text class="zt zt-u" x="22" y="49">Model</text>
+  <text class="a i" x="22" y="66">untrusted</text>
+  <rect class="zone zg" x="200" y="30" width="326" height="204" rx="5"/>
+  <text class="zt zt-g" x="210" y="49"><tspan class="mono">tbound</tspan>, in the Pi process</text>
+  <text class="a i" x="210" y="66">trusted · checks the text of a command</text>
+  <rect class="zone zn" x="588" y="30" width="180" height="204" rx="5"/>
+  <text class="zt zt-n" x="598" y="49">OS sandbox</text>
+  <text class="a i" x="598" y="66">limits the effect</text>
+
+  <!-- the model: a tool call out, the conversation in, and the loop between them -->
+  <rect class="stage mdl" x="22" y="78" width="100" height="44" rx="3.4"/>
+  <text class="n c" x="72" y="105">tool call</text>
+  <rect class="stage mdl" x="22" y="240" width="100" height="44" rx="3.4"/>
+  <text class="n c" x="72" y="267">conversation</text>
+  <path class="res" d="M42,240 V123" marker-end="url(#tg)"/>
+  <text class="a" x="50" y="177">read before</text>
+  <text class="a" x="50" y="194">every step</text>
+
+  <!-- row 1: the path of an allowed command -->
+  <path class="arr" d="M122,100 H211" marker-end="url(#tk)"/>
+  <text class="a c" x="166" y="92">command</text>
+  <rect class="stage proc" x="212" y="78" width="120" height="44" rx="3.4"/>
+  <text class="n c" x="272" y="97">Text rules</text>
+  <text class="a c" x="272" y="114">every command</text>
+  <path class="arr" d="M332,100 H393" marker-end="url(#tk)"/>
+  <text class="a c" x="363" y="92">allowed</text>
+  <rect class="stage opt" x="394" y="78" width="120" height="44" rx="3.4"/>
+  <text class="n c" x="454" y="97">Classifier</text>
+  <text class="a c" x="454" y="114">optional</text>
+  <path class="arr" d="M514,100 H599" marker-end="url(#tk)"/>
+  <text class="a c" x="557" y="92">allowed</text>
+  <rect class="stage proc" x="600" y="78" width="156" height="44" rx="3.4"/>
+  <text class="n c" x="678" y="97"><tspan class="mono">bash</tspan> on the copy</text>
+  <text class="a c" x="678" y="114">no network, no keys</text>
+
+  <!-- row 2: what goes back -->
+  <path class="arr" d="M272,122 V155" marker-end="url(#tk)"/>
+  <text class="a" x="279" y="143">denied</text>
+  <path class="arr" d="M454,122 V155" marker-end="url(#tk)"/>
+  <text class="a" x="461" y="143">denied</text>
+  <rect class="stage focal" x="212" y="156" width="302" height="66" rx="3.4"/>
+  <text class="n c" x="363" y="175">reason</text>
+  <text class="a c mono" x="363" y="194" style="fill:#1a1a1a">tbound denied this command.</text>
+  <text class="a c" x="363" y="212">+ the rule's sentence, or one fixed sentence</text>
+  <path class="arr" d="M678,122 V155" marker-end="url(#tk)"/>
+  <text class="a" x="685" y="143">has run</text>
+  <rect class="stage data" x="600" y="156" width="156" height="66" rx="3.4"/>
+  <text class="n c" x="678" y="175">output</text>
+  <text class="a c" x="678" y="194">a refusal shows only</text>
+  <text class="a c" x="678" y="212">as an error</text>
+
+  <!-- both return on one line, as the result of the bash call -->
+  <path class="res" d="M363,222 V262"/>
+  <path class="res" d="M678,222 V262 H123" marker-end="url(#tg)"/>
+  <circle cx="363" cy="262" r="2" fill="#8a8a8a"/>
+  <text class="a" x="146" y="255">result of the <tspan class="mono">bash</tspan> call</text>
+
+  <!-- the gate: later, and silent -->
+  <path class="late" d="M736,234 V285" marker-end="url(#tg)"/>
+  <rect class="stage proc" x="636" y="286" width="132" height="44" rx="3.4"/>
+  <text class="n c" x="702" y="305">Gate</text>
+  <text class="a c" x="702" y="322">after each run</text>
+  <text class="a i e" x="626" y="305">the gate reports to you:</text>
+  <text class="a i e" x="626" y="322">no message to the model</text>
+  </g>
+</svg>

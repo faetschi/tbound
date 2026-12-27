@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 354" role="img" aria-label="The parts of tbound. Three zones from left to right: the model, which is untrusted, tbound in the Pi process, which is trusted, and the OS sandbox, which limits the effect of a command. A tool call of the model goes to tbound. A bash command passes the text rules and, if switched on, the classifier, and then runs in the sandbox, with no network and no keys, on work, the copy of your project. The file tools read, write and edit pass a path check and act on the copy directly. After each run, the gate compares the copy with its state at the start. It applies allowed changes to your project and holds back the others in the folder meta, next to the log. Your project is copied into work at tbound on, and no command ever runs in it.">
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; fill: #1a1a1a; }
+    .n { font-size: 15px; }
+    .a { font-size: 13.7px; fill: #666; }
+    .i { font-style: italic; }
+    .zt { font-size: 13.7px; font-weight: 700; }
+    .mono { font-family: Consolas, "Courier New", monospace; }
+    .c { text-anchor: middle; }
+    .e { text-anchor: end; }
+    .stage { stroke: #2b2b2b; stroke-width: 0.8; }
+    .proc { fill: #ececec; }
+    .opt { fill: #fbf0e0; stroke-dasharray: 4 3; }
+    .data { fill: #e6edf9; }
+    .mdl { fill: #f8e3e0; }
+    .zone { stroke-width: 0.95; }
+    .zu { fill: #fdf6f5; stroke: #e2aaa3; }
+    .zt-u { fill: #8a2a20; }
+    .zg { fill: #f5faf5; stroke: #9cc59f; }
+    .zt-g { fill: #24602a; }
+    .zn { fill: #f7f7f7; stroke: #bfbfbf; }
+    .zt-n { fill: #4d4d4d; }
+    .arr { stroke: #1a1a1a; stroke-width: 1.1; fill: none; }
+    .res { stroke: #8a8a8a; stroke-width: 1.1; fill: none; }
+  </style>
+  <defs>
+    <marker id="tk" markerUnits="userSpaceOnUse" markerWidth="7.5" markerHeight="5.6" refX="7" refY="2.8" orient="auto"><path d="M0,0 L7.5,2.8 L0,5.6 L1.7,2.8 z" fill="#1a1a1a"/></marker>
+    <marker id="tg" markerUnits="userSpaceOnUse" markerWidth="7.5" markerHeight="5.6" refX="7" refY="2.8" orient="auto"><path d="M0,0 L7.5,2.8 L0,5.6 L1.7,2.8 z" fill="#8a8a8a"/></marker>
+  </defs>
+  <rect width="780" height="354" fill="#fff"/>
+  <g transform="translate(0,-20)">
+  <!-- zones -->
+  <rect class="zone zu" x="12" y="30" width="120" height="176" rx="5"/>
+  <text class="zt zt-u" x="22" y="49">Model</text>
+  <text class="a i" x="22" y="66">untrusted</text>
+  <rect class="zone zg" x="200" y="30" width="326" height="260" rx="5"/>
+  <text class="zt zt-g" x="210" y="49"><tspan class="mono">tbound</tspan>, in the Pi process</text>
+  <text class="a i" x="210" y="66">trusted · decides and publishes</text>
+  <rect class="zone zn" x="588" y="30" width="180" height="204" rx="5"/>
+  <text class="zt zt-n" x="598" y="49">OS sandbox</text>
+  <text class="a i" x="598" y="66">limits the effect</text>
+
+  <!-- the model's tool calls -->
+  <rect class="stage mdl" x="22" y="78" width="100" height="44" rx="3.4"/>
+  <text class="n c" x="72" y="105">tool call</text>
+
+  <!-- a bash command: checked, then run in the sandbox on the copy -->
+  <path class="arr" d="M122,100 H211" marker-end="url(#tk)"/>
+  <text class="a c mono" x="166" y="92">bash</text>
+  <rect class="stage proc" x="212" y="78" width="120" height="44" rx="3.4"/>
+  <text class="n c" x="272" y="97">Text rules</text>
+  <text class="a c" x="272" y="114">every command</text>
+  <path class="arr" d="M332,100 H393" marker-end="url(#tk)"/>
+  <text class="a c" x="363" y="92">allowed</text>
+  <rect class="stage opt" x="394" y="78" width="120" height="44" rx="3.4"/>
+  <text class="n c" x="454" y="97">Classifier</text>
+  <text class="a c" x="454" y="114">optional</text>
+  <path class="arr" d="M514,100 H599" marker-end="url(#tk)"/>
+  <text class="a c" x="557" y="92">allowed</text>
+  <rect class="stage proc" x="600" y="78" width="156" height="44" rx="3.4"/>
+  <text class="n c mono" x="678" y="97">bash</text>
+  <text class="a c" x="678" y="114">no network, no keys</text>
+  <path class="arr" d="M678,122 V155" marker-end="url(#tk)"/>
+  <text class="a" x="685" y="143">runs in</text>
+  <rect class="stage data" x="600" y="156" width="156" height="66" rx="3.4"/>
+  <text class="n c mono" x="678" y="175">work/</text>
+  <text class="a c" x="678" y="194">copy of your project</text>
+  <text class="a c" x="678" y="212">all that the model sees</text>
+
+  <!-- read, write and edit: a path check, then the copy -->
+  <path class="arr" d="M72,122 V178 H211" marker-end="url(#tk)"/>
+  <text class="a c" x="166" y="170">file tools</text>
+  <rect class="stage proc" x="212" y="156" width="120" height="44" rx="3.4"/>
+  <text class="n c" x="272" y="175">Path check</text>
+  <text class="a c" x="272" y="192">read, write, edit</text>
+  <path class="arr" d="M332,178 H599" marker-end="url(#tk)"/>
+  <text class="a c" x="466" y="170">paths inside the project</text>
+
+  <!-- after each run: the gate -->
+  <path class="res" d="M640,222 V252 H515" marker-end="url(#tg)"/>
+  <text class="a" x="536" y="245">changed files</text>
+  <rect class="stage proc" x="394" y="230" width="120" height="44" rx="3.4"/>
+  <text class="n c" x="454" y="249">Gate</text>
+  <text class="a c" x="454" y="266">after each run</text>
+  <path class="res" d="M394,252 H333" marker-end="url(#tg)"/>
+  <text class="a c" x="363" y="244">the rest</text>
+  <rect class="stage data" x="212" y="230" width="120" height="44" rx="3.4"/>
+  <text class="n c mono" x="272" y="249">meta/</text>
+  <text class="a c" x="272" y="266">held back, log</text>
+  <path class="res" d="M454,274 V319" marker-end="url(#tg)"/>
+  <text class="a" x="461" y="306">allowed changes</text>
+  <rect class="stage data" x="394" y="320" width="120" height="44" rx="3.4"/>
+  <text class="n c" x="454" y="347">Your project</text>
+  <text class="a i e" x="384" y="347">no command ever runs here</text>
+
+  <!-- at /tbound on: the copy -->
+  <path class="res" d="M514,342 H716 V223" marker-end="url(#tg)"/>
+  <text class="a c" x="615" y="335">copied at <tspan class="mono">/tbound on</tspan></text>
+  </g>
+</svg>

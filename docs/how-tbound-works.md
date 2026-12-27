@@ -27,25 +27,32 @@ copy ──> gate ──> apply ──> your project
 - **Sandbox.** It cannot read your home folder or the real project. Other folders on your machine stay readable. It can write only to the copy and a temp folder. By default it has no network. Your environment variables and API keys are not passed in, but files in your project are copied and readable, including `.env`.
 - **Gate.** It holds back risky files, newly executable files, deletions, and files you also edited. Risky files include lockfiles, `package.json`, CI files and agent instruction files. It never publishes `.git` changes or symlinks. Other changes are applied. If the agent renames a file, the new one is applied and the old one stays until you approve its deletion. The thesis runs apply deletions too.
 
+## The parts
+
+![The parts of tbound: the model, tbound inside the Pi process, the OS sandbox with the copy, the gate, and your project](../assets/parts.svg)
+
+Read it from left to right. The model is not trusted. tbound and Pi are trusted and run with your rights. The sandbox limits what a command can do, whatever the command says.
+
+A session has one folder, `<temp folder>/tbound/<session id>/`, with three folders inside:
+
+| Folder | What it holds | After `/tbound off` |
+| --- | --- | --- |
+| `work/` | The copy of your project. Commands may write here | Deleted |
+| `tmp/` | `HOME` and `TMPDIR` of every command. Commands may write here | Deleted |
+| `meta/` | The log (`audit.jsonl`), the settings in use, the state of your project at the start, and `review/` with a copy of every held-back file and one `changes.patch`. Commands cannot read it | Stays |
+
+## The life of a session
+
+1. **`/tbound on`.** tbound starts the sandbox and tests it with one command. It copies your project into `work/` and notes a hash of every file. It switches off every tool but its own four.
+2. **Before each agent run.** tbound checks that only its own tools are active. If not, it stops and publishes nothing. It points Pi at the copy, so the model sees only the copy.
+3. **Each tool call.** A `bash` command is checked and then runs in the sandbox. `read`, `write` and `edit` act on the copy after a path check. The picture above shows both ways.
+4. **After each agent run.** The gate compares the copy with the noted hashes. It applies the allowed changes to your project and holds back the others ([how it decides](#how-the-gate-decides)). A card in the chat lists both. If you stop a run with `Esc`, its changes wait for the next finished run.
+5. **`/tbound review`.** You apply or discard each held-back change.
+6. **`/tbound off`.** tbound publishes a last time, deletes `work/` and `tmp/`, and gives Pi its own tools back.
+
 ## What the model gets back
 
-```mermaid
-sequenceDiagram
-    participant M as Model in Pi
-    participant T as tbound
-    participant S as Sandbox on the copy
-    M->>T: bash command
-    alt a text rule matches
-        T-->>M: "tbound denied this command." + the rule's reason
-    else the classifier denies (only if switched on)
-        T-->>M: "tbound denied this command." + one fixed sentence
-    else allowed
-        T->>S: run the command
-        S-->>M: the command's output
-    end
-    Note over M,T: The model reads the result and chooses its next step.<br/>Every new command is checked again.
-    Note over T,S: After the run, the gate applies or holds the changes.<br/>The model gets no message about it.
-```
+![What goes back to the model for one command: a reason after a denial, the output after a run, and no message from the gate](../assets/model-gets-back.svg)
 
 - **A denied command does not run.** The model gets one line as the result of its `bash` call: `tbound denied this command.` plus the `reason` of the rule. Like every tool result, the line stays in the conversation, so the model still sees it when it tries again. tbound does not limit retries.
 - **The reason says what is not allowed. It gives no hint at another way.** In one study, a single hint sentence in a denial led seven of nine low-cost models around the block ([Lian et al., 2026](https://arxiv.org/abs/2611.37500), a preprint). In another, the violated rule plus a hint lowered repeated blocked calls, but did not raise task success significantly ([LeanGuard, 2026](https://arxiv.org/abs/2611.02332), a preprint). So tbound returns the rule and no hint. Keep this in mind when you write your own rules.
@@ -53,6 +60,45 @@ sequenceDiagram
 - **The sandbox and the gate send no message of their own.** If the sandbox blocks a file or a connection, the model sees only the command's own error, such as `Permission denied`. The gate works after the run and reports to you, not to the model.
 - **The rule's id, the classifier's score and error details** go to the log and to the card in your chat, not to the model.
 - **One note at the start.** In normal use, a short note in the system prompt tells the model that it works on a copy, that the network is off and that some files are held back (`promptNote` in the settings). Check mode and the thesis presets add no note.
+
+## How the gate decides
+
+After each run, the gate asks these questions about every changed path in the copy, in this order. The first "yes" decides.
+
+| # | Question | If yes |
+| --- | --- | --- |
+| 1 | Is the path inside `.git`? | Dropped: never applied, only reported |
+| 2 | Is it a symlink or a special file, before or after the change? | Dropped |
+| 3 | Did you change the same file in your project in the meantime? | Held back |
+| 4 | Is it a risky file? CI files, git hooks, `package.json`, lockfiles, agent instruction files and others (`riskyPaths`) | Held back |
+| 5 | Is the file newly executable? (`setAsideNewExecutable`) | Held back |
+| 6 | Is it a deletion? (`setAsideDeletions`) | Held back |
+| 7 | Is the path in an allowed folder? By default every folder is (`allowedPaths`) | Applied |
+| 8 | Anything else | Held back |
+
+- `node_modules`, `.venv` and `venv` are not compared at all (`neverPublish`).
+- If a change cannot be written, for example because a folder in your project is no longer a plain folder, it is held back too.
+- The thesis presets switch questions 5 and 6 off.
+- The gate looks at paths and file types, never at content.
+
+## Names in the diagrams
+
+Every diagram and text of tbound uses the same words.
+
+| Name | Meaning | In the code and settings | In the thesis |
+| --- | --- | --- | --- |
+| Model | The AI model that Pi talks to. Not trusted | | Model in Pi |
+| tbound | The code inside Pi that decides, runs commands and publishes | `Session` | `tbound` decides |
+| Text rules | Fixed rules on the text of a `bash` command | `rules`, `decider: "rules"` | Text rules |
+| Classifier | A small AI model that scores a command. Optional | `classifier`, `decider: "classifier"` or `"composite"` | Classifier |
+| Reason | The sentence a denied command returns. It gives no hint at another way | `reason` | Reason |
+| Copy | The copy of your project that all tools work on | `work/` | Project copy |
+| Sandbox | The OS sandbox around every command | `sandbox-runtime` | OS sandbox |
+| Gate | Decides after each run which changes reach your project | `gate.ts`, `publish` | Publish gate |
+| Your project | The real folder. No command runs in it | `realProject` | Real project |
+| Held back | A change the gate keeps out of your project until you review it | `setAside`, `heldBack`, `meta/review/` | Set aside |
+| Dropped | A change that is never applied | `reject` | Never published |
+| Log | One line per decision and action | `meta/audit.jsonl` | `tbound`'s own log |
 
 ## Why the model cannot skip it
 
