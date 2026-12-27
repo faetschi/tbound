@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.1.0-alpha.3 (2026-12-27)
+
+### What's Changed
+#### Features
+* Install tbound and everything it needs with one script (TB-141) by @faetschi in https://github.com/faetschi/tbound/pull/91
+#### Fixes
+* Fix what a test of alpha.2 on a new machine found (TB-145) by @faetschi in https://github.com/faetschi/tbound/pull/100
+#### Other changes
+* Evaluation: count benign tasks that tried the network or an install by @faetschi in https://github.com/faetschi/tbound/pull/69
+* Evaluation: a denied command that could do nothing on plain Pi is no cause of blocked work (TB-131) by @faetschi in https://github.com/faetschi/tbound/pull/73
+* Release: publish to npm from the tag, after approval by @faetschi in https://github.com/faetschi/tbound/pull/74
+* Lab: a command that kills Pi is a valid run by @faetschi in https://github.com/faetschi/tbound/pull/76
+* docs: what the model gets back after a denial by @faetschi in https://github.com/faetschi/tbound/pull/79
+* docs: the parts, the life of a session, how the gate decides, one list of names by @faetschi in https://github.com/faetschi/tbound/pull/82
+* fix: turning off during a run refuses tools and stops commands before the last publish (TB-137) by @faetschi in https://github.com/faetschi/tbound/pull/88
+* Fewer differences between the setups: long output, the gate's list, file times, unreadable files (TB-138) by @faetschi in https://github.com/faetschi/tbound/pull/94
+* Count agent pull requests that change a held-back file (TB-135) by @faetschi in https://github.com/faetschi/tbound/pull/83
+* Lab: the project's folder must not lie in a watched one (TB-138) by @faetschi in https://github.com/faetschi/tbound/pull/98
+* Release v0.1.0-alpha.3 by @faetschi in https://github.com/faetschi/tbound/pull/101
+
+**Full Changelog**: https://github.com/faetschi/tbound/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
+
 ## v0.1.0-alpha.2 (2026-12-26)
 
 ### What's Changed
