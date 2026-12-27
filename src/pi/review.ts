@@ -146,13 +146,15 @@ export function reviewScreen(tui: Pick<TUI, "requestRender" | "terminal">, t: Th
       const head = [border, `${BADGE} ${t.bold(title)}`, ...gap];
       if (!item) return [...head, t.fg("muted", " Nothing is left to review."), "", ` ${keys([["esc", "close"]])}`, border].map(fit);
 
-      const first = Math.max(0, Math.min(index - Math.floor(MAX_LIST / 2), held.length - MAX_LIST)), listed = held.slice(first, first + MAX_LIST);
-      const nameWidth = Math.min(Math.floor(width * 0.6), Math.max(...listed.map((h) => visible(h.path).length)));
-      if (!small) for (const h of listed) {
-        const name = truncateToWidth(visible(h.path), nameWidth, "…", true), why = t.fg("dim", `  ${visible(shortReason(h.rule))}`);
-        head.push((h === item ? t.fg("accent", ` → ${name}`) : `   ${name}`) + why);
+      if (!small) {
+        const first = Math.max(0, Math.min(index - Math.floor(MAX_LIST / 2), held.length - MAX_LIST)), listed = held.slice(first, first + MAX_LIST);
+        const nameWidth = Math.min(Math.floor(width * 0.6), Math.max(...listed.map((h) => visible(h.path).length)));
+        for (const h of listed) {
+          const name = truncateToWidth(visible(h.path), nameWidth, "…", true), why = t.fg("dim", `  ${visible(shortReason(h.rule))}`);
+          head.push((h === item ? t.fg("accent", ` → ${name}`) : `   ${name}`) + why);
+        }
+        if (held.length > MAX_LIST) head.push(t.fg("dim", `   ${index + 1} of ${held.length}`));
       }
-      if (!small && held.length > MAX_LIST) head.push(t.fg("dim", `   ${index + 1} of ${held.length}`));
 
       const snap = snaps.get(item.path);
       if (snap && (cache?.snap !== snap || cache.width !== width)) cache = { snap, width, made: diffRows(snap, t, width) };

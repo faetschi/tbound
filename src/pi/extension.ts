@@ -41,7 +41,8 @@ export default function tbound(pi: ExtensionAPI) {
     // The chat still names the deleted copy, and a model that reuses such a path writes to nowhere.
     const copy = st.kind === "off" && lastCopy(ctx);
     if (copy) event.systemPromptOptions.sections = { ...event.systemPromptOptions.sections, tbound: `tbound is off. The project copy ${copy} no longer exists. Work in ${realCwd}.` };
-    const news = untold(ctx), result = news && { message: news };
+    const full = st.kind === "on" && st.session.policy.mode === "full";
+    const news = untold(ctx, full ? st.session.paths.workDir : undefined), result = news && { message: news };
     if (st.kind !== "on" || st.session.policy.mode !== "full") return result; // check mode works in the real project
     st.session.openRun = st.session.policy.publish === "each-run";
     const { workDir } = st.session.paths;
@@ -66,7 +67,8 @@ export default function tbound(pi: ExtensionAPI) {
   });
 
   pi.on("session_shutdown", async (event, ctx) => {
-    if (event.reason === "quit") await ui.quit(ctx);
-    else governor.keep();
+    if (event.reason === "quit") return ui.quit(ctx);
+    ui.leave(ctx);
+    governor.keep();
   });
 }

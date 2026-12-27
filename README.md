@@ -146,14 +146,6 @@ PROJECT="C:/code/myapp" docker compose run --rm pi
 
 The [Quick Install](#quick-install) does all of this for you. These are the steps by hand.
 
-**You need:** Node.js 22.19 or newer. Ubuntu's own package is too old (Ubuntu 24.04 has 18). Install it system-wide, not with nvm: governed commands cannot see your home folder, so they would not find `node` there. For Linux on Intel or AMD:
-
-```bash
-curl -fsSL https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz | sudo tar -xJ -C /usr/local --strip-components=1 --no-same-owner
-```
-
-Others: [nodejs.org/en/download](https://nodejs.org/en/download).
-
 **1. Install the sandbox programs** (Linux and WSL2 only, macOS has its own sandbox). On Debian or Ubuntu:
 
 ```bash
@@ -161,7 +153,15 @@ sudo apt update
 sudo apt install git curl xz-utils bubblewrap socat ripgrep
 ```
 
-**2. Install Pi**, in the version tbound is developed with:
+**2. Install Node.js** 22.19 or newer. Ubuntu's own package is too old (Ubuntu 24.04 has 18). Install it system-wide, not with nvm: governed commands cannot see your home folder, so they would not find `node` there. For Linux on Intel or AMD:
+
+```bash
+curl -fsSL https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz | sudo tar -xJ -C /usr/local --strip-components=1 --no-same-owner
+```
+
+Others: [nodejs.org/en/download](https://nodejs.org/en/download).
+
+**3. Install Pi**, in the version tbound is developed with:
 
 ```bash
 npm install -g @earendil-works/pi-coding-agent@1.4.0
@@ -171,7 +171,7 @@ If this fails with `EACCES`, Node belongs to the system: run it again with `sudo
 
 Already have Pi? Check with `pi --version`. The command above replaces your version with 1.4.0, and `pi update` would move you off it again.
 
-**3. Install tbound:**
+**4. Install tbound:**
 
 ```bash
 pi install npm:tbound
@@ -188,7 +188,7 @@ cd /opt/tbound && npm ci --omit=dev
 pi install /opt/tbound
 ```
 
-**4. Start Pi.** tbound is now loaded every time, but off until you turn it on. From then on it stays on, also after `/new`, `/reload` and when you open the session again, until `/tbound off`.
+**5. Start Pi.** tbound is now loaded every time, but off until you turn it on. From then on it stays on, also after `/new`, `/reload` and when you open the session again, until `/tbound off`.
 
 ```bash
 mkdir -p ~/tbound-test && cd ~/tbound-test && pi   # an empty test folder

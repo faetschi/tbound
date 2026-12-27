@@ -13,9 +13,10 @@ export type View = {
   items?: string[]; // one line each, cut to MAX_ITEMS until the card is expanded
   details?: string[]; // only when expanded
 };
-// Read back later from Pi's session file: what the user last chose, the copy the chat talks about, and what the model has
-// to know about it. The card itself is never sent, but its `tell` goes to the model with the next prompt.
-export type Facts = { on?: boolean; copy?: string; tell?: string };
+// Read back later from Pi's session file: what the user last chose, the copy the chat talks about, all files whose change
+// the user has discarded so far, and what the model has to know. The card itself is never sent, but its `tell` goes to the
+// model with the next prompt.
+export type Facts = { on?: boolean; copy?: string; discarded?: string[]; tell?: string };
 export type Card = { text: string; view?: View } & Facts;
 
 // tbound's own mark on every card: a shield and its name, bold, on a solid teal badge. Pi's themes use no
@@ -89,7 +90,7 @@ export function reviewedCard(applied: string[], discarded: string[], isGone: (pa
   ].join(" ");
   const tell = discarded.length ? [
     `The user looked at these changes of yours and discarded them: ${discarded.map((p) => `${visible(p)} (${isGone(p) ? "the file does not exist any more" : "it is the user's version again"})`).join(", ")}.`,
-    "The copy you work in is already changed back. This was the user's decision, not an error. Read a file again before you change it, and do not make a discarded change again unless the user asks for it.",
+    "They are already undone in the files you work on. This was the user's decision, not an error. Read a file again before you change it, and do not make a discarded change again unless the user asks for it.",
   ].join(" ") : undefined;
   return { text, tell, view: { tone: "good", title: "Review", items: [...a.map((p) => `applied ${p}`), ...d.map((p) => `discarded ${p}, your version stays`)],
     lines: tell ? ["The agent learns what you discarded with your next message"] : [] } };

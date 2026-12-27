@@ -24,7 +24,7 @@ export async function checkParents(realProject: string, key: string): Promise<vo
 // a command that still runs could put a link there in between, which copyFile would follow. Not its mode: some mounted disks
 // show the same one for every file.
 const CHANGED = "the file changed during the publish";
-async function replaceFile(from: string, to: string, entry: Extract<ManifestEntry, { kind: "file" }>): Promise<void> {
+export async function replaceFile(from: string, to: string, entry: Extract<ManifestEntry, { kind: "file" }>): Promise<void> {
   const next = `${to}.tbound-${randomBytes(4).toString("hex")}`; // same folder, so the rename is atomic
   try {
     await copyFile(from, next);
@@ -46,17 +46,18 @@ export async function applyPath(paths: SessionPaths, state: PublishState, key: s
   if (judged && !same(next, judged.entry)) throw new Error(CHANGED);
   if (next && next.kind !== "file") throw new Error("only regular files are published");
   await checkParents(paths.realProject, key);
-  state.discarded?.delete(key);
   const target = abs(paths.realProject, key);
   if (!next) {
     await unlink(target).catch((e) => { if (e.code !== "ENOENT") throw e; });
     delete state.baseline[key];
+    state.discarded?.delete(key);
     audit({ type: "publish.applied", path: key, action: "delete" });
     return;
   }
   await mkdir(dirname(target), { recursive: true });
   await replaceFile(abs(paths.workDir, key), target, next);
   state.baseline[key] = next;
+  state.discarded?.delete(key);
   audit({ type: "publish.applied", path: key, action: "write" });
 }
 
@@ -158,7 +159,7 @@ async function patchOf(paths: SessionPaths, heldBack: HeldBack[], sides: string)
 
 // meta/review/: a copy of every held-back file, all of them as one changes.patch (for `git apply`), and report.json.
 // Rewritten on each call.
-async function writeReview(paths: SessionPaths, heldBack: HeldBack[], rejected: string[]): Promise<void> {
+export async function writeReview(paths: SessionPaths, heldBack: HeldBack[], rejected: string[]): Promise<void> {
   const dir = join(paths.metaDir, "review");
   await rm(dir, { recursive: true, force: true });
   await mkdir(join(dir, "files"), { recursive: true });

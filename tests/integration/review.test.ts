@@ -273,3 +273,14 @@ it("holds back every later change to a file that the person discarded, until the
   agentWrites("hello.js", "half\nmore\n");
   expect((await s.settle()).applied).toEqual(["hello.js"]);
 });
+
+it("an apply that fails does not lift the hold on a discarded file", async () => {
+  agentWrites("run.sh", "one\n");
+  await s.discardHeldBack({ path: "run.sh", rule: "x" });
+  agentWrites("run.sh", "half\n");
+  await s.settle();
+  mkdirSync(join(project, "run.sh", "in-the-way"), { recursive: true });
+  await expect(s.applyHeldBack({ path: "run.sh", rule: "discarded-before" })).rejects.toThrow();
+  rmSync(join(project, "run.sh"), { recursive: true });
+  expect((await s.settle()).heldBack).toEqual([{ path: "run.sh", rule: "discarded-before" }]);
+});

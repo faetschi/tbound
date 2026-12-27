@@ -1,10 +1,11 @@
 // What happens to a governed session around its edges: /new, /reload, resume, Esc, /tbound off, a killed Pi.
 // The real extension with a fake Pi, loaded again for every new session as Pi does. The sandbox is replaced; the test plays the agent.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { listKept } from "../../src/core/kept.ts";
 import { leftovers, Session } from "../../src/core/session.ts";
 import tbound from "../../src/pi/extension.ts";
 
@@ -45,7 +46,7 @@ afterEach(async () => {
 });
 
 // One loaded extension in one Pi session. `branch` is what that session's file already holds.
-async function load(reason: Reason, branch: Entry[] = [], { mode = "print", active = ["bash", "read", "web"], busy = false, chat = "chat" } = {}) {
+async function load(reason: Reason, branch: Entry[] = [], { mode = "print", active = ["bash", "read", "web"], busy = false, chat = "chat", saved = true } = {}) {
   const on = new Map<string, (event: object, ctx: object) => Promise<unknown>>();
   let run: (args: string, ctx: object) => Promise<void>, complete: (prefix: string) => { value: string }[];
   let stale = false;
@@ -59,9 +60,9 @@ async function load(reason: Reason, branch: Entry[] = [], { mode = "print", acti
   } as never);
   const status: string[] = [];
   const footer: string[] = [];
-  const ui = { notify: (t: string) => status.push(t), setStatus: (_key: string, t: string) => footer.push(t), theme: { fg: (_color: string, t: string) => t } };
+  const ui = { select: async () => "Turn off without them", notify: (t: string) => status.push(t), setStatus: (_key: string, t: string) => footer.push(t), theme: { fg: (_color: string, t: string) => t } };
   let aborts = 0;
-  const ctx = { get hasUI() { return live(() => mode === "tui")(); }, mode, ui, sessionManager: { getEntries: () => branch, getBranch: () => branch, getSessionId: () => chat, getSessionFile: () => join(root, "agent", "tbound.json") }, isIdle: () => !busy, abort: () => { aborts++; busy = false; } };
+  const ctx = { get hasUI() { return live(() => mode === "tui")(); }, mode, ui, sessionManager: { getEntries: () => branch, getBranch: () => branch, getSessionId: () => chat, getSessionFile: () => join(root, "agent", saved ? "tbound.json" : "not-written-yet.jsonl") }, isIdle: () => !busy, abort: () => { aborts++; busy = false; } };
   const fire = (name: string, event = {}) => on.get(name)!(event, ctx);
   loadingFooter = footer;
   const pi = {
@@ -217,7 +218,7 @@ it.each(["after a stopped run", "during a run"])("quitting %s publishes nothing 
     const again = await load("startup", pi.branch, { mode: "tui" });
     expect(again.cards()).toContain("back in the copy, from the run you stopped: half.txt");
     const { told } = await again.prompt();
-    expect(told).toContain(`new copy of the user's project: ${copies()[0]}. The copy ${copy} is gone.`);
+    expect(told).toContain(`new copy of the user's project: ${copies()[0]}. Earlier copies are gone, also ${copy}.`);
     expect(told).toContain("not in the project yet are in the new copy too: half.txt");
     await again.shutdown("quit"); // without another run: it still waits
     expect(existsSync(join(project, "half.txt"))).toBe(false);
@@ -460,23 +461,29 @@ it("held-back changes come back for review when the user quits Pi and opens the 
   expect(again.cards().split("held back for your review")).toHaveLength(2);
 });
 
-it("a discarded file stays held back after the user quits and opens the chat again", async () => {
+it.each(["quits and opens the chat again", "turns tbound off and on"])("a discarded file stays held back after the user %s", async (how) => {
   quiet();
   const first = await load("startup", [], { mode: "tui" });
   await first.command("on");
-  const discard = vi.spyOn(Session.prototype, "settle");
-  writeFileSync(join(copies()[0]!, "Makefile"), "x");
+  const settle = vi.spyOn(Session.prototype, "settle");
   await first.settled();
-  const session = discard.mock.contexts[0] as Session;
-  discard.mockRestore();
-  await session.discardHeldBack({ path: "run.sh", rule: "x" });
+  const session = settle.mock.contexts[0] as Session;
+  settle.mockRestore();
+  await session.discardHeldBack({ path: "run.sh", rule: "x" }); // and nothing else waits
+  if (how === "quits and opens the chat again") {
+    await first.shutdown("quit");
+    expect(kept()).toEqual([]);
+  } else await first.command("off");
+  const again = how === "quits and opens the chat again" ? await load("startup", first.branch, { mode: "tui" }) : first;
+  if (again === first) await first.command("on");
   writeFileSync(join(copies()[0]!, "run.sh"), "half");
-  await first.settled();
-  await first.shutdown("quit");
-  const again = await load("startup", first.branch, { mode: "tui" });
-  await again.settled(); // the gate looks at it again
+  await again.settled();
   expect(existsSync(join(project, "run.sh"))).toBe(false);
   expect(await again.command("")).toContain("run.sh · you discarded an earlier version");
+  await again.shutdown("quit"); // now it waits itself
+  const third = await load("startup", again.branch, { mode: "tui" });
+  await third.settled();
+  expect(existsSync(join(project, "run.sh"))).toBe(false);
 });
 
 it("another chat only hears where the changes are, and another project hears nothing", async () => {
@@ -512,14 +519,17 @@ it("what no longer fits is named and stays saved, and is not tried again", async
   await first.command("on");
   mkdirSync(join(copies()[0]!, ".github"));
   writeFileSync(join(copies()[0]!, ".github", "ci.yml"), "x");
+  writeFileSync(join(copies()[0]!, "Makefile"), "x");
   await first.settled();
   await first.shutdown("quit");
   writeFileSync(join(project, ".github"), "a file now");
   const again = await load("startup", first.branch, { mode: "tui" });
   expect(again.cards()).toContain("could not put back: .github/ci.yml");
-  expect(await again.command("")).toMatch(/^tbound is on .* 0 held back/);
-  const [id] = kept();
-  expect(readFileSync(join(root, "agent", "tbound-kept", id!, "files", ".github", "ci.yml"), "utf8")).toBe("x");
+  expect(await again.command("")).toMatch(/^tbound is on .* 1 held back/);
+  const [id] = kept(), files = join(root, "agent", "tbound-kept", id!, "files");
+  expect(readFileSync(join(files, ".github", "ci.yml"), "utf8")).toBe("x");
+  expect(existsSync(join(copies()[0]!, "Makefile"))).toBe(true);
+  expect(existsSync(join(files, "Makefile"))).toBe(false); // back in the copy, so no second one stays behind
   await again.shutdown("quit");
   const third = await load("startup", again.branch, { mode: "tui" });
   expect(third.cards().split("could not put back")).toHaveLength(2);
@@ -527,11 +537,14 @@ it("what no longer fits is named and stays saved, and is not tried again", async
 
 it.each(["the user turned tbound off without them", "nobody is at the screen (a lab run)"])("keeps nothing when %s", async (why) => {
   quiet();
-  const pi = await load("startup", [], { mode: why.startsWith("the user") ? "json" : "print" });
+  const pi = await load("startup", [], { mode: why.startsWith("the user") ? "tui" : "json" });
   await pi.command("on");
   writeFileSync(join(copies()[0]!, "Makefile"), "x");
   await pi.settled();
-  if (why.startsWith("the user")) await pi.command("off");
+  if (why.startsWith("the user")) {
+    await pi.command("off");
+    expect(pi.cards()).toContain("off. 0 changes applied, 1 held back");
+  }
   await pi.shutdown("quit");
   expect(kept()).toEqual([]);
 });
@@ -568,4 +581,86 @@ it("/tbound names what a stopped run left unpublished", async () => {
   expect(await pi.command("")).toContain("not in your project yet, published after the next finished run: half.txt");
   await pi.settled();
   expect(await pi.command("")).not.toContain("half.txt");
+});
+
+it("changes stay with the last chat that Pi saved when the user quits right after /new", async () => {
+  quiet();
+  const first = await load("startup", [], { mode: "tui" });
+  await first.command("on");
+  writeFileSync(join(copies()[0]!, "Makefile"), "x");
+  await first.settled();
+  await first.shutdown("new");
+  const empty = await load("new", [], { mode: "tui", chat: "never saved", saved: false });
+  expect(await empty.command("")).toContain("1 held back");
+  await empty.shutdown("quit");
+  const again = await load("startup", first.branch, { mode: "tui" });
+  expect(await again.command("")).toContain("Makefile");
+  expect(again.cards()).toContain("still held back from before you quit Pi: Makefile");
+});
+
+it("does not send the user to a chat that cannot be opened", async () => {
+  quiet();
+  const first = await load("startup", [], { mode: "tui", chat: "never saved", saved: false });
+  await first.command("on");
+  writeFileSync(join(copies()[0]!, "Makefile"), "x");
+  await first.settled();
+  await first.shutdown("quit");
+  const other = await load("startup", [], { mode: "tui" });
+  await other.command("on");
+  expect(JSON.stringify(other.branch)).toMatch(/no chat can bring them back: Makefile\. Copies/);
+});
+
+async function quitWithMakefile() {
+  quiet();
+  writeFileSync(join(project, "Makefile"), "mine");
+  const first = await load("startup", [], { mode: "tui" });
+  await first.command("on");
+  writeFileSync(join(copies()[0]!, "Makefile"), "the agent's");
+  await first.settled();
+  await first.shutdown("quit");
+  return first;
+}
+
+it.skipIf(process.platform === "win32")("never writes through a link that the project has by now", async () => {
+  const first = await quitWithMakefile(), outside = join(root, "outside");
+  writeFileSync(outside, "do not touch");
+  rmSync(join(project, "Makefile"));
+  symlinkSync(outside, join(project, "Makefile"));
+  const again = await load("startup", first.branch, { mode: "tui" });
+  expect(readFileSync(outside, "utf8")).toBe("do not touch");
+  expect(again.cards()).toContain("could not put back: Makefile");
+});
+
+it.skipIf(process.platform === "win32")("brings back a change to a read-only file, and the copies for a review by hand", async () => {
+  const first = await quitWithMakefile();
+  chmodSync(join(project, "Makefile"), 0o444);
+  const again = await load("startup", first.branch, { mode: "tui" });
+  expect(readFileSync(join(copies()[0]!, "Makefile"), "utf8")).toBe("the agent's");
+  expect(readFileSync(join(copies()[0]!, "..", "..", "meta", "review", "changes.patch"), "utf8")).toContain("the agent's");
+  expect(await again.command("")).toContain("1 held back");
+  chmodSync(join(project, "Makefile"), 0o644);
+});
+
+it("two Pis that open the same chat: one gets the changes, the other still starts", async () => {
+  const first = await quitWithMakefile(), folder = join(root, "agent", "tbound-kept"), [id] = kept();
+  renameSync(join(folder, id!), join(folder, `${id}.${process.ppid}`)); // another Pi is putting them back
+  const second = await load("startup", first.branch, { mode: "tui" });
+  expect(await second.command("")).toMatch(/^tbound is on .* 0 held back/);
+  expect(second.footer()).toContain("tbound ● on");
+  await second.shutdown("quit");
+  renameSync(join(folder, `${id}.${process.ppid}`), join(folder, `${id}.${2 ** 30}`)); // it was killed meanwhile
+  expect(listKept(folder, project)).toHaveLength(1);
+  expect(await (await load("startup", first.branch, { mode: "tui" })).command("")).toContain("1 held back");
+  expect(kept()).toEqual([]);
+});
+
+it("says nothing about a new copy when tbound is off again before the next prompt", async () => {
+  const first = await quitWithMakefile();
+  const again = await load("startup", first.branch, { mode: "tui" });
+  await again.command("off");
+  expect((await again.prompt()).told).toBeUndefined();
+  await again.command("on"); // and later only about the copy that exists
+  const { told } = await again.prompt();
+  expect(told).toContain(copies()[0]);
+  expect(told!.split("You now work in")).toHaveLength(2);
 });

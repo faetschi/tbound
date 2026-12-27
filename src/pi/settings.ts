@@ -22,6 +22,9 @@ const askList = async (ctx: ExtensionContext, title: string, current: string[]) 
   return text === undefined ? undefined : text.split(",").map((s) => s.trim()).filter(Boolean);
 };
 
+// Before a protection gets weaker. The first answer is the safe one, because the cursor starts there.
+const confirmLoss = async (ctx: ExtensionContext, question: string) => (await ctx.ui.select(question, ["Keep it as it is", "Change it"])) === "Change it";
+
 // Pick one of a few labelled values.
 const choose = async <V extends string>(ctx: ExtensionContext, title: string, options: Record<V, string>) => {
   const picked = await ctx.ui.select(title, Object.values(options));
@@ -40,7 +43,7 @@ export const ROWS: Row[] = [
   { key: "mode", label: "Protection", show: (p) => MODE[p.mode], edit: (ctx) => choose(ctx, "Protection", MODE),
     weaker: (p) => p.mode === "check" && "Allowed commands then run directly in your project, with no sandbox and no review." },
   { key: "decider", label: "Check commands with", show: (p) => DECIDER[p.decider], edit: (ctx) => choose(ctx, "Check commands with", DECIDER),
-    weaker: (p) => p.decider === "allow-all" && "No command is then denied. The sandbox and the review stay." },
+    weaker: (p) => p.decider === "allow-all" && "No command is then denied." },
   {
     key: "network", label: "Network for commands", show: (p) => list(p.network.allowedDomains),
     edit: async (ctx, p) => {
@@ -70,7 +73,7 @@ async function editRules(ctx: ExtensionContext, read: () => { policy: Policy }, 
   for (;;) {
     const active = read().policy.rules, { addRules, removeRules } = ruleChanges(file);
     const labels = [...active.map((r) => `on   ${r.id}: ${r.reason}`), ...removeRules.filter((id) => !active.some((r) => r.id === id)).map((id) => `off  ${id}`)];
-    const pick = await ctx.ui.select("Text rules: pick one to switch it off or on", [...labels, ADD, BACK]);
+    const pick = await ctx.ui.select("Text rules: pick one to switch it off or on", [BACK, ...labels, ADD]);
     const at = labels.indexOf(pick ?? ""), rule = active[at];
     try {
       if (pick === ADD) {
@@ -79,7 +82,7 @@ async function editRules(ctx: ExtensionContext, read: () => { policy: Policy }, 
         if (command && reason) writeSetting(file, "addRules", [...addRules, ruleFor(command, reason)]);
       } else if (at < 0) return;
       else if (!rule) writeSetting(file, "removeRules", removeRules.filter((id) => `off  ${id}` !== pick));
-      else if (await ctx.ui.confirm(`Switch off the rule "${rule.id}"?`, `${rule.reason}\n\nCommands like this will no longer be denied by a rule.`)) {
+      else if (await confirmLoss(ctx, `Switch off the rule "${rule.id}"? Commands like this are then no longer denied by a rule: ${rule.reason}`)) {
         if (addRules.some((r) => r.id === rule.id)) writeSetting(file, "addRules", addRules.filter((r) => r.id !== rule.id));
         else writeSetting(file, "removeRules", [...removeRules, rule.id]);
       }
@@ -128,9 +131,8 @@ export async function editSettings(ctx: ExtensionContext, opts: {
     }
     const value = await row.edit(ctx, policy);
     if (value === undefined) continue;
-    const loss = ROWS.find((r) => r.key === row.key)?.weaker?.({ ...policy, [row.key]: value });
-    // The first answer is the safe one, because the cursor starts there.
-    if (loss && (await ctx.ui.select(`${row.label}: ${loss}`, ["Keep it as it is", "Change it"])) !== "Change it") continue;
+    const loss = "weaker" in row && row.weaker?.({ ...policy, [row.key]: value });
+    if (loss && !(await confirmLoss(ctx, `${row.label}: ${loss}`))) continue;
     try {
       writeSetting(userFile, row.key, value);
     } catch (err) {

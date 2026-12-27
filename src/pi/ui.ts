@@ -21,19 +21,20 @@ const SUBCOMMANDS = [
 ];
 
 // The last card that recorded this, on any branch of the chat.
-const lastCard = <K extends "on" | "copy">(ctx: ExtensionContext, key: K): Card[K] =>
+const lastCard = <K extends "on" | "copy" | "discarded">(ctx: ExtensionContext, key: K): Card[K] =>
   ctx.sessionManager.getEntries().flatMap((e) => (e.type === "custom" && e.customType === "tbound-card" ? [(e.data as Card)[key]] : [])).findLast((v) => v !== undefined);
 export const wasOn = (ctx: ExtensionContext): boolean => lastCard(ctx, "on") ?? false; // did the user leave tbound on in this session?
 export const lastCopy = (ctx: ExtensionContext): string | undefined => lastCard(ctx, "copy");
 
 // What the model of this chat has not been told yet, as a message for the next prompt. Read from the chat itself, so it
 // also survives /reload and quitting Pi. A message on another branch of the chat does not count: this model never saw it.
+// copy: where the model works now. News about any other copy is out of date.
 const TOLD = "tbound-told";
-export function untold(ctx: ExtensionContext) {
+export function untold(ctx: ExtensionContext, copy: string | undefined) {
   const told = new Set(ctx.sessionManager.getBranch().flatMap((e) => (e.type === "custom_message" && e.customType === TOLD ? (e.details as { cards: string[] }).cards : [])));
   const news = ctx.sessionManager.getEntries().flatMap((e) => {
-    const tell = e.type === "custom" && e.customType === "tbound-card" ? (e.data as Card).tell : undefined;
-    return tell && !told.has(e.id) ? [{ id: e.id, tell }] : [];
+    const c = e.type === "custom" && e.customType === "tbound-card" ? (e.data as Card) : undefined;
+    return c?.tell && !told.has(e.id) && (!c.copy || c.copy === copy) ? [{ id: e.id, tell: c.tell }] : [];
   });
   return news.length ? { customType: TOLD, content: news.map((n) => n.tell).join("\n\n"), display: false, details: { cards: news.map((n) => n.id) } } : undefined;
 }
@@ -83,21 +84,30 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     if (ctx.hasUI) ctx.ui.notify(`tbound could not start: ${reason}`, "error");
   }
 
-  const keepFor = (ctx: ExtensionContext): KeepFor => ({ folder: keptFolder(), chat: ctx.sessionManager.getSessionId() });
+  // Pi writes a chat to disk only after the first answer, so after /new there may be none to open again.
+  const savedChat = (ctx: ExtensionContext): string | undefined => {
+    const file = ctx.sessionManager.getSessionFile();
+    return file && existsSync(file) ? ctx.sessionManager.getSessionId() : undefined;
+  };
+  // Before the user goes to another chat with this copy.
+  function leave(ctx: ExtensionContext): void {
+    if (governor.state.kind === "on") governor.state.session.chat = savedChat(ctx) ?? governor.state.session.chat;
+  }
 
   // This chat now works in another copy than the one its messages talk about.
   function movedTell(s: Session, before: string | undefined, back: string[]): string | undefined {
     if (!before || before === s.paths.workDir) return undefined;
-    return [`You now work in a new copy of the user's project: ${s.paths.workDir}. The copy ${before} is gone.`,
+    return [`You now work in a new copy of the user's project: ${s.paths.workDir}. Earlier copies are gone, also ${before}.`,
       ...(back.length ? [`Changes of yours that were not in the project yet are in the new copy too: ${back.map(visible).join(", ")}.`] : []),
       "Other files are as they are in the user's project now, so they can differ from what you remember. Read a file again before you change it."].join(" ");
   }
 
   // Puts back what waited when the user quit this chat. Returns the names, and what the user has to know.
   async function comeBack(ctx: ExtensionContext, s: Session): Promise<{ back: string[]; cards: (() => void)[] }> {
-    const { folder, chat } = keepFor(ctx), back: string[] = [], cards: (() => void)[] = [];
-    for (const kept of listKept(folder, s.paths.realProject).filter((k) => k.chat === chat)) {
-      const { heldBack, open, left } = await s.restore(kept);
+    const back: string[] = [], cards: (() => void)[] = [];
+    s.rememberDiscarded(lastCard(ctx, "discarded") ?? []);
+    for (const kept of listKept(keptFolder(), s.paths.realProject).filter((k) => k.chat === ctx.sessionManager.getSessionId())) {
+      const { heldBack, open, left } = await s.restore(kept).catch(() => ({ heldBack: [], open: [], left: kept.changes.map((c) => c.path) }));
       back.push(...heldBack, ...open);
       if (heldBack.length) cards.push(() => card(`still held back from before you quit Pi: ${heldBack.map(visible).join(", ")}. See /tbound review`,
         { tone: "wait", title: `Still held back from before you quit Pi: ${count(heldBack.length, "file")}`, items: heldBack.map(visible), lines: ["/tbound review shows each change and lets you apply or discard it"] }));
@@ -109,7 +119,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     return { back, cards };
   }
   const waitingElsewhere = (k: Kept) =>
-    `Not in your project, ${k.chat ? "from another chat" : "could not be put back"}: ${some(k.changes.map((c) => c.path))}.${k.chat ? " Open that chat again to decide on them." : ""} Copies, delete them when you do not need them: ${visible(k.dir)}`;
+    `Not in your project, ${k.chat ? "from another chat" : "and no chat can bring them back"}: ${some(k.changes.map((c) => c.path))}.${k.chat ? " Open that chat again to decide on them." : ""} Copies, delete them when you do not need them: ${visible(k.dir)}`;
 
   async function turnOn(ctx: ExtensionContext, start = governor.start): Promise<void> {
     const before = lastCopy(ctx);
@@ -128,7 +138,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
           ...(gitOutside(st.session.paths.realProject) ? ["Git will not work for the agent: the repository's .git folder is outside this folder. Start Pi in the main folder of the repository."] : []),
           ...listKept(keptFolder(), st.session.paths.realProject).map(waitingElsewhere),
           ...leftovers(st.session.policy.sessionRoot, st.session.paths.realProject).map((dir) => `Left from an earlier Pi, may hold unpublished changes. Delete it when you do not need it: ${visible(dir)}`)] },
-        { on: true, copy: st.session.paths.workDir, tell: movedTell(st.session, before, back) });
+        { on: true, copy: st.session.paths.workDir, discarded: st.session.discarded, tell: movedTell(st.session, before, back) });
       for (const showCard of cards) showCard();
     } else if (st.kind === "failed") failedCard(ctx, st.reason);
     refresh(ctx);
@@ -154,7 +164,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
   // One review from start to end, with one card that says what the person decided.
   async function review(ctx: ExtensionContext, s: Session): Promise<void> {
     const { applied, discarded } = await reviewHeldBack(ctx, s, () => refresh(ctx));
-    if (applied.length || discarded.length) show(reviewedCard(applied, discarded, (p) => !existsSync(join(s.paths.realProject, p))));
+    if (applied.length || discarded.length) show({ ...reviewedCard(applied, discarded, (p) => !existsSync(join(s.paths.realProject, p))), discarded: s.discarded });
     refresh(ctx);
   }
 
@@ -190,7 +200,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
       if (!wasOn(ctx)) card("still on.", { tone: "good", title: "Still on, check only" }, { on: true });
     } else if (st.kind === "on") {
       const before = lastCopy(ctx), copy = st.session.paths.workDir, { back, cards } = await comeBack(ctx, st.session);
-      if (!wasOn(ctx) || before !== copy) card("still on.", { tone: "good", title: "Still on: the same copy, held-back changes are kept" }, { on: true, copy, tell: movedTell(st.session, before, back) });
+      if (!wasOn(ctx) || before !== copy) card("still on.", { tone: "good", title: "Still on: the same copy, held-back changes are kept" }, { on: true, copy, discarded: st.session.discarded, tell: movedTell(st.session, before, back) });
       for (const showCard of cards) showCard();
     }
     refresh(ctx);
@@ -207,7 +217,7 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     card(`off. ${s.stats.applied} changes applied, ${held} held back. Log and held-back files: ${s.paths.metaDir}${dropped.map((l) => `\n${l}`).join("")}`, {
       tone: held ? "wait" : "good", title: `Off, plain Pi again · ${count(s.stats.applied, "change")} published${held ? `, ${held} not applied` : ""}`,
       items: s.report.heldBack.map((h) => `not applied: ${visible(h.path)}`), lines: [...dropped, `${held ? "Log and copies of these files" : "Log"}: ${s.paths.metaDir}`],
-    }, { on });
+    }, { on, discarded: s.discarded });
   }
 
   async function turnOff(ctx: ExtensionContext, on?: boolean, quit?: { keep?: KeepFor }): Promise<void> {
@@ -224,15 +234,15 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     const st = governor.state;
     if (st.kind !== "on" && st.kind !== "stopping") return;
     const s = st.session, atScreen = ctx.mode === "tui"; // a lab run that hits its time limit is still published, and nobody comes back to it
+    const chat = savedChat(ctx) ?? s.chat;
     if (st.kind === "stopping") await st.done; // Pi would end in the middle of the last publish
-    else await turnOff(ctx, undefined, { keep: atScreen ? keepFor(ctx) : undefined });
+    else await turnOff(ctx, undefined, { keep: atScreen ? { folder: keptFolder(), chat: chat ?? "" } : undefined });
     const held = s.report.heldBack, stopped = s.kept?.changes.filter((c) => !c.rule).map((c) => c.path) ?? [];
-    const chat = ctx.sessionManager.getSessionFile(); // no file: a chat that Pi does not save
     const lines = [
       ...(stopped.length ? [`tbound: not in your project, from the run you stopped: ${stopped.map(visible).join(", ")}`] : []),
       ...(s.failure ? [`tbound: the last publish failed: ${visible(s.failure)}. Changes may be missing in your project.`, `The copy is kept: ${s.paths.workDir}`] : []),
       ...(held.length ? [`tbound: ${count(held.length, "held-back change")} not applied: ${held.map((h) => visible(h.path)).join(", ")}`] : []),
-      ...(s.kept && chat && existsSync(chat) ? ["They come back when you open this chat again (option -c)."] : []),
+      ...(s.kept && chat ? ["They come back when you open this chat again (option -c)."] : []),
       ...(s.kept ? [`Copies: ${s.kept.dir}`] : held.length ? [`Copies: ${s.paths.metaDir}/review`] : []),
     ];
     if (atScreen && lines.length) process.once("exit", () => process.stderr.write(`${lines.join("\n")}\n`));
@@ -282,5 +292,5 @@ export function setupUi(pi: ExtensionAPI, governor: Governor) {
     },
   });
 
-  return { refresh, show, card, publish, quit, stillOn, turnOn };
+  return { refresh, show, card, leave, publish, quit, stillOn, turnOn };
 }

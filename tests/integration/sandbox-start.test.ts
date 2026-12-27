@@ -63,3 +63,11 @@ it("points to the README when Ubuntu blocks the sandbox, and only then", () => {
   expect(startHint("bwrap: setting up uid map: Permission denied", "0\n")).toBe("");
   expect(startHint("bwrap: Can't find source path", "1\n")).toBe("");
 });
+
+it.skipIf(process.platform === "win32").each([["my app", "my-app"], ["项目", "project"], ["-rf", "rf"], [".config", "config"], ["a[b]*", "a-b"]])("the copy of the project %s is in a folder called %s", async (name, folder) => {
+  wrapped.command = "true";
+  mkdirSync(join(root, name));
+  const s = await Session.start({ realProject: join(root, name), policy: { sessionRoot: join(root, "sessions") } });
+  expect(s.paths.workDir.endsWith(join("work", folder))).toBe(true);
+  await s.finish();
+});
