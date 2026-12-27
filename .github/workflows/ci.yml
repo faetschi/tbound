@@ -28,3 +28,12 @@ jobs:
           echo /usr/local/lib/tbound >> "$GITHUB_PATH"
       # This checkout is in the home folder, which the sandbox hides, like a tbound that Pi installed from npm or git.
       - run: node --experimental-strip-types --test --test-concurrency=1 tests/sandbox/*.ts
+  # The installer on a real Ubuntu, with its AppArmor block. It installs the tbound that is on npm, not this checkout.
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: grep -qx "PI_VERSION=$(jq -r '.devDependencies["@earendil-works/pi-coding-agent"]' package.json) .*" install.sh
+      - run: cat install.sh | bash # ends with a command in the sandbox
+      - run: cat install.sh | bash # again, as an update
+      - run: tbound --version && tbound list | grep npm:tbound
