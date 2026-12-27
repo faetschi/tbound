@@ -56,6 +56,13 @@ test("temporary files work and land in the scratch folder", async () => {
   assert.match(r.out, new RegExp(`^${session.paths.tmpDir}/`));
 });
 
+test("a write to the home folder is lost without an error, but the sandbox reports it", async () => {
+  const lost = join(homedir(), "tbound-lost.txt"), r = await run(`echo x > ${lost}`);
+  assert.equal(r.exitCode, 0, r.out);
+  assert.deepEqual(r.violations, [`deny openat ${lost}`]); // the hint for the model is made from this
+  assert.equal(existsSync(lost), false);
+});
+
 test("cannot read the real home folder", async () => {
   const r = await run(`cat ${homeSecret}`);
   assert.notEqual(r.exitCode, 0);

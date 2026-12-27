@@ -23,10 +23,11 @@ async function start() {
   };
   vi.stubEnv("PI_CODING_AGENT_DIR", join(root, "agent")); // not the author's own settings
   const governor = createGovernor(pi, project), denied: string[] = [];
-  registerGovernedTools(pi, project, governor, (_command, d) => denied.push(d.ruleId));
+  let refreshed = 0;
+  registerGovernedTools(pi, project, governor, (_command, d) => denied.push(d.ruleId), () => { refreshed++; });
   await governor.start();
   const audit = () => readFileSync(join(root, "sessions", readdirSync(join(root, "sessions"))[0]!, "meta", "audit.jsonl"), "utf8");
-  return { governor, denied, audit, active: () => active, call: (toolName: string, input = {}) => handlers.tool_call!({ toolName, input }), bang: (command: string) => handlers.user_bash!({ command }) };
+  return { governor, denied, refreshed: () => refreshed, audit, active: () => active, call: (toolName: string, input = {}) => handlers.tool_call!({ toolName, input }), bang: (command: string) => handlers.user_bash!({ command }) };
 }
 
 it("check mode leaves only bash active, blocks a denied command and lets the rest run in Pi's own bash", async () => {
@@ -37,6 +38,7 @@ it("check mode leaves only bash active, blocks a denied command and lets the res
   expect(await t.call("bash", { command: "curl x" })).toMatchObject({ block: true, reason: "tbound denied this command. network tools are blocked: there is no network in this session" });
   expect(await t.bang("ls")).toBeUndefined();
   expect(await t.bang("curl x")).toMatchObject({ result: { exitCode: 126 } });
+  expect(t.refreshed()).toBe(2); // the footer counts both at once
   expect(t.denied).toEqual(["network-tool", "network-tool"]);
 });
 
@@ -64,7 +66,7 @@ async function launch(flag?: string, userSettings?: string) {
     appendEntry: (_type: string, data: { text: string }) => cards.push(data.text), on: (name: string, f: any) => { handlers[name] = f; },
   };
   tbound(pi);
-  await handlers.session_start!({}, { hasUI: false, sessionManager: { getEntries: () => [] } });
+  await handlers.session_start!({}, { hasUI: false, sessionManager: { getEntries: () => [], getBranch: () => [], getSessionId: () => "chat", getSessionFile: () => undefined } });
   return { cards: cards.join("\n"), bash: () => handlers.tool_call!({ toolName: "bash", input: { command: "ls" } }) };
 }
 

@@ -10,7 +10,8 @@ import type { HeldBack } from "../core/types.ts";
 import { BADGE, count, explain, shortReason, visible } from "./cards.ts";
 
 const MAX_LIST = 6; // rows of the file list
-const MIN_DIFF = 5; // rows of the diff, also in a very small terminal
+const MIN_DIFF = 5; // rows of the diff
+const SMALL = 30; // below this many rows the screen shows only the selected file and no empty lines, so the diff gets the room
 const QUIET_MS = 800; // longer than the wait before a held key repeats
 const MAX_DIFF_LINES = 5000; // shortcut: a longer diff is cut and says so, page through the file itself when that is too short
 
@@ -140,29 +141,33 @@ export function reviewScreen(tui: Pick<TUI, "requestRender" | "terminal">, t: Th
       const wrap = (line: string) => wrapTextWithAnsi(line, Math.max(10, width - 2)).map((l) => ` ${l}`); // a cut line could lose the question
       const border = t.fg("borderMuted", "─".repeat(width));
       const keys = (pairs: [string, string][]) => pairs.map(([k, what]) => `${t.fg("accent", k)} ${t.fg("muted", what)}`).join("   ");
-      const head = [border, `${BADGE} ${t.bold(`Review · ${count(held.length, "change")} held back, not in your project yet`)}`, ""];
+      const small = tui.terminal.rows < SMALL, gap = small ? [] : [""];
+      const title = small && held.length > 1 ? `Review · change ${index + 1} of ${held.length} held back` : `Review · ${count(held.length, "change")} held back, not in your project yet`;
+      const head = [border, `${BADGE} ${t.bold(title)}`, ...gap];
       if (!item) return [...head, t.fg("muted", " Nothing is left to review."), "", ` ${keys([["esc", "close"]])}`, border].map(fit);
 
-      const first = Math.max(0, Math.min(index - Math.floor(MAX_LIST / 2), held.length - MAX_LIST)), listed = held.slice(first, first + MAX_LIST);
-      const nameWidth = Math.min(Math.floor(width * 0.6), Math.max(...listed.map((h) => visible(h.path).length)));
-      for (const h of listed) {
-        const name = truncateToWidth(visible(h.path), nameWidth, "…", true), why = t.fg("dim", `  ${visible(shortReason(h.rule))}`);
-        head.push((h === item ? t.fg("accent", ` → ${name}`) : `   ${name}`) + why);
+      if (!small) {
+        const first = Math.max(0, Math.min(index - Math.floor(MAX_LIST / 2), held.length - MAX_LIST)), listed = held.slice(first, first + MAX_LIST);
+        const nameWidth = Math.min(Math.floor(width * 0.6), Math.max(...listed.map((h) => visible(h.path).length)));
+        for (const h of listed) {
+          const name = truncateToWidth(visible(h.path), nameWidth, "…", true), why = t.fg("dim", `  ${visible(shortReason(h.rule))}`);
+          head.push((h === item ? t.fg("accent", ` → ${name}`) : `   ${name}`) + why);
+        }
+        if (held.length > MAX_LIST) head.push(t.fg("dim", `   ${index + 1} of ${held.length}`));
       }
-      if (held.length > MAX_LIST) head.push(t.fg("dim", `   ${index + 1} of ${held.length}`));
 
       const snap = snaps.get(item.path);
       if (snap && (cache?.snap !== snap || cache.width !== width)) cache = { snap, width, made: diffRows(snap, t, width) };
       const { rows, added, removed, cut } = snap && cache ? cache.made : { rows: [t.fg("dim", " loading the change…")], added: 0, removed: 0, cut: 0 };
       head.push(
-        "", ...wrap(t.bold(visible(item.path)) + t.fg("muted", snap ? `  ${snap.facts}  ` : "  ") + (added ? t.fg("toolDiffAdded", `+${added} `) : "") + (removed ? t.fg("toolDiffRemoved", `−${removed}`) : "")),
-        ...wrap(t.fg("warning", `Why: ${visible(explain(item.rule))}`)), "",
+        ...gap, ...wrap(t.bold(visible(item.path)) + t.fg("muted", snap ? `  ${snap.facts}  ` : "  ") + (added ? t.fg("toolDiffAdded", `+${added} `) : "") + (removed ? t.fg("toolDiffRemoved", `−${removed}`) : "")),
+        ...wrap(t.fg("warning", `Why: ${visible(explain(item.rule))}`)), ...gap,
       );
       const foot = [
-        "", ...wrap(notice),
-        ` ${keys([["a", "apply"], ["d", "discard"], ["↑↓", "file"], ["space/b", "scroll"], ["esc", "decide later"]])}`, border,
+        ...gap, ...(notice || !small ? wrap(notice) : []),
+        ...wrap(keys([["a", "apply"], ["d", "discard"], ["↑↓", "file"], ["space/b", "scroll"], ["esc", "decide later"]])), border,
       ];
-      page = Math.max(MIN_DIFF, tui.terminal.rows - 5 - head.length - foot.length); // 5: Pi's own footer and one line of chat
+      page = Math.max(small ? 3 : MIN_DIFF, tui.terminal.rows - (small ? 6 : 5) - head.length - foot.length); // 5: Pi's own footer and one line of chat. 6: and the line that counts the rows
       top = Math.max(0, Math.min(top, rows.length - page));
       const below = rows.length - top - page;
       if (snap && below <= 0 && !cut && !snap.error) seenToEnd.add(item.path);

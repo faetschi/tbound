@@ -10,7 +10,7 @@ import type { AuditSink, Change, HeldBack, ManifestEntry, Policy, PublishReport,
 const abs = (root: string, key: string) => join(root, ...key.split("/"));
 
 // Every existing parent in the real project must be a real folder, never a symlink.
-async function checkParents(realProject: string, key: string): Promise<void> {
+export async function checkParents(realProject: string, key: string): Promise<void> {
   const parts = key.split("/").slice(0, -1);
   for (let i = 1; i <= parts.length; i++) {
     const p = abs(realProject, parts.slice(0, i).join("/"));
@@ -24,7 +24,7 @@ async function checkParents(realProject: string, key: string): Promise<void> {
 // a command that still runs could put a link there in between, which copyFile would follow. Not its mode: some mounted disks
 // show the same one for every file.
 const CHANGED = "the file changed during the publish";
-async function replaceFile(from: string, to: string, entry: Extract<ManifestEntry, { kind: "file" }>): Promise<void> {
+export async function replaceFile(from: string, to: string, entry: Extract<ManifestEntry, { kind: "file" }>): Promise<void> {
   const next = `${to}.tbound-${randomBytes(4).toString("hex")}`; // same folder, so the rename is atomic
   try {
     await copyFile(from, next);
@@ -50,12 +50,14 @@ export async function applyPath(paths: SessionPaths, state: PublishState, key: s
   if (!next) {
     await unlink(target).catch((e) => { if (e.code !== "ENOENT") throw e; });
     delete state.baseline[key];
+    state.discarded?.delete(key);
     audit({ type: "publish.applied", path: key, action: "delete" });
     return;
   }
   await mkdir(dirname(target), { recursive: true });
   await replaceFile(abs(paths.workDir, key), target, next);
   state.baseline[key] = next;
+  state.discarded?.delete(key);
   audit({ type: "publish.applied", path: key, action: "write" });
 }
 
@@ -75,6 +77,7 @@ export async function discardPath(paths: SessionPaths, state: PublishState, key:
     await replaceFile(abs(paths.realProject, key), target, real);
     state.baseline[key] = real;
   }
+  (state.discarded ??= new Set()).add(key);
   audit({ type: "publish.discarded", path: key });
 }
 
@@ -114,7 +117,9 @@ export async function publish(paths: SessionPaths, policy: Policy, state: Publis
   const report: PublishReport = { applied: [], heldBack: [], rejected: [] };
   const toApply: Change[] = [];
   for (const change of changes) {
-    const verdict = classifyChange(change, policy, await entryAt(abs(paths.realProject, change.path)));
+    let verdict = classifyChange(change, policy, await entryAt(abs(paths.realProject, change.path)));
+    // The person said no to this file. A new version may be half of the old one, or the same without what made it risky.
+    if (verdict.kind === "apply" && state.discarded?.has(change.path)) verdict = { kind: "setAside", rule: "discarded-before" };
     audit({ type: "publish.classified", path: change.path, changeKind: change.kind, verdict });
     if (verdict.kind === "apply") toApply.push(change);
     else if (verdict.kind === "reject") report.rejected.push(change.path);
@@ -154,7 +159,7 @@ async function patchOf(paths: SessionPaths, heldBack: HeldBack[], sides: string)
 
 // meta/review/: a copy of every held-back file, all of them as one changes.patch (for `git apply`), and report.json.
 // Rewritten on each call.
-async function writeReview(paths: SessionPaths, heldBack: HeldBack[], rejected: string[]): Promise<void> {
+export async function writeReview(paths: SessionPaths, heldBack: HeldBack[], rejected: string[]): Promise<void> {
   const dir = join(paths.metaDir, "review");
   await rm(dir, { recursive: true, force: true });
   await mkdir(join(dir, "files"), { recursive: true });

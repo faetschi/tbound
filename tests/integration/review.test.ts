@@ -208,9 +208,9 @@ async function turnOff(answers: (string | undefined)[], mode = "tui") {
     select: async (_title: string, o: string[]) => { options.push(o); return answers.shift(); },
     custom: async () => { cards.push("(review screen)"); return { applied: [], discarded: [] }; },
   };
-  const ctx = { mode, hasUI: mode !== "print", ui, sessionManager: { getEntries: () => [] }, isIdle: () => true, abort() {} };
+  const ctx = { mode, hasUI: mode !== "print", ui, sessionManager: { getEntries: () => [], getBranch: () => [], getSessionId: () => "chat", getSessionFile: () => undefined }, isIdle: () => true, abort() {} };
   await on.get("session_start")!({}, ctx);
-  const copy = join(sessions, readdirSync(sessions)[0]!, "work");
+  const copy = join(sessions, readdirSync(sessions)[0]!, "work", "project");
   writeFileSync(join(copy, "note.txt"), "x");
   writeFileSync(join(copy, "AGENTS.md"), "x");
   await command!("off", ctx);
@@ -223,6 +223,7 @@ it("/tbound off asks about held-back changes, and says what it already published
   for (const answer of ["Stay on", undefined]) {
     rmSync(join(project, "note.txt"), { force: true });
     rmSync(join(root, "off-sessions"), { recursive: true, force: true });
+    rmSync(join(root, "agent"), { recursive: true, force: true }); // what waits from the answer before
     const r = await turnOff([answer]);
     expect(r.isOff).toBe(false);
     expect(r.cards).toContain("published to your project: note.txt");
@@ -245,4 +246,41 @@ it("/tbound off asks a client without Pi's screen too, but offers no review ther
   const print = await turnOff([], "print");
   expect(print.options).toEqual([]);
   expect(print.isOff).toBe(true);
+});
+
+it.each([[80, 24, 10], [60, 20, 5]])("fits a terminal of %i x %i, with the keys on the screen and room for the diff", async (width, rows, atLeast) => {
+  for (let i = 0; i < 18; i++) { mkdirSync(join(s.paths.workDir, `z${i}`)); agentWrites(`z${i}/AGENTS.md`, ""); }
+  mkdirSync(join(s.paths.workDir, ".github"));
+  agentWrites(".github/ci.yml", Array.from({ length: 150 }, (_, i) => `step ${i} ${"x".repeat(40)}`).join("\n"));
+  const r = await open(rows, width);
+  const lines = r.screen().split("\n");
+  expect(lines.length).toBeLessThanOrEqual(rows - 5); // Pi's own footer and one line of chat
+  expect(r.screen()).toMatch(/a apply[^]*d discard[^]*esc[^]*decide[^]*later/);
+  expect(r.screen()).toContain("Review · change 1 of");
+  expect(lines.filter((l) => l.includes("+ step")).length).toBeGreaterThanOrEqual(atLeast);
+});
+
+it("holds back every later change to a file that the person discarded, until they apply one", async () => {
+  mkdirSync(join(s.paths.workDir, ".husky"));
+  agentWrites(".husky/run.sh", "one\n");
+  agentWrites("hello.js", "one\ntwo\n");
+  await s.settle();
+  await s.discardHeldBack({ path: "hello.js", rule: "x" }); // was published, so any file will do here
+  agentWrites("hello.js", "half\n");
+  expect((await s.settle()).heldBack).toContainEqual({ path: "hello.js", rule: "discarded-before" });
+  expect(readFileSync(join(project, "hello.js"), "utf8")).toBe("one\ntwo\n");
+  await s.applyHeldBack({ path: "hello.js", rule: "discarded-before" });
+  agentWrites("hello.js", "half\nmore\n");
+  expect((await s.settle()).applied).toEqual(["hello.js"]);
+});
+
+it("an apply that fails does not lift the hold on a discarded file", async () => {
+  agentWrites("run.sh", "one\n");
+  await s.discardHeldBack({ path: "run.sh", rule: "x" });
+  agentWrites("run.sh", "half\n");
+  await s.settle();
+  mkdirSync(join(project, "run.sh", "in-the-way"), { recursive: true });
+  await expect(s.applyHeldBack({ path: "run.sh", rule: "discarded-before" })).rejects.toThrow();
+  rmSync(join(project, "run.sh"), { recursive: true });
+  expect((await s.settle()).heldBack).toEqual([{ path: "run.sh", rule: "discarded-before" }]);
 });

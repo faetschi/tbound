@@ -27,9 +27,9 @@ it("a long list is cut until the card is expanded", () => {
 const evil = "a\x1b[2Jb";
 it.each([
   ["held back", heldBackCard([{ path: evil, rule: "outside-scope" }])], ["published", publishedCard([evil], () => false)],
-  ["reviewed", reviewedCard([evil], [evil])], ["denied", deniedCard(evil, denial)],
+  ["reviewed", reviewedCard([evil], [evil], () => true)], ["denied", deniedCard(evil, denial)],
 ])("a name or command from the agent cannot send control codes to the terminal: %s", (_name, card) => {
-  expect(card.text + draw(card, true)).not.toContain("\x1b[2J");
+  expect(card.text + draw(card, true) + (card.tell ?? "")).not.toContain("\x1b[2J");
   expect(card.text).toContain("a␛[2Jb");
 });
 

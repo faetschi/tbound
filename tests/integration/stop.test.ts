@@ -97,10 +97,13 @@ it("does not hang on a program that survives the kill", async () => {
   expect((await finished).applied).toEqual(["a.txt"]);
 });
 
-it("unpublished stops the commands before it looks", async () => {
+it("quitting during a run stops the commands before it looks at what to keep", async () => {
   const command = session.exec("forever").catch(() => {});
   await started();
-  expect(await session.unpublished()).toEqual(["last.txt"]);
+  session.openRun = true;
+  await session.finish({ folder: join(root, "kept"), chat: "c" });
+  expect(session.kept!.changes.map((c) => c.path)).toEqual(["last.txt"]);
+  expect(existsSync(join(project, "last.txt"))).toBe(false);
   await command;
 });
 

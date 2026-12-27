@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { loadPolicy } from "../core/config.ts";
 import { Session } from "../core/session.ts";
-import type { Policy, PublishReport } from "../core/types.ts";
+import type { KeepFor, Policy, PublishReport } from "../core/types.ts";
 
 export type TboundState =
   | { kind: "off" }
@@ -31,6 +31,10 @@ export const configFiles = (pi: ExtensionAPI): string[] => {
   const presets = typeof extra === "string" ? extra.split(",").map((p) => p.trim()).filter(Boolean) : [];
   return [join(getAgentDir(), "tbound.json"), ...presets];
 };
+
+// Changes that still wait when the user quits Pi. Not in the temp folder, which a restart of the machine (or the end of a
+// container) empties, and in the home folder, so that commands cannot read it.
+export const keptFolder = () => join(getAgentDir(), "tbound-kept");
 
 // The file Pi reports as the source of every tool tbound registers.
 const SELF = realpathSync(fileURLToPath(new URL("./extension.ts", import.meta.url)));
@@ -128,18 +132,18 @@ export function createGovernor(pi: ExtensionAPI, realProject: string) {
 
   // Final publish, then Pi's own tools again. Idempotent: stopping twice is a no-op.
   // The state is "off" only after the publish. Before that, a tool call would run as plain Pi while the copy is
-  // compared. `quitting`: Pi ends, so the tools refuse until it is gone.
-  async function stop(quitting = false): Promise<PublishReport | undefined> {
+  // compared. `quit`: Pi ends, so the tools refuse until it is gone, and `keep` says for which chat to save what still waits.
+  async function stop(quit?: { keep?: KeepFor }): Promise<PublishReport | undefined> {
     const was = state;
     if (was.kind === "stopping") return was.done; // a quit must not end Pi before that publish is done
     if (was.kind !== "on") {
       state = { kind: "off" };
       return undefined;
     }
-    const { session } = was, done = session.finish().catch(() => session.report);
+    const { session } = was, done = session.finish(quit?.keep).catch(() => session.report);
     state = { kind: "stopping", session, done };
     pi.setActiveTools(was.toolsBefore); // the tool_call hook refuses every tool until the state is "off"
-    return quitting ? done : finishStop();
+    return quit ? done : finishStop();
   }
 
   // Also called by the instance that took over while tbound was turning off. The replaced one stays "stopping".

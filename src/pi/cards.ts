@@ -1,4 +1,4 @@
-// How tbound's messages look in the chat. Display only: a card is never sent to the model.
+// How tbound's messages look in the chat. Display only: the model sees nothing of it but a card's `tell`.
 // `text` is the whole message in one plain line, kept in Pi's session file. `view` is how the screen shows it.
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { keyText } from "@earendil-works/pi-coding-agent";
@@ -13,8 +13,11 @@ export type View = {
   items?: string[]; // one line each, cut to MAX_ITEMS until the card is expanded
   details?: string[]; // only when expanded
 };
-// on and copy are read back later from Pi's session file: what the user last chose, and the copy the chat talks about.
-export type Card = { text: string; view?: View; on?: boolean; copy?: string };
+// Read back later from Pi's session file: what the user last chose, the copy the chat talks about, all files whose change
+// the user has discarded so far, and what the model has to know. The card itself is never sent, but its `tell` goes to the
+// model with the next prompt.
+export type Facts = { on?: boolean; copy?: string; discarded?: string[]; tell?: string };
+export type Card = { text: string; view?: View } & Facts;
 
 // tbound's own mark on every card: a shield and its name, bold, on a solid teal badge. Pi's themes use no
 // background colour like it, so tbound's messages stand out from the chat at a glance.
@@ -38,6 +41,7 @@ export const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : 
 // Gate rule -> a few words for a list, and why a person should look at it.
 const REASONS: Record<string, [short: string, why: string]> = {
   "changed-on-both-sides": ["you changed it too", "you changed this file too, so tbound will not overwrite your version"],
+  "discarded-before": ["you discarded an earlier version", "you discarded an earlier change to this file, so tbound shows you every new one"],
   "outside-scope": ["outside the allowed folders", "outside the folders tbound publishes on its own"],
   "risky: new executable": ["new executable", "the agent made this file executable"],
   "risky: deletion": ["deletion", "deleting this file needs your approval"],
@@ -62,7 +66,7 @@ export function deniedCard(command: string, d: Denial): Card {
 export function publishedCard(applied: string[], isDeleted: (path: string) => boolean, someHeldBack = false): Card {
   const names = applied.map((p) => visible(p) + (isDeleted(p) ? " (deleted)" : ""));
   return { text: `published to your project: ${names.join(", ")}`, view: { tone: "good", title: `Published to your project: ${count(applied.length, "file")}`, items: names,
-    lines: someHeldBack ? ["They may not work until you apply what is held back: /tbound review"] : [] } };
+    lines: someHeldBack ? ["If something does not work, it may need a change that is still held back: /tbound review"] : [] } };
 }
 
 export function heldBackCard(held: HeldBack[]): Card {
@@ -77,13 +81,19 @@ export function heldBackCard(held: HeldBack[]): Card {
   };
 }
 
-export function reviewedCard(applied: string[], discarded: string[]): Card {
+// isGone: the project has no such file, so the agent's copy has none any more either.
+export function reviewedCard(applied: string[], discarded: string[], isGone: (path: string) => boolean): Card {
   const a = applied.map(visible), d = discarded.map(visible);
   const text = [
     ...(a.length ? [`applied ${a.join(", ")} to your project after review.`] : []),
     ...(d.length ? [`discarded the agent's change to ${d.join(", ")}. Your version stays.`] : []),
   ].join(" ");
-  return { text, view: { tone: "good", title: "Review", items: [...a.map((p) => `applied ${p}`), ...d.map((p) => `discarded ${p}, your version stays`)] } };
+  const tell = discarded.length ? [
+    `The user looked at these changes of yours and discarded them: ${discarded.map((p) => `${visible(p)} (${isGone(p) ? "the file does not exist any more" : "it is the user's version again"})`).join(", ")}.`,
+    "They are already undone in the files you work on. This was the user's decision, not an error. Read a file again before you change it, and do not make a discarded change again unless the user asks for it.",
+  ].join(" ") : undefined;
+  return { text, tell, view: { tone: "good", title: "Review", items: [...a.map((p) => `applied ${p}`), ...d.map((p) => `discarded ${p}, your version stays`)],
+    lines: tell ? ["The agent learns what you discarded with your next message"] : [] } };
 }
 
 export function renderCard(card: Card | undefined, expanded: boolean, t: Theme): Text {

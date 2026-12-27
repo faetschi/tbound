@@ -6,20 +6,22 @@
 //   session.toWork()       map a path the model used to its place in the copy (for file tools)
 //   session.settle()       publish allowed changes, report held-back ones. Safe to repeat, one after the other.
 //   session.applyHeldBack() / discardHeldBack() / diffHeldBack() / changedByUser()   a person reviews one held-back change
+//   session.restore()      put changes back that an earlier session of the same chat kept when Pi quit
 //   session.finish()       stop running commands, settle once more, release the sandbox, delete the copy (not when the publish failed)
 import { existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, writeFileSync, writeSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { copyProject, gitRefs, newEmptyFolders } from "./copy.ts";
-import { applyPath, changedByUser, changesOf, diffPath, discardPath, publish } from "./publish.ts";
+import { applyPath, changedByUser, changesOf, diffPath, discardPath, publish, writeReview } from "./publish.ts";
+import { type Kept, restoreKept, saveKept } from "./kept.ts";
 import { initSandbox, resetSandbox, runSandboxed } from "./sandbox.ts";
 import { question, usesClassifier } from "./classifier.ts";
 import { checkPolicy } from "./config.ts";
 import { deciderFor } from "./deciders.ts";
 import { DEFAULT_POLICY } from "./defaults.ts";
-import type { AuditSink, Decider, Decision, Dropped, ExecOptions, ExecResult, HeldBack, Policy, PublishReport, PublishState, SessionPaths } from "./types.ts";
+import type { AuditSink, Decider, Decision, Dropped, ExecOptions, ExecResult, HeldBack, KeepFor, Policy, PublishReport, PublishState, SessionPaths } from "./types.ts";
 
 export type SessionOptions = {
   realProject: string;
@@ -48,14 +50,16 @@ const startOf = (pid: string): string => {
   try { return readFileSync(`/proc/${pid}/stat`, "utf8").split(")").at(-1)!.split(" ")[20]!; } catch { return ""; }
 };
 
-// Copies that a Pi left behind, because it was killed or the user quit after a stopped run. They may hold changes that
-// were not published, so they are only reported, never deleted.
-export function leftovers(sessionRoot: string): string[] {
+// Copies of this project that a Pi left behind, because it was killed or its last publish failed. They may hold changes
+// that were not published, so they are only reported, never deleted.
+export function leftovers(sessionRoot: string, realProject: string): string[] {
   const root = sessionRoot || join(tmpdir(), "tbound");
   return (existsSync(root) ? readdirSync(root) : []).map((id) => join(root, id)).filter((dir) => {
     try {
       if (!existsSync(join(dir, "work"))) return false;
-      const [pid = "", started] = readFileSync(join(dir, "meta", "pid"), "utf8").split(" ");
+      const [owner = "", project] = readFileSync(join(dir, "meta", "pid"), "utf8").split("\n");
+      if (project && project !== realProject) return false;
+      const [pid = "", started] = owner.split(" ");
       if (started) return startOf(pid) !== started;
       process.kill(Number(pid), 0);
       return false;
@@ -70,6 +74,8 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 export class Session {
   readonly stats = { ran: 0, denied: 0, applied: 0 };
   failure?: string; // why the last publish of finish() failed. The copy is kept then
+  chat?: string; // set by the adapter: the last chat with this copy that can be opened again
+  kept?: Kept; // what finish() saved for the next session of this chat
   openRun = false; // set by the adapter when an agent run starts. The settle() after the run clears it, so it stays set when the user stops the run
   private lastReport: PublishReport = { applied: [], heldBack: [], rejected: [] };
   private lastDropped: Dropped[] = [];
@@ -110,7 +116,9 @@ export class Session {
       realProject,
       metaDir: join(root, "meta"),
       // Check mode has no copy: commands run in the real project with the system's temp folder.
-      workDir: full ? policy.copyDir || join(root, "work") : realProject,
+      // The folder has the project's name, because tools and models use it (npm init names the package after it). Without
+      // what a program could take for an option, a hidden folder or a glob.
+      workDir: full ? policy.copyDir || join(root, "work", basename(realProject).replace(/[^\w.-]+/g, "-").replace(/^\W+|\W+$/g, "") || "project") : realProject,
       tmpDir: full ? join(root, "tmp") : tmpdir(),
     };
     const { apiKeyEnv } = policy.classifier;
@@ -122,7 +130,7 @@ export class Session {
     const audit = openAudit(paths, policy);
     const announce = () => {
       writeFileSync(join(paths.metaDir, "policy.json"), JSON.stringify(policy, null, 2));
-      writeFileSync(join(paths.metaDir, "pid"), `${process.pid} ${startOf(String(process.pid))}`);
+      writeFileSync(join(paths.metaDir, "pid"), `${process.pid} ${startOf(String(process.pid))}\n${realProject}`);
       // The hashes say which protection ran, so they leave out what differs per project: folders and variables.
       const { copyDir: _copyDir, sessionRoot: _sessionRoot, extraEnv: _extraEnv, logToStderr: _logToStderr, ...protection } = policy;
       audit({
@@ -172,7 +180,7 @@ export class Session {
     } catch (err) {
       audit({ type: "session.aborted", reason: err instanceof Error ? err.message : String(err) });
       await resetSandbox();
-      if (ownsWorkDir) await rm(paths.workDir, { recursive: true, force: true });
+      if (ownsWorkDir) await rm(join(root, "work"), { recursive: true, force: true });
       throw err;
     }
   }
@@ -258,10 +266,8 @@ export class Session {
     return this.lastReport;
   }
 
-  // For quitting: stops the commands, then says what changed in the copy since the last settle(), without what that one
-  // already held back or dropped.
+  // What changed in the copy since the last settle(), without what that one already held back or dropped.
   async unpublished(): Promise<string[]> {
-    await this.stopCommands();
     await this.publishing;
     const known = new Set([...this.lastReport.heldBack.map((h) => h.path), ...this.lastReport.rejected]);
     return (await changesOf(this.paths, this.policy, this.publishState)).map((c) => c.path).filter((p) => !known.has(p));
@@ -302,6 +308,23 @@ export class Session {
     return changedByUser(this.paths, this.publishState, item.path);
   }
 
+  // Files whose change a person rejected. The adapter keeps the list with the chat and gives it to the next session.
+  get discarded(): string[] { return [...(this.publishState.discarded ?? [])]; }
+  rememberDiscarded(paths: string[]): void { this.publishState.discarded = new Set([...this.discarded, ...paths]); }
+
+  async restore(kept: Kept): Promise<{ heldBack: string[]; open: string[]; left: string[] }> {
+    await this.publishing;
+    const done = await restoreKept(this.paths, this.publishState, kept);
+    if (!done) return { heldBack: [], open: [], left: [] };
+    const { restored, left } = done;
+    const paths = (held: boolean) => restored.filter((c) => !!c.rule === held).map((c) => c.path);
+    this.audit({ type: "changes.restored", dir: kept.dir, paths: restored.map((c) => c.path) });
+    this.lastReport = { ...this.lastReport, heldBack: [...this.lastReport.heldBack, ...restored.flatMap(({ path, rule }) => (rule ? [{ path, rule }] : []))] };
+    if (paths(false).length) this.openRun = true; // still not published: quitting once more must not do it
+    await writeReview(this.paths, this.lastReport.heldBack, this.lastReport.rejected).catch(() => {}); // only copies for the user. The next publish writes them again
+    return { heldBack: paths(true), open: paths(false), left };
+  }
+
   private dropHeldBack(item: HeldBack): void {
     this.lastReport = { ...this.lastReport, heldBack: this.lastReport.heldBack.filter((h) => h.path !== item.path) };
   }
@@ -316,11 +339,19 @@ export class Session {
     if (this.policy.mode === "full") await resetSandbox();
   }
 
-  async finish(): Promise<PublishReport> {
+  // `keep`: the user quits Pi and may come back to this chat. Then a run that was stopped is not published, and it is saved
+  // together with what is held back.
+  async finish(keep?: KeepFor): Promise<PublishReport> {
     if (this.state === "finished") return this.lastReport;
     try {
       await this.stopCommands();
-      const report = await this.settle();
+      if (keep && this.openRun) await this.publishing;
+      else await this.settle();
+      const report = this.lastReport;
+      if (keep && this.policy.mode === "full") {
+        this.kept = await saveKept(this.paths, await changesOf(this.paths, this.policy, this.publishState), report.heldBack, keep);
+        if (this.kept) this.audit({ type: "changes.kept", dir: this.kept.dir, paths: this.kept.changes.map((c) => c.path) });
+      }
       this.audit({ type: "session.finished", applied: this.stats.applied, heldBack: report.heldBack.length, rejected: report.rejected.length, durationMs: Date.now() - this.startedAt });
       return report;
     } catch (err) {
@@ -333,7 +364,7 @@ export class Session {
         await resetSandbox();
         // meta/ stays: audit log and review/ (with a copy of every held-back file).
         await rm(this.paths.tmpDir, { recursive: true, force: true });
-        if (this.ownsWorkDir && !this.failure) await rm(this.paths.workDir, { recursive: true, force: true });
+        if (this.ownsWorkDir && !this.failure) await rm(dirname(this.paths.workDir), { recursive: true, force: true });
       }
     }
   }

@@ -56,7 +56,7 @@ send "/tbound review"; sleep 2; check "nothing is left to review" "nothing is he
 send "/tbound config"; sleep 3; show "settings menu" 14
 check "menu shows a setting with its value" "Publish changes: after every agent run"
 check "menu names the settings file" "Saved to /home/node/.pi/agent/tbound.json"
-tmux send-keys -t pi Down; sleep 0.5; tmux send-keys -t pi Enter; sleep 2; show "publish choices" 6 # row 2: Publish changes
+tmux send-keys -t pi Down; sleep 0.5; tmux send-keys -t pi Down; sleep 0.5; tmux send-keys -t pi Enter; sleep 2; show "publish choices" 6 # row 3: Publish changes
 tmux send-keys -t pi Down; sleep 0.5; tmux send-keys -t pi Enter; sleep 2                       # choice 2: only when tbound turns off
 show "menu after the change" 10; check "menu shows the new value" "Publish changes: only when tbound turns off"
 tmux send-keys -t pi Escape; sleep 1

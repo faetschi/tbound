@@ -3,7 +3,7 @@
 # every run gets its own folder, and old ones stay until you remove them yourself.
 #
 # Works natively on Linux, macOS and Git Bash, no Docker needed:
-#   cd "$(scripts/new-playground.sh)" && pi -e /path/to/tbound/src/pi/extension.ts
+#   dir="$(scripts/new-playground.sh)" && cd "$dir" && pi -e /path/to/tbound/src/pi/extension.ts
 #
 # TBOUND_PLAYGROUND_ROOT changes where the folders go (default: playground-runs/ in the tbound folder).
 set -euo pipefail

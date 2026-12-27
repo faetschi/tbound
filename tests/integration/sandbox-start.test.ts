@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { startHint } from "../../src/core/sandbox.ts";
 import { Session } from "../../src/core/session.ts";
 
 const wrapped = vi.hoisted(() => ({ command: "", home: "" }));
@@ -55,4 +56,18 @@ it("refuses folders that would hide the copy, copy it into itself, or put it ove
   wrapped.home = join(root, "project");
   await expect(start()).rejects.toThrow(/not in \$HOME/);
   expect(existsSync(join(root, "sessions"))).toBe(false);
+});
+
+it("points to the README when Ubuntu blocks the sandbox, and only then", () => {
+  expect(startHint("bwrap: setting up uid map: Permission denied", "1\n")).toContain("github.com/faetschi/tbound#ubuntu-2404-or-newer");
+  expect(startHint("bwrap: setting up uid map: Permission denied", "0\n")).toBe("");
+  expect(startHint("bwrap: Can't find source path", "1\n")).toBe("");
+});
+
+it.skipIf(process.platform === "win32").each([["my app", "my-app"], ["项目", "project"], ["-rf", "rf"], [".config", "config"], ["a[b]*", "a-b"]])("the copy of the project %s is in a folder called %s", async (name, folder) => {
+  wrapped.command = "true";
+  mkdirSync(join(root, name));
+  const s = await Session.start({ realProject: join(root, name), policy: { sessionRoot: join(root, "sessions") } });
+  expect(s.paths.workDir.endsWith(join("work", folder))).toBe(true);
+  await s.finish();
 });

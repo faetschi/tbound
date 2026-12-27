@@ -54,7 +54,7 @@ export type Policy = {
   copyDir: string; // where the copy lives. "" = inside the session folder. Lab: "/testbed" or "/app", empty or missing
   sessionRoot: string; // where copies and logs go. "" = <system temp>/tbound
   logToStderr: boolean; // also write each log line to stderr, for a lab that must keep the log when a command deletes it
-  promptNote: string; // appended to the system prompt so the model knows the rules. "" = none
+  promptNote: string; // appended to the system prompt so the model knows the rules. "" = none, and no hints in the output of commands either
 };
 
 // ---- Deciding ------------------------------------------------------------------------
@@ -133,7 +133,11 @@ export type Dropped = { kind: "file" | "git"; name: string; version: string };
 
 // Gate state that survives between settle() calls. After each apply the entry moves to the
 // published version, so the next diff only shows what changed since then.
-export type PublishState = { baseline: Manifest };
+// discarded: paths of changes a person rejected. Every later change to such a file waits for that person again.
+export type PublishState = { baseline: Manifest; discarded?: Set<string> };
+
+// Where to save what still waits when Pi quits, and the chat it belongs to (kept.ts).
+export type KeepFor = { folder: string; chat: string };
 
 // ---- Audit log (meta/audit.jsonl, one JSON object per line) ------------------------------------
 
@@ -148,6 +152,8 @@ export type AuditEvent =
   | { type: "publish.applied"; path: string; action: "write" | "delete" }
   | { type: "publish.finished"; durationMs: number }
   | { type: "publish.discarded"; path: string } // a person rejected a held-back change; the copy got the real file back
+  | { type: "changes.kept"; dir: string; paths: string[] } // Pi quit while they waited
+  | { type: "changes.restored"; dir: string; paths: string[] } // the same chat was opened again
   | { type: "session.finished"; applied: number; heldBack: number; rejected: number; durationMs: number };
 
 export type AuditSink = (event: AuditEvent) => void; // adds seq, ts, sessionId, conditionId and appends

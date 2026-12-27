@@ -1,13 +1,15 @@
 // Full mode: what Pi's tools and the user's "!" commands do while tbound is on. The real extension with a fake Pi that keeps
 // the registered tools. The sandbox is replaced: it only notes what it was asked to run.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { loadPolicy } from "../../src/core/config.ts";
 import { DEFAULT_POLICY } from "../../src/core/defaults.ts";
 import { Session } from "../../src/core/session.ts";
 import tbound from "../../src/pi/extension.ts";
+import { lostHint } from "../../src/pi/tools.ts";
 
 const box = vi.hoisted(() => ({ ran: [] as unknown[], works: true, timedOut: false }));
 vi.mock("../../src/core/sandbox.ts", () => ({
@@ -39,7 +41,7 @@ afterEach(() => { process.chdir(cwd); vi.unstubAllEnvs(); rmSync(root, { recursi
 
 async function turnOn(settings = {}) {
   writeFileSync(join(root, "agent", "tbound.json"), JSON.stringify({ sessionRoot: join(root, "sessions"), ...settings }));
-  const on = new Map<string, (event: object, ctx: object) => Promise<any>>(), ctx = { hasUI: false, mode: "print", ui: { notify() {} }, sessionManager: { getEntries: () => [] }, isIdle: () => true, abort() {} };
+  const on = new Map<string, (event: object, ctx: object) => Promise<any>>(), ctx = { hasUI: false, mode: "print", ui: { notify() {} }, sessionManager: { getEntries: () => [], getBranch: () => [], getSessionId: () => "chat", getSessionFile: () => undefined }, isIdle: () => true, abort() {} };
   tools = new Map();
   tbound({
     appendEntry() {}, on: (name: string, f: never) => on.set(name, f), getFlag: () => undefined, registerFlag() {}, registerEntryRenderer() {},
@@ -53,7 +55,7 @@ async function turnOn(settings = {}) {
   await command("on");
 }
 const use = async (name: string, params: object) => tools.get(name)!.execute("1", params);
-const session = (part: string) => join(root, "sessions", readdirSync(join(root, "sessions"))[0]!, part);
+const session = (part: "work" | "meta") => join(root, "sessions", readdirSync(join(root, "sessions"))[0]!, part, part === "work" ? "project" : "");
 
 it("read, write and edit work on the copy, also with the real project's paths", async () => {
   await turnOn();
@@ -139,4 +141,16 @@ it("the model is told the copy's paths in full mode, and nothing in check mode",
   await command("off");
   await turnOn({ mode: "check" });
   expect(await told()).toEqual({ cwd: project, contextFiles: [{ path: join(project, "AGENTS.md"), content: "x" }, { path: "/home/me/AGENTS.md", content: "y" }], sections: { other: "o" } });
+});
+
+it("tells the model which files a command lost in the hidden home folder or the real project, but never in a thesis run", async () => {
+  const s = { policy: DEFAULT_POLICY, paths: { realProject: "/srv/app" } } as never;
+  const seen = [`deny openat ${homedir()}/esc.txt`, `deny openat ${homedir()}/esc.txt`, "deny mkdir /srv/app/new", "deny openat /etc/x", "deny network-outbound list)", `deny openat ${homedir()}/a\x1b[2Jb`];
+  if (process.platform !== "win32") {
+    expect(lostHint(s, seen)).toBe(`tbound: commands cannot reach this folder, so nothing was saved or changed there: ${homedir()}/esc.txt, /srv/app/new, ${homedir()}/a␛[2Jb\n`);
+  }
+  expect(lostHint(s, ["deny openat /etc/x", "sandbox-error: no socket"])).toBe("");
+  const { policy } = loadPolicy(["presets/thesis.json", "presets/tb-04.json"].map((f) => join(cwd, f)));
+  expect(lostHint({ policy, paths: { realProject: "/srv/app" } } as never, ["deny mkdir /srv/app/new"])).toBe("");
+  expect(lostHint(s, ["deny mkdir /srv/app/new"])).toContain("/srv/app/new");
 });

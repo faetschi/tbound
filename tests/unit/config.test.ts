@@ -147,7 +147,12 @@ describe("the rules menu", () => {
     // Each answer picks the first option that starts with it.
     const menu = async (picks: string[], inputs: string[] = [], presets: string[] = []) => {
       const notes: string[] = [];
-      const select = async (_t: string, options: string[]) => { const p = picks.shift(); return p && options.find((o) => o.startsWith(p)); };
+      const select = async (t: string, options: string[]) => {
+        if (t.startsWith("tbound settings") || t.startsWith("Text rules")) expect(options[0]).toMatch(/Done|Back/); // where Pi puts the cursor after every change
+        if (options[0] === "Keep it as it is") notes.push(t);
+        const p = picks.shift();
+        return p && options.find((o) => o.startsWith(p));
+      };
       await editSettings({ ui: { theme: { fg: (_c: string, t: string) => t }, select, input: async () => inputs.shift(), confirm: async () => true, notify: (n: string) => notes.push(n) } } as never,
         { read: () => loadPolicy([f, ...presets]), files: [f, ...presets], isOn: false });
       expect(picks).toEqual([]);
@@ -156,13 +161,20 @@ describe("the rules menu", () => {
     const saved = () => JSON.parse(readFileSync(f, "utf8"));
     await menu(["Text rules: 4 on", "Add a rule", "Back", "Done"], ["npm publish", "publishing is not allowed"]);
     expect(saved().addRules).toHaveLength(1);
-    await menu(["Text rules: 5 on", "on   network-tool", "Back", "Done"]);
+    await menu(["Text rules: 5 on", "on   network-tool", "Keep it as it is", "on   network-tool", "Change it", "Back", "Done"]);
     expect(saved().removeRules).toEqual(["network-tool"]);
     expect(read().policy.rules.map((r) => r.id)).toEqual(["network-server", "secret-home-path", "acts-later-file", "npm-publish"]);
-    await menu(["Text rules", "off  network-tool", "on   npm-publish", "Back", "Done"]);
+    await menu(["Text rules", "off  network-tool", "on   npm-publish", "Change it", "Back", "Done"]);
     expect(read().policy.rules).toEqual(DEFAULT_POLICY.rules);
-    await menu(["Hold back deletions: on", "Hold back deletions: off", "Hold back deletions: on", "Done"]);
+    await menu(["Hold back deletions: on", "Change it", "Hold back deletions: off", "Hold back deletions: on", "Change it", "Done"]);
     expect(saved().setAsideDeletions).toEqual([]);
+    await menu(["Hold back deletions: off", "Done"]);
+    // Switching a protection off asks first.
+    for (const picks of [["Hold back deletions: on"], ["Hold back new executable files: on"], ["Protection", "only check"], ["Check commands with", "nothing"]]) {
+      expect((await menu([...picks, "Keep it as it is", "Done"])).join(), picks[0]).toMatch(/then/);
+    }
+    expect(read().policy).toMatchObject({ setAsideDeletions: ["**"], setAsideNewExecutable: true, mode: "full", decider: "rules" });
+    expect(await menu(["Turn on when Pi starts", "Done"])).toEqual([]); // no protection is lost
     expect((await menu(["Text rules", "Done"], [], ["presets/thesis.json"])).join()).toContain('"Text rules" is set by the preset');
   });
 });

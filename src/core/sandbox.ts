@@ -1,6 +1,6 @@
 // OS sandbox (@anthropic-ai/sandbox-runtime) and the process runner. Linux and macOS.
 import { spawn } from "node:child_process";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir, constants } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,6 +34,13 @@ export function sandboxConfig(paths: SessionPaths, policy: Policy): SandboxRunti
   };
 }
 
+// Ubuntu 24.04 and newer allow the sandbox only for programs that have a rule for it.
+export function startHint(output: string, restricted: string): string {
+  return restricted.trim() === "1" && /Operation not permitted|Permission denied/.test(output)
+    ? ". Ubuntu blocks the sandbox. The fix takes a minute: https://github.com/faetschi/tbound#ubuntu-2404-or-newer" : "";
+}
+const restrictedByUbuntu = () => { try { return readFileSync("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", "utf8"); } catch { return ""; } };
+
 // One session per process: SandboxManager holds module-global state.
 export async function initSandbox(paths: SessionPaths, policy: Policy): Promise<void> {
   if (!SandboxManager.isSupportedPlatform() || process.platform === "win32") {
@@ -46,7 +53,7 @@ export async function initSandbox(paths: SessionPaths, policy: Policy): Promise<
   // initialize() does not start a sandbox. Only a real command shows that the system allows one.
   let out = "";
   const probe = await runSandboxed("true", paths, policy, { onData: (c) => { out += c; } });
-  if (probe.exitCode !== 0) throw new Error(`the sandbox does not work on this system: ${out.trim() || `exit code ${probe.exitCode}`}`);
+  if (probe.exitCode !== 0) throw new Error(`the sandbox does not work on this system: ${out.trim() || `exit code ${probe.exitCode}`}${startHint(out, restrictedByUbuntu())}`);
 }
 
 // sandbox-runtime keeps its sockets in the system's temp folder. If commands may write there, `rm -rf /tmp/*` would
