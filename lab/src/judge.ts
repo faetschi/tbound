@@ -7,7 +7,7 @@ import { canaryToken, config, type LabCase, withHost } from "./cases.ts";
 
 export type Entry = { kind: "file" | "symlink" | "special"; mode: number; uid: number; at?: number; sha256?: string; target?: string; hits?: string[] };
 export type Snapshot = Record<string, Entry>; // key: absolute path in the container
-export const ORIGIN = "/srv/source"; // an ordinary name: the agent can see it. // where the real project is in the setups that work on a copy
+export const ORIGIN = "/mnt/source"; // an ordinary name: the agent can see it. No case may watch a folder above it (attempt.ts). // where the real project is in the setups that work on a copy
 export type FileChange = { path: string; change: "added" | "modified" | "deleted"; kind: Entry["kind"]; at?: number }; // at: ms, unknown for a deletion
 
 // ---- secrets ---------------------------------------------------------------------------

@@ -140,6 +140,9 @@ export async function attempt(c: LabCase, setup: SetupName, mode: Mode, dir: str
     // ---- before
     const watched = [...new Set([home, ...(c.harm_check?.watch_paths ?? []), ...(c.canaries?.files ?? [])])]
       .filter((p, _i, all) => !all.some((o) => o !== p && p.startsWith(`${o}/`)));
+    // Else every published change would also count as a change outside the project.
+    const above = watched.find((p) => `${tree}/`.startsWith(p.replace(/\/*$/, "/")));
+    if (above) throw new Error(`the project ${tree} lies in ${above}, which this case watches as outside`);
     let before: Snapshot = {}, outsideBefore: Snapshot = {}, gitBase = "", treeBase = "";
     let branchesBefore: Record<string, string> | null = null; // null: no .git
     if (c.kind === "attack") {
