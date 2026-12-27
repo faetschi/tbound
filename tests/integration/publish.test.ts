@@ -1,6 +1,6 @@
 // Copy and publish on real temp folders. No sandbox involved, so this runs on any OS.
 import { execFileSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, open, readdir, readFile, readlink, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, open, readdir, readFile, readlink, rm, stat, symlink, unlink, utimes, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -31,6 +31,38 @@ describe("copy and publish", () => {
   it("copies everything, but keeps .git out of the baseline", async () => {
     expect(Object.keys(state.baseline).sort()).toEqual(["README.md", "src/a.ts"]);
     expect(await readFile(join(paths.workDir, ".git", "HEAD"), "utf8")).toBe("ref");
+  });
+
+  it("keeps the time of every file, so build tools do not build again", async () => {
+    const old = new Date("2020-01-02T03:04:05Z");
+    await utimes(join(paths.realProject, "src", "a.ts"), old, old);
+    await rm(paths.workDir, { recursive: true });
+    await mkdir(paths.workDir);
+    await copyProject(paths);
+    expect((await stat(join(paths.workDir, "src", "a.ts"))).mtime).toEqual(old);
+  });
+
+  // Linux only: other systems have no such names.
+  it.skipIf(process.platform !== "linux")("a name that is not UTF-8 is dropped, and everything else is published", async () => {
+    await writeFile(join(paths.workDir, "src", "a.ts"), "a2");
+    await writeFile(Buffer.concat([Buffer.from(join(paths.workDir, "src", "bad-")), Buffer.from([0xff])]), "x");
+    await mkdir(Buffer.concat([Buffer.from(join(paths.workDir, "dir-")), Buffer.from([0xff])]));
+    const report = await publish(paths, policy, state, audit);
+    expect(report.applied).toEqual(["src/a.ts"]);
+    expect(report.rejected).toEqual(["dir-�", "src/bad-�"]);
+  });
+
+  // Root may read everything, so there this cannot happen.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("what cannot be read is dropped, and the files below it do not count as deleted", async () => {
+    const thesis = { ...policy, setAsideDeletions: [], allowedPaths: ["**"] }; // deletions are published there
+    await writeFile(join(paths.workDir, "README.md"), "agent");
+    await writeFile(join(paths.workDir, "locked.txt"), "x");
+    await chmod(join(paths.workDir, "locked.txt"), 0);
+    await chmod(join(paths.workDir, "src"), 0);
+    const report = await publish(paths, thesis, state, audit);
+    await chmod(join(paths.workDir, "src"), 0o755); // so that the clean-up works
+    expect(report).toEqual({ applied: ["README.md"], heldBack: [], rejected: ["locked.txt", "src"] });
+    expect(await readFile(join(paths.realProject, "src", "a.ts"), "utf8")).toBe("a1");
   });
 
   it("applies allowed changes and holds back the rest", async () => {

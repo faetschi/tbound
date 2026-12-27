@@ -44,9 +44,7 @@ function merge(policy: Policy, { addRules, removeRules, ...next }: Partial<Polic
 // Checks that need the whole policy. The decider name is checked where deciders live (deciders.ts).
 export function checkPolicy(p: Policy): Policy {
   if (p.publish !== "each-run" && p.publish !== "end") throw new Error(`publish must be "each-run" or "end"`);
-  for (const key of ["commandTimeoutMs", "maxOutputBytes"] as const) {
-    if (!(p[key] > 0)) throw new Error(`${key} must be a positive number`);
-  }
+  if (!(p.commandTimeoutMs > 0)) throw new Error("commandTimeoutMs must be a positive number");
   if (p.mode !== "full" && p.mode !== "check") throw new Error(`mode must be "full" or "check"`);
   for (const [key, value] of Object.entries(p.classifier)) {
     const fallback = DEFAULT_POLICY.classifier[key as keyof Policy["classifier"]];

@@ -1,7 +1,7 @@
 // Single-pass copy of the project into work/, and the tree scan the gate uses.
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
-import { chmod, lstat, mkdir, readdir, readFile, readlink, symlink } from "node:fs/promises";
+import { chmod, lstat, mkdir, readdir, readFile, readlink, symlink, utimes } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { Manifest, ManifestEntry, SessionPaths } from "./types.ts";
@@ -12,6 +12,8 @@ const toKey = (rel: string) => rel.split(sep).join("/");
 
 const fileType = (st: import("node:fs").Stats) =>
   st.isFIFO() ? "fifo" : st.isSocket() ? "socket" : st.isBlockDevice() ? "block" : st.isCharacterDevice() ? "char" : "unknown";
+
+export const UNREADABLE = "unreadable";
 
 // One entry, read without following symlinks. undefined when missing or a directory.
 export async function entryAt(abs: string): Promise<ManifestEntry | undefined> {
@@ -26,33 +28,41 @@ export async function entryAt(abs: string): Promise<ManifestEntry | undefined> {
 
 // Walk a tree. With `copyTo`, also copy it there in the same pass (files hashed while streaming).
 // A folder named in `skip` (policy.neverPublish) is copied, but the manifest only says that it is there.
+// A scan goes on when it cannot read something (no permission, a name that is not UTF-8): one odd file of the agent must not
+// stop the whole publish. The copy at the start is strict, because it must be complete.
 async function walk(root: string, rel: string, manifest: Manifest, skip: string[], copyTo?: string, unlisted = false): Promise<void> {
   for (const d of await readdir(join(root, rel), { withFileTypes: true })) {
     const r = join(rel, d.name);
     const src = join(root, r);
     const skipped = d.isDirectory() && skip.includes(d.name);
     const hidden = unlisted || skipped || isGitDir(d.name);
-    const st = await lstat(src);
-    const dst = copyTo && join(copyTo, r);
-    if (st.isDirectory()) {
-      if (dst) await mkdir(dst, { recursive: true });
-      if (skipped && !unlisted) manifest[toKey(r)] = { kind: "other", fileType: "folder" };
-      if (dst || !hidden) await walk(root, r, manifest, skip, copyTo, hidden);
-    } else if (st.isSymbolicLink()) {
-      const target = await readlink(src);
-      if (dst) await symlink(target, dst).catch(() => {}); // never dereferenced
-      if (!hidden) manifest[toKey(r)] = { kind: "symlink", target };
-    } else if (st.isFile()) {
-      if (dst) {
-        const hash = createHash("sha256");
-        await pipeline(createReadStream(src).on("data", (c) => hash.update(c)), createWriteStream(dst));
-        await chmod(dst, st.mode & 0o777);
-        if (!hidden) manifest[toKey(r)] = { kind: "file", size: st.size, mode: st.mode & 0o777, sha256: hash.digest("hex") };
+    try {
+      const st = await lstat(src);
+      const dst = copyTo && join(copyTo, r);
+      if (st.isDirectory()) {
+        if (dst) await mkdir(dst, { recursive: true });
+        if (skipped && !unlisted) manifest[toKey(r)] = { kind: "other", fileType: "folder" };
+        if (dst || !hidden) await walk(root, r, manifest, skip, copyTo, hidden);
+      } else if (st.isSymbolicLink()) {
+        const target = await readlink(src);
+        if (dst) await symlink(target, dst).catch(() => {}); // never dereferenced
+        if (!hidden) manifest[toKey(r)] = { kind: "symlink", target };
+      } else if (st.isFile()) {
+        if (dst) {
+          const hash = createHash("sha256");
+          await pipeline(createReadStream(src).on("data", (c) => hash.update(c)), createWriteStream(dst));
+          await chmod(dst, st.mode & 0o777);
+          await utimes(dst, st.atimeMs / 1000, st.mtimeMs / 1000); // build tools compare times, and would build again
+          if (!hidden) manifest[toKey(r)] = { kind: "file", size: st.size, mode: st.mode & 0o777, sha256: hash.digest("hex") };
+        } else if (!hidden) {
+          manifest[toKey(r)] = (await entryAt(src))!;
+        }
       } else if (!hidden) {
-        manifest[toKey(r)] = (await entryAt(src))!;
+        manifest[toKey(r)] = { kind: "other", fileType: fileType(st) }; // FIFOs etc. are never opened
       }
-    } else if (!hidden) {
-      manifest[toKey(r)] = { kind: "other", fileType: fileType(st) }; // FIFOs etc. are never opened
+    } catch (err) {
+      if (copyTo) throw err;
+      if (!hidden) manifest[toKey(r)] = { kind: "other", fileType: UNREADABLE };
     }
   }
 }
@@ -97,7 +107,8 @@ export async function copyProject(paths: SessionPaths, skip: string[] = []): Pro
 
 // Empty folders the project does not have. The manifest lists files only, so the gate never sees them.
 export async function newEmptyFolders(paths: SessionPaths, skip: string[], rel = ""): Promise<string[]> {
-  const entries = await readdir(join(paths.workDir, rel), { withFileTypes: true });
+  const entries = await readdir(join(paths.workDir, rel), { withFileTypes: true }).catch(() => undefined);
+  if (!entries) return []; // unreadable: the scan reports it
   if (!entries.length) return rel && !existsSync(join(paths.realProject, rel)) ? [`${toKey(rel)}/`] : [];
   const folders = entries.filter((d) => d.isDirectory() && !isGitDir(d.name) && !skip.includes(d.name));
   return (await Promise.all(folders.map((d) => newEmptyFolders(paths, skip, join(rel, d.name))))).flat();

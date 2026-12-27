@@ -3,7 +3,7 @@
 // even when a decider is fooled.
 import { posix } from "node:path";
 import { classifier } from "./classifier.ts";
-import { matchesAny } from "./gate.ts";
+import { riskyEntry } from "./gate.ts";
 import { HOME_MARK, writeTargets } from "./writes.ts";
 import type { Decider, DeciderContext, DeciderName, TextRule } from "./types.ts";
 
@@ -32,7 +32,7 @@ function breaks(rule: TextRule, command: string, { cwd, tmpDir, policy }: Decide
   }
   // By default the gate's own list, so rules and gate cannot disagree. "x/_" also catches a whole listed folder (rm -r .github).
   const globs = rule.writes === "risky-files" ? policy.riskyPaths : rule.writes;
-  const listed = (path: string) => matchesAny(path, globs) || matchesAny(`${path}/_`, globs);
+  const listed = (path: string) => !!(riskyEntry(path, globs) ?? riskyEntry(`${path}/_`, globs));
   return targets.some((t) => {
     if (within(t, cwd)) return listed(posix.relative(cwd, t));
     // The gate's list is about the project. A rule's own globs also hold elsewhere, for example in another project.

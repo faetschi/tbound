@@ -13,7 +13,7 @@ vi.mock("../../src/core/sandbox.ts", () => ({
   initSandbox: async () => { if (!box.works) throw new Error("no sandbox"); }, resetSandbox: async () => {},
   runSandboxed: async (command: string, _paths: unknown, _policy: unknown, { timeoutMs }: { timeoutMs?: number }) => {
     box.ran.push([command, timeoutMs]);
-    return { exitCode: 0, timedOut: box.timedOut, truncated: false, violations: [], durationMs: 1 };
+    return { exitCode: 0, timedOut: box.timedOut, violations: [], durationMs: 1 };
   },
 }));
 vi.mock("node:os", async (original) => ({ ...(await original<typeof import("node:os")>()), homedir: () => "/no-such-home" }));

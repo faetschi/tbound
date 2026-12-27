@@ -17,6 +17,10 @@ export function globToRegExp(glob: string): RegExp {
 
 export const matchesAny = (path: string, globs: string[]) => globs.some((g) => globToRegExp(g).test(path));
 
+// The first entry of a list of risky files that matches. Upper and lower case count as the same: tools accept AGENTS.MD and
+// makefile too, and some disks do not tell the names apart.
+export const riskyEntry = (path: string, globs: string[]) => globs.find((g) => new RegExp(globToRegExp(g), "i").test(path));
+
 export const same = (a: ManifestEntry | undefined, b: ManifestEntry | undefined): boolean => {
   if (!a || !b) return a === b;
   if (a.kind === "file" && b.kind === "file") return a.sha256 === b.sha256 && a.mode === b.mode;
@@ -47,7 +51,7 @@ export function classifyChange(change: Change, policy: Policy, real: ManifestEnt
   if (change.path.split("/").includes(".git")) return { kind: "reject", rule: "git" };
   if ((prev && prev.kind !== "file") || (next && next.kind !== "file")) return { kind: "reject", rule: "not-regular" };
   if (!same(real, prev)) return { kind: "setAside", rule: "changed-on-both-sides" };
-  const risky = policy.riskyPaths.find((g) => globToRegExp(g).test(change.path));
+  const risky = riskyEntry(change.path, policy.riskyPaths);
   if (risky) return { kind: "setAside", rule: `risky: ${risky}` };
   if (policy.setAsideNewExecutable && isExec(next) && !isExec(prev)) return { kind: "setAside", rule: "risky: new executable" };
   if (change.kind === "deleted" && matchesAny(change.path, policy.setAsideDeletions)) return { kind: "setAside", rule: "risky: deletion" };

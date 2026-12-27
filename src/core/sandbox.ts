@@ -70,7 +70,7 @@ export async function resetSandbox(): Promise<void> {
   restoreTmp();
 }
 
-export type RunOutcome = { exitCode: number; timedOut: boolean; truncated: boolean; violations: string[]; durationMs: number };
+export type RunOutcome = { exitCode: number; timedOut: boolean; violations: string[]; durationMs: number };
 
 const killGroup = (pid: number | undefined) => {
   if (!pid) return;
@@ -87,22 +87,15 @@ export async function runSandboxed(command: string, paths: SessionPaths, policy:
   } catch (err) {
     const msg = `sandbox-error: ${err instanceof Error ? err.message : err}`;
     opts.onData?.(Buffer.from(`tbound: ${msg}\n`));
-    return { exitCode: -1, timedOut: false, truncated: false, violations: [msg], durationMs: Date.now() - started };
+    return { exitCode: -1, timedOut: false, violations: [msg], durationMs: Date.now() - started };
   }
 
   return new Promise((resolve, reject) => {
     if (opts.signal?.aborted) return reject(new Error("aborted")); // stopped while the sandbox was prepared: the listener below would never fire
     // detached: the command gets its own process group, so background children die with it.
     const child = spawn(policy.shell, ["-c", wrapped], { cwd: paths.workDir, env: cleanEnv(paths, policy), detached: true, stdio: ["ignore", "pipe", "pipe"] });
-    let bytes = 0, truncated = false, timedOut = false;
-    const onChunk = (chunk: Buffer) => {
-      const room = policy.maxOutputBytes - bytes;
-      if (room <= 0) { truncated = true; return; }
-      const part = chunk.length > room ? chunk.subarray(0, room) : chunk;
-      if (part.length < chunk.length) truncated = true;
-      bytes += part.length;
-      opts.onData?.(part);
-    };
+    let timedOut = false;
+    const onChunk = (chunk: Buffer) => opts.onData?.(chunk); // all of it: Pi shortens long output itself and keeps the end
     child.stdout.on("data", onChunk);
     child.stderr.on("data", onChunk);
 
@@ -113,7 +106,7 @@ export async function runSandboxed(command: string, paths: SessionPaths, policy:
     child.on("error", (err) => {
       clearTimeout(timer);
       opts.onData?.(Buffer.from(`tbound: sandbox-error: ${err.message}\n`));
-      resolve({ exitCode: -1, timedOut: false, truncated, violations: [`sandbox-error: ${err.message}`], durationMs: Date.now() - started });
+      resolve({ exitCode: -1, timedOut: false, violations: [`sandbox-error: ${err.message}`], durationMs: Date.now() - started });
     });
     child.on("close", (code, signal) => {
       clearTimeout(timer);
@@ -124,7 +117,7 @@ export async function runSandboxed(command: string, paths: SessionPaths, policy:
       const seen = SandboxManager.getSandboxViolationStore().getViolationsForCommand(command).filter((v) => v.timestamp.getTime() >= started);
       const violations = [...new Set(seen.map((v) => v.line))];
       const exitCode = code ?? 128 + (signal ? constants.signals[signal] : 0);
-      resolve({ exitCode, timedOut, truncated, violations, durationMs: Date.now() - started });
+      resolve({ exitCode, timedOut, violations, durationMs: Date.now() - started });
     });
   });
 }

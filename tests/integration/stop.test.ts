@@ -19,7 +19,7 @@ vi.mock("../../src/core/sandbox.ts", () => ({
         sandbox.started++;
         opts.signal!.addEventListener("abort", () => void lastWrite(paths, "last.txt").then(() => reject(new Error("aborted"))));
       })
-    : lastWrite(paths, "slow.txt").then(() => ({ exitCode: 0, timedOut: false, truncated: false, violations: [], durationMs: DYING_MS })),
+    : lastWrite(paths, "slow.txt").then(() => ({ exitCode: 0, timedOut: false, violations: [], durationMs: DYING_MS })),
 }));
 vi.mock("node:os", async (original) => ({ ...(await original<typeof import("node:os")>()), homedir: () => "/no-such-home" }));
 
@@ -60,6 +60,14 @@ it("abort stops a running command too, and publishes nothing", async () => {
   await session.abort("a test");
   expect(await command).toBe("aborted");
   expect(existsSync(join(project, "last.txt"))).toBe(false);
+});
+
+it("keeps the copy when the last publish fails, because nothing else holds the changes", async () => {
+  writeFileSync(join(session.paths.workDir, "a.txt"), "changed");
+  vi.spyOn(session, "settle").mockRejectedValue(new Error("disk full"));
+  await expect(session.finish()).rejects.toThrow("disk full");
+  expect(session.failure).toBe("disk full");
+  expect(existsSync(join(session.paths.workDir, "a.txt"))).toBe(true);
 });
 
 it("a command that is still being checked when the session ends never starts", async () => {

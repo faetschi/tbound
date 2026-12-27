@@ -353,3 +353,14 @@ it("/tbound off stops a run that still works, like Esc", async () => {
   await pi.command("off");
   expect(pi.aborts()).toBe(1);
 });
+
+it("says so when the last publish failed, and keeps the copy", async () => {
+  const pi = await load("startup");
+  await pi.command("on");
+  vi.spyOn(Session.prototype, "settle").mockRejectedValue(new Error("disk full"));
+  await pi.command("off");
+  expect(pi.cards()).toContain("the last publish failed: disk full");
+  expect(pi.cards()).not.toContain("0 changes applied");
+  expect(copies()).toHaveLength(1);
+  vi.restoreAllMocks();
+});

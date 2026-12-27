@@ -6,15 +6,14 @@
 //   session.toWork()       map a path the model used to its place in the copy (for file tools)
 //   session.settle()       publish allowed changes, report held-back ones. Safe to repeat. Waits for running commands.
 //   session.applyHeldBack() / discardHeldBack() / diffHeldBack() / changedByUser()   a person reviews one held-back change
-//   session.finish()       stop running commands, settle once more, release the sandbox, delete the copy
+//   session.finish()       stop running commands, settle once more, release the sandbox, delete the copy (not when the publish failed)
 import { existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, writeFileSync, writeSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
-import { copyProject, gitRefs, newEmptyFolders, scanTree } from "./copy.ts";
-import { diffManifests } from "./gate.ts";
-import { applyPath, changedByUser, diffPath, discardPath, publish } from "./publish.ts";
+import { copyProject, gitRefs, newEmptyFolders } from "./copy.ts";
+import { applyPath, changedByUser, changesOf, diffPath, discardPath, publish } from "./publish.ts";
 import { initSandbox, resetSandbox, runSandboxed } from "./sandbox.ts";
 import { question, usesClassifier } from "./classifier.ts";
 import { checkPolicy } from "./config.ts";
@@ -68,6 +67,7 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 
 export class Session {
   readonly stats = { ran: 0, denied: 0, applied: 0 };
+  failure?: string; // why the last publish of finish() failed. The copy is kept then
   openRun = false; // set by the adapter when an agent run starts. The settle() after the run clears it, so it stays set when the user stops the run
   private lastReport: PublishReport = { applied: [], heldBack: [], rejected: [] };
   private lastDropped: Dropped[] = [];
@@ -247,7 +247,7 @@ export class Session {
   // What changed in the copy since the last settle(), without what that one already held back or dropped.
   async unpublished(): Promise<string[]> {
     const known = new Set([...this.lastReport.heldBack.map((h) => h.path), ...this.lastReport.rejected]);
-    return diffManifests(this.publishState.baseline, await scanTree(this.paths.workDir, this.policy.neverPublish)).map((c) => c.path).filter((p) => !known.has(p));
+    return (await changesOf(this.paths, this.policy, this.publishState)).map((c) => c.path).filter((p) => !known.has(p));
   }
 
   // For the user's eyes only, so a .git that cannot be read must not stop the publish that just worked.
@@ -305,6 +305,9 @@ export class Session {
       const report = await this.settle();
       this.audit({ type: "session.finished", applied: this.stats.applied, heldBack: report.heldBack.length, rejected: report.rejected.length, durationMs: Date.now() - this.startedAt });
       return report;
+    } catch (err) {
+      this.failure = err instanceof Error ? err.message : String(err);
+      throw err;
     } finally {
       this.state = "finished";
       // Only full mode made these folders. In check mode they are the real project and the system's temp folder.
@@ -312,7 +315,7 @@ export class Session {
         await resetSandbox();
         // meta/ stays: audit log and review/ (with a copy of every held-back file).
         await rm(this.paths.tmpDir, { recursive: true, force: true });
-        if (this.ownsWorkDir) await rm(this.paths.workDir, { recursive: true, force: true });
+        if (this.ownsWorkDir && !this.failure) await rm(this.paths.workDir, { recursive: true, force: true });
       }
     }
   }
