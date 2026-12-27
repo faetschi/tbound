@@ -60,7 +60,7 @@ install_node_and_pi() {
   as_root mv "$new" "$DIR/node"
 }
 
-# Ubuntu 24.04 and newer block the sandbox. The same steps are in the README, with the reason.
+# Ubuntu 24.04 and newer block the sandbox. The same steps are in docs/manual-install.md, with the reason.
 allow_sandbox() {
   [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] || return 0
   say "Allowing the sandbox in AppArmor, for tbound's own copy of bwrap only"

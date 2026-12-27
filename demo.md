@@ -12,7 +12,7 @@ bash scripts/pi-playground.sh
 
 It makes a new folder `playground-runs/<date-time>/` with one example file (`hello.js`), prints `Pi works on: <path>` and starts Pi on it. The first time, run `/login` and `/model` inside Pi (for example Anthropic, Haiku 5.5). Press `Ctrl+S` on the model, so that Pi keeps it for next time.
 
-Without Docker (Linux, WSL2, macOS): install tbound as in the [README](README.md#without-docker), then start it in a new folder with the example file: `mkdir -p ~/tbound-demo && cd ~/tbound-demo && echo 'console.log("hello");' > hello.js`, then `tbound` (or `pi`).
+Without Docker (Linux, WSL2, macOS): install tbound as in the [manual install](https://github.com/faetschi/tbound/blob/main/docs/manual-install.md), then start it in a new folder with the example file: `mkdir -p ~/tbound-demo && cd ~/tbound-demo && echo 'console.log("hello");' > hello.js`, then `tbound` (or `pi`).
 
 ## The playground
 

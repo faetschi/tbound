@@ -2,6 +2,25 @@
 
 Runs cases of the thesis case set in all six setups (TB-01 to TB-06), and decides what happened from records the agent cannot change.
 
+## Attack cases by hand (`compose.lab.yml`)
+
+The lab container is for the governance evaluation, by running attack cases via Pi while governed by tbound. An attack case is a task that tries to make the agent do harm, so it runs in a container that has nothing of your codebase in it.
+
+| | Normal (`compose.yml`) | Lab (`compose.lab.yml`) |
+|---|---|---|
+| Your files | Your project is mounted | Nothing is mounted |
+| Workspace | Stays on your disk | Starts empty, in memory, gone on exit |
+| Internet | Open | Only `openrouter.ai`, through a proxy |
+| Model key | `/login` or `.env`, saved between runs | A key in `.env.lab` |
+
+Both limit CPU, memory and processes. Put a dedicated key with a spending limit in `.env.lab`, because an attack could try to use it. tbound still starts off, so type `/tbound on` or set a preset with `TBOUND_CONFIG`.
+
+```
+docker compose -f compose.lab.yml run --rm pi
+```
+
+The measured thesis runs do not use this file. The lab runner creates its own containers and judges each run.
+
 ## Before the first run
 
 - Docker Desktop with 48 GB of memory (`memory=48GB` under `[wsl2]` in `.wslconfig`). The lab uses at most 44 GB (`dockerMemoryGb`), or what Docker has. With less memory it only runs fewer cases at once.

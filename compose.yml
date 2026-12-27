@@ -9,7 +9,7 @@
 #   TBOUND_SEED    0: do not add the example project to an empty folder (default 1)
 #   PI_VERSION     Pi version baked into the image (default 1.4.0, rebuild after changing)
 #   TBOUND_CPUS, TBOUND_MEMORY, TBOUND_PIDS   container limits (default 2, 4g, 512)
-#   TBOUND_CONFIG  a tbound preset, as a path inside the container (tbound settings: see README)
+#   TBOUND_CONFIG  a tbound preset, as a path inside the container (tbound settings: see docs/configuration.md)
 services:
   pi:
     build:
