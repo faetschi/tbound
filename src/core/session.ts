@@ -339,7 +339,7 @@ export class Session {
       else await this.settle();
       const report = this.lastReport;
       if (keep && this.policy.mode === "full") {
-        this.kept = await saveKept(this.paths, await changesOf(this.paths, this.policy, this.publishState), report.heldBack, keep);
+        this.kept = await saveKept(this.paths, this.publishState, await changesOf(this.paths, this.policy, this.publishState), report.heldBack, keep);
         if (this.kept) this.audit({ type: "changes.kept", dir: this.kept.dir, paths: this.kept.changes.map((c) => c.path) });
       }
       this.audit({ type: "session.finished", applied: this.stats.applied, heldBack: report.heldBack.length, rejected: report.rejected.length, durationMs: Date.now() - this.startedAt });

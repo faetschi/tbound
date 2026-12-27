@@ -13,6 +13,7 @@ An AI agent installed alpha.2 on a new Ubuntu and used it for a while. Each poin
 - **The note to the model** listed the held-back files right after "governs", and some models refused to write them. It now says that they are a normal part of the task.
 - **The copy's folder** has the project's name (`work/<name>`). `npm init` names a package after its folder, and called it `work`.
 - **Small things.** `/tbound config` asks before a protection is switched off, and starts on "Done". The review uses small terminals better. The footer counts `!` commands at once. `/tbound` names what a stopped run left unpublished. A failed start on Ubuntu links to the fix.
+- **The installer** found a second tbound only by a folder called `tbound`. Now it reads the name in `package.json`.
 - **Not fixed:** a write to the hidden home folder still gives no error. That is how the sandbox library hides a folder. It is in the known limits, and the note tells the model.
 - Thesis runs: nothing changes. They start new chats, nobody discards or comes back, their note is empty, and their copy has a fixed place (`copyDir`). The policy hashes of TB-02 to TB-06 stay the same. A test checks that a new chat gets no message.
 - Where: `src/core/kept.ts`, `src/core/publish.ts` (`discarded`), `src/pi/ui.ts` (`untold`, `comeBack`). Checked by `tests/integration/lifecycle.test.ts` and `review.test.ts`.

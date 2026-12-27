@@ -10,7 +10,8 @@ import type { Change, HeldBack, KeepFor, ManifestEntry, PublishState, SessionPat
 
 // base: the project's file that the change was made from (null: none). rule: why it was held back (none: the gate has not seen it).
 type KeptChange = { path: string; base: ManifestEntry | null; deleted: boolean; rule?: string };
-export type Kept = { dir: string; realProject: string; chat: string; changes: KeptChange[] };
+// discarded: see PublishState.
+export type Kept = { dir: string; realProject: string; chat: string; changes: KeptChange[]; discarded: string[] };
 
 const abs = (root: string, key: string) => join(root, ...key.split("/"));
 const isFile = (e: ManifestEntry | undefined) => !e || e.kind === "file";
@@ -18,7 +19,7 @@ const isFile = (e: ManifestEntry | undefined) => !e || e.kind === "file";
 const writeList = ({ dir, ...list }: Kept) => writeFile(join(dir, "kept.json"), JSON.stringify(list, null, 2));
 
 // undefined: nothing waits. Links and special files are left out, because they are never published.
-export async function saveKept(paths: SessionPaths, all: Change[], heldBack: HeldBack[], keep: KeepFor): Promise<Kept | undefined> {
+export async function saveKept(paths: SessionPaths, state: PublishState, all: Change[], heldBack: HeldBack[], keep: KeepFor): Promise<Kept | undefined> {
   const changes = all.map((c) => ({ path: c.path, prev: c.kind === "added" ? undefined : c.prev, next: c.kind === "deleted" ? undefined : c.next }))
     .filter((c) => isFile(c.prev) && isFile(c.next));
   if (!changes.length) return undefined;
@@ -32,7 +33,7 @@ export async function saveKept(paths: SessionPaths, all: Change[], heldBack: Hel
     await chmod(to, next.mode);
   }
   const kept: Kept = {
-    dir, realProject: paths.realProject, chat: keep.chat,
+    dir, realProject: paths.realProject, chat: keep.chat, discarded: [...(state.discarded ?? [])],
     changes: changes.map(({ path, prev, next }) => ({ path, base: prev ?? null, deleted: !next, rule: heldBack.find((h) => h.path === path)?.rule })),
   };
   await writeList(kept); // last: without it the folder does not count
@@ -55,6 +56,7 @@ export function listKept(folder: string, realProject: string): Kept[] {
 // What does not fit any more stays in the folder, and is not tried again: a person has to look at it.
 export async function restoreKept(paths: SessionPaths, state: PublishState, kept: Kept): Promise<{ restored: KeptChange[]; left: string[] }> {
   const restored: KeptChange[] = [], left: KeptChange[] = [];
+  state.discarded = new Set([...(state.discarded ?? []), ...kept.discarded]);
   for (const change of kept.changes) {
     const { path, base, deleted } = change, from = abs(join(kept.dir, "files"), path), to = abs(paths.workDir, path);
     try {

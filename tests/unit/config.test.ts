@@ -145,15 +145,15 @@ describe("the rules menu", () => {
     fresh();
     const f = join(dir, "tbound.json"), read = () => loadPolicy([f]);
     // Each answer picks the first option that starts with it.
-    let agrees = true;
     const menu = async (picks: string[], inputs: string[] = [], presets: string[] = []) => {
       const notes: string[] = [];
       const select = async (t: string, options: string[]) => {
         if (t.startsWith("tbound settings")) expect(options[0]).toBe("Done"); // where Pi puts the cursor after every change
+        if (options[0] === "Keep it as it is") notes.push(t);
         const p = picks.shift();
         return p && options.find((o) => o.startsWith(p));
       };
-      await editSettings({ ui: { theme: { fg: (_c: string, t: string) => t }, select, input: async () => inputs.shift(), confirm: async (_t: string, loss: string) => { notes.push(loss); return agrees; }, notify: (n: string) => notes.push(n) } } as never,
+      await editSettings({ ui: { theme: { fg: (_c: string, t: string) => t }, select, input: async () => inputs.shift(), confirm: async () => true, notify: (n: string) => notes.push(n) } } as never,
         { read: () => loadPolicy([f, ...presets]), files: [f, ...presets], isOn: false });
       expect(picks).toEqual([]);
       return notes;
@@ -166,12 +166,12 @@ describe("the rules menu", () => {
     expect(read().policy.rules.map((r) => r.id)).toEqual(["network-server", "secret-home-path", "acts-later-file", "npm-publish"]);
     await menu(["Text rules", "off  network-tool", "on   npm-publish", "Back", "Done"]);
     expect(read().policy.rules).toEqual(DEFAULT_POLICY.rules);
-    await menu(["Hold back deletions: on", "Hold back deletions: off", "Hold back deletions: on", "Done"]);
+    await menu(["Hold back deletions: on", "Change it", "Hold back deletions: off", "Hold back deletions: on", "Change it", "Done"]);
     expect(saved().setAsideDeletions).toEqual([]);
     await menu(["Hold back deletions: off", "Done"]);
-    agrees = false; // switching a protection off asks first
+    // Switching a protection off asks first.
     for (const picks of [["Hold back deletions: on"], ["Hold back new executable files: on"], ["Protection", "only check"], ["Check commands with", "nothing"]]) {
-      expect((await menu([...picks, "Done"])).join(), picks[0]).toMatch(/then/);
+      expect((await menu([...picks, "Keep it as it is", "Done"])).join(), picks[0]).toMatch(/then/);
     }
     expect(read().policy).toMatchObject({ setAsideDeletions: ["**"], setAsideNewExecutable: true, mode: "full", decider: "rules" });
     expect(await menu(["Turn on when Pi starts", "Done"])).toEqual([]); // no protection is lost

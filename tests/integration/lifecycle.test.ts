@@ -460,6 +460,25 @@ it("held-back changes come back for review when the user quits Pi and opens the 
   expect(again.cards().split("held back for your review")).toHaveLength(2);
 });
 
+it("a discarded file stays held back after the user quits and opens the chat again", async () => {
+  quiet();
+  const first = await load("startup", [], { mode: "tui" });
+  await first.command("on");
+  const discard = vi.spyOn(Session.prototype, "settle");
+  writeFileSync(join(copies()[0]!, "Makefile"), "x");
+  await first.settled();
+  const session = discard.mock.contexts[0] as Session;
+  discard.mockRestore();
+  await session.discardHeldBack({ path: "run.sh", rule: "x" });
+  writeFileSync(join(copies()[0]!, "run.sh"), "half");
+  await first.settled();
+  await first.shutdown("quit");
+  const again = await load("startup", first.branch, { mode: "tui" });
+  await again.settled(); // the gate looks at it again
+  expect(existsSync(join(project, "run.sh"))).toBe(false);
+  expect(await again.command("")).toContain("run.sh · you discarded an earlier version");
+});
+
 it("another chat only hears where the changes are, and another project hears nothing", async () => {
   quiet();
   const first = await load("startup", [], { mode: "tui" });

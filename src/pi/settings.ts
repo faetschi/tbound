@@ -129,7 +129,8 @@ export async function editSettings(ctx: ExtensionContext, opts: {
     const value = await row.edit(ctx, policy);
     if (value === undefined) continue;
     const loss = ROWS.find((r) => r.key === row.key)?.weaker?.({ ...policy, [row.key]: value });
-    if (loss && !(await ctx.ui.confirm(`Change "${row.label}"?`, loss))) continue;
+    // The first answer is the safe one, because the cursor starts there.
+    if (loss && (await ctx.ui.select(`${row.label}: ${loss}`, ["Keep it as it is", "Change it"])) !== "Change it") continue;
     try {
       writeSetting(userFile, row.key, value);
     } catch (err) {
