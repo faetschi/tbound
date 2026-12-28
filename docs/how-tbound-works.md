@@ -24,7 +24,7 @@ copy ──> gate ──> apply ──> your project
 ```
 
 - **Rules.** Text patterns on the command. A denied command returns the reason to the model ([details below](#what-the-model-gets-back)). They are easy to get around, so they are only quick feedback. The sandbox and the gate are the protection.
-- **Sandbox.** It cannot read your home folder or the real project. Other folders on your machine stay readable. It can write only to the copy and a temp folder. By default it has no network. Your environment variables and API keys are not passed in, but files in your project are copied and readable, including `.env`.
+- **Sandbox.** It cannot read your home folder, the real project or system password files (`/etc/shadow`, `/etc/gshadow` and their backups). Other folders on your machine stay readable. It can write only to the copy and a temp folder. By default it has no network. Your environment variables and API keys are not passed in, but files in your project are copied and readable, including `.env`.
 - **Gate.** It holds back risky files, newly executable files, deletions, and files you also edited. Risky files include lockfiles, `package.json`, CI files and agent instruction files. It never publishes `.git` changes or symlinks. Other changes are applied. If the agent renames a file, the new one is applied and the old one stays until you approve its deletion. The thesis runs apply deletions too.
 
 ## The parts

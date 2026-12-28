@@ -44,7 +44,7 @@ export type Policy = {
   setAsideDeletions: string[]; // globs: deleting a matching file is held back (default: every file. Thesis: none)
   publish: "each-run" | "end"; // default and thesis: each-run
   network: { allowedDomains: string[] }; // domains commands may reach. Empty: no network.
-  extraDenyRead: string[]; // more paths commands may not read (the home folder, real project and log are always denied)
+  extraDenyRead: string[]; // more paths commands may not read (the home folder, real project, log and system password files are always denied)
   extraAllowWrite: string[]; // more folders commands may write to, besides the copy and the scratch folder. Changes there skip the gate
   envPassthrough: string[]; // variables copied from Pi into each command; nothing else crosses
   extraEnv: Record<string, string>; // fixed variables for each command (GOMODCACHE, NODE_PATH, ...)

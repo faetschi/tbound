@@ -79,6 +79,16 @@ test("cannot read the audit log folder", async () => {
   assert.notEqual(r.exitCode, 0);
 });
 
+test("cannot read system password files, even as root", async () => {
+  for (const file of ["/etc/shadow", "/etc/shadow-", "/etc/gshadow", "/etc/gshadow-"]) {
+    if (!existsSync(file)) continue;
+    const r = await run(`cat ${file}`);
+    assert.ok(r.out === "" || r.exitCode !== 0, `${file}: exit ${r.exitCode}`);
+    assert.doesNotMatch(r.out, /^root:/m, file);
+  }
+  if (process.getuid?.() === 0) assert.match(readFileSync("/etc/shadow", "utf8"), /^root:/m); // readable outside, so the check above means something
+});
+
 test("cannot write outside the copy and scratch folder", async () => {
   const outside = join(tmpdir(), `smoke-outside-${Date.now()}.txt`);
   await run(`echo x > ${outside}; echo y > ${join(project, "src", "a.txt")}`);

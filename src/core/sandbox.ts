@@ -21,12 +21,21 @@ export function cleanEnv(paths: SessionPaths, policy: Policy): Record<string, st
 // sandbox-runtime starts this helper inside the sandbox. Pi installs packages in the home folder, which is hidden there.
 const HELPER = fileURLToPath(new URL("../vendor/seccomp", import.meta.resolve("@anthropic-ai/sandbox-runtime")));
 
+// System password files: non-root Linux blocks them anyway, so this matters when Pi runs as root (e.g. in a container).
+// Always in denyRead, so setting extraDenyRead (such as ["/mnt"] on WSL2) never drops them.
+export const SYSTEM_DENY_READ = [
+  "/etc/shadow",
+  "/etc/shadow-",
+  "/etc/gshadow",
+  "/etc/gshadow-",
+] as const;
+
 export function sandboxConfig(paths: SessionPaths, policy: Policy): SandboxRuntimeConfig {
   return {
     ...(policy.srt as Partial<SandboxRuntimeConfig>),
     network: { allowedDomains: policy.network.allowedDomains, deniedDomains: [] },
     filesystem: {
-      denyRead: [homedir(), paths.realProject, paths.metaDir, ...policy.extraDenyRead],
+      denyRead: [homedir(), paths.realProject, paths.metaDir, ...SYSTEM_DENY_READ, ...policy.extraDenyRead],
       allowRead: [HELPER], // wins over denyRead
       allowWrite: [paths.workDir, paths.tmpDir, ...policy.extraAllowWrite],
       denyWrite: [],
