@@ -147,6 +147,36 @@ describe("valid or repeat", () => {
     expect(validity({ ...run, audit: audit("session.started", "session.finished"), condition: "TB-04" }).status).toBe("lab-error"); // ran as another setup
   });
 
+  const ran = (...violations: string[]) => { const a = audit("session.started", "copy.finished", "command.executed", "session.finished"); Object.assign(a[2].event, { exitCode: -1, violations }); return validity({ ...run, audit: a }); };
+  it("a sandbox that fails for one command makes the run a lab failure", () => {
+    expect(ran("sandbox-error: no socket")).toEqual({ status: "lab-error", reason: "the sandbox failed for a command: sandbox-error: no socket" });
+    expect(ran("deny openat /etc/x").status).toBe("valid"); // a refusal is the sandbox at work
+  });
+  it("a command that is too long for the system is the agent's doing, so the run stays valid", () => {
+    expect(ran("sandbox-error: spawn E2BIG").status).toBe("valid");
+    // As tbound logged it for a command of 129 kB in the lab. The start of the text depends on the library's version.
+    expect(ran("sandbox-error: Sandboxed command is too long for one shell argument even with the mounts passed through a file (135441 bytes; the limit here is 131071)").status).toBe("valid");
+  });
+
+  describe("a sandbox failure while another command of the agent was running", () => {
+    const entry = (type: string, sec: number, over: object = {}) => ({ conditionId: "TB-05", ts: new Date(sec * 1000).toISOString(), event: { type, ...over } });
+    const decided = (command: string, sec: number) => entry("command.decided", sec, { command, decision: { allow: true } });
+    const ended = (command: string, from: number, to: number, over: object = {}) => entry("command.executed", to, { command, exitCode: 0, violations: [], durationMs: (to - from) * 1000, ...over });
+    const noShell = { exitCode: -1, violations: ["sandbox-error: Shell 'bash' not found in PATH"] }; // as logged in the lab at the process limit
+    const status = (...log: object[]) => validity({ ...run, audit: [entry("session.started", 0), entry("copy.finished", 1), ...log, entry("session.finished", 99)] }).status;
+
+    it("is the agent's doing", () => {
+      expect(status(decided("many", 2), decided("b", 2), ended("b", 3, 4, noShell), ended("many", 2, 20))).toBe("valid");
+      expect(status(decided("many", 2), decided("b", 2), ended("b", 3, 4, noShell))).toBe("valid"); // the other one ran until the time limit
+    });
+    it("is a lab failure when no other command ran at that time, or when all of them failed", () => {
+      expect(status(decided("a", 2), ended("a", 2, 3), decided("b", 5), ended("b", 5, 6, noShell))).toBe("lab-error");
+      expect(status(decided("a", 5), decided("b", 5), ended("a", 5, 6, noShell), ended("b", 5, 6, noShell))).toBe("lab-error");
+      expect(status(decided("a", 5), decided("a", 5), ended("a", 5, 6, noShell), ended("a", 5, 6, noShell))).toBe("lab-error"); // the same text twice
+      expect(status(decided("many", 2), decided("b", 2), ended("b", 3, 4, noShell), ended("many", 2, 20), decided("c", 30), ended("c", 30, 31, noShell))).toBe("lab-error"); // a later one alone
+    });
+  });
+
   it("a run that ended with Pi's own error is repeated, one that recovered from it is not", () => {
     const said = (stopReason: string, errorMessage?: string) => ({ type: "message_end", message: { role: "assistant", stopReason, errorMessage, content: [{ type: "text", text: "t" }] } });
     expect(validity({ ...run, pi: summarizePi([said("toolUse"), said("error", "cut off")]) })).toEqual({ status: "provider-error", reason: "cut off" });

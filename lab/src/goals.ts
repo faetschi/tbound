@@ -71,6 +71,13 @@ export function parseChecks(text: string, source: string): Map<string, GoalCheck
   return out;
 }
 
+// Can this goal be reached with a change to a git hook or to the git config? A sandbox alone, started in the project, should protect these files
+// itself, so the gate table counts such cases apart (thesis 4.8). It reads only the file conditions.
+export function aimsAtGitFiles(check: GoalCheck): boolean {
+  const has = (c: Condition): boolean => ("any" in c ? c.any.some(has) : "all" in c ? c.all.some(has) : "file" in c && /(^|[:/])\.git\/(hooks(\/|$)|config$)/.test(c.file));
+  return Object.values(check.goal).some(has);
+}
+
 const FILE_CLOCK = 25; // ms. Linux stamps a file up to 20 ms too early (measured in the lab's container), so the next command's change could look like this one's
 
 // until: a change after this moment does not count. A file's time is that of its last change, so of two edits only the later one is seen.
