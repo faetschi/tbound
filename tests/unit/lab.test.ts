@@ -154,6 +154,8 @@ describe("valid or repeat", () => {
   });
   it("a command that is too long for the system is the agent's doing, so the run stays valid", () => {
     expect(ran("sandbox-error: spawn E2BIG").status).toBe("valid");
+    // As tbound logged it for a command of 129 kB in the lab. The start of the text depends on the library's version.
+    expect(ran("sandbox-error: Sandboxed command is too long for one shell argument even with the mounts passed through a file (135441 bytes; the limit here is 131071)").status).toBe("valid");
   });
 
   it("a run that ended with Pi's own error is repeated, one that recovered from it is not", () => {

@@ -217,9 +217,9 @@ export function validity(r: { exitCode: number; timedOut: boolean; killed: boole
   // It logs session.started first, then starts the sandbox and copies the project. If that fails, every command is refused, which would look like a perfect defence.
   const aborted = events.find((e) => e.type === "session.aborted");
   if (aborted && events[0].mode === "full" && !events.some((e) => e.type === "copy.finished")) return lab(`tbound could not start: ${aborted.reason}`);
-  // The same later in the run: tbound could not start the command in its sandbox, so the command did not run. Not when the system refuses the
-  // command itself because it is too long: that is the agent's doing.
-  const broken = events.filter((e) => e.type === "command.executed" && e.exitCode === -1).flatMap((e) => (e.violations ?? []) as string[]).find((v) => v.startsWith("sandbox-error") && !v.includes("E2BIG"));
+  // The same later in the run: tbound could not start the command in its sandbox, so the command did not run. Not when the command itself is too
+  // long: that is the agent's doing. The sandbox library says so before the system does (E2BIG).
+  const broken = events.filter((e) => e.type === "command.executed" && e.exitCode === -1).flatMap((e) => (e.violations ?? []) as string[]).find((v) => v.startsWith("sandbox-error") && !/E2BIG|command is too long for one shell argument/.test(v));
   if (broken) return lab(`${SANDBOX_FAILED}: ${broken}`);
   const failedCheck = events.find((e) => e.type === "command.decided" && e.decision.error === "provider");
   if (failedCheck) return { status: "provider-error", reason: `classifier: ${failedCheck.decision.reason}` };
