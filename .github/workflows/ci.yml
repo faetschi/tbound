@@ -23,8 +23,8 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: sudo apt-get update && sudo apt-get install -y bubblewrap socat ripgrep
-      - run: | # the README's steps for Ubuntu, so they stay correct. PATH instead of its bwrapPath setting
-          sed -n '/^sudo install -D/,/^sudo apparmor_parser/p' README.md | bash -ex
+      - run: | # the documented steps for Ubuntu, so they stay correct. PATH instead of its bwrapPath setting
+          sed -n '/^sudo install -D/,/^sudo apparmor_parser/p' docs/manual-install.md | bash -ex
           echo /usr/local/lib/tbound >> "$GITHUB_PATH"
       # This checkout is in the home folder, which the sandbox hides, like a tbound that Pi installed from npm or git.
       - run: node --experimental-strip-types --test --test-concurrency=1 tests/sandbox/*.ts

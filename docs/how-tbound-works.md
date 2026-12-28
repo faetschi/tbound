@@ -120,7 +120,7 @@ Pi starts normally, with tbound loaded but off.
 | `/tbound on` | Copies the project and governs the tools |
 | (chat as usual) | The footer counts run, denied, published and held. Cards in the chat explain each |
 | `/tbound` | Shows status, held files and log location |
-| `/tbound review` | Shows each held file's diff on one screen: apply (`a`), discard (`d`) or decide later |
+| `/tbound review` | Shows each held file's diff on one screen: apply (`a`), discard (`d`) or decide later. It asks first, and you confirm with `y`, before a change overwrites your own edits, deletes a file or is thrown away, and when you have not scrolled to its end. The agent learns with your next message what you discarded, and every new version of that file is held back until you apply one |
 | `/tbound config` | Settings menu, effective at the next `on` |
 | `/new`, `/reload`, `/resume`, `/fork` | tbound stays on, with the same copy and held changes. If it was off, `/new`, `/reload` and `/fork` keep it off |
 | `Esc` | Stops the run. Its changes are published after the next finished run or by `/tbound off` |
@@ -153,6 +153,13 @@ Also included:
 ## Known limits
 
 - **Apply** on a file that you and the agent both changed overwrites your edit. There is no merge.
+- The agent does not see edits you make in your editor during a session: it works on the copy from session start. `/tbound off`, then `/tbound on` takes a new copy.
+- The gate decides file by file. A published file can need one that is still held back, for example new code and its `package.json`. After a rename, the old file stays until you apply its deletion. The card says so.
+- Git works only when you start Pi in the main folder of the repository. In a subfolder or a linked worktree, `.git` is outside the copy. `/tbound on` says so.
+- A command's background processes end with it, so a server and the request to it must be in one command.
+- Commands have no network, so `npm install` and `git push` fail inside the agent.
+- Toolchains installed under `$HOME` (nvm, pyenv) are not found. Install them under `/usr/local` or pass paths through `extraEnv`.
+- Rules see only the text of a command. A program that writes files or opens connections on its own is invisible to them, so `mode: check` is a weak protection by itself. It also governs only `bash`: Pi's file tools are switched off while it is on.
 - `read`, `write` and `edit` are not logged and not checked by the text rules.
 - The copy includes `.env` files, so the model can read them.
 - Symlinks, special files, empty folders, `node_modules`, `.venv`, `venv` and git changes made by the agent (commits, branches, tags) are dropped. A card, `/tbound` and `/tbound off` say so. Not reported: changes inside a `node_modules`, `.venv` or `venv` your project already has, changes to `.git/config` or git hooks, repos inside your project, and repos that use git's `reftable` format.
