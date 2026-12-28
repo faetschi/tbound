@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.0 (2026-12-28)
+
+### What's Changed
+#### Other changes
+* Lab: model requests after the time limit decide nothing by @faetschi in https://github.com/faetschi/tbound/pull/103
+* docs: shorter README, details moved to docs/ and ARCHITECTURE.md by @faetschi in https://github.com/faetschi/tbound/pull/108
+* Lab: rules for the main runs, before the tag (TB-152, TB-105) by @faetschi in https://github.com/faetschi/tbound/pull/111
+* docs: what the agent can read by @faetschi in https://github.com/faetschi/tbound/pull/114
+* Release v0.1.0 by @faetschi in https://github.com/faetschi/tbound/pull/115
+
+**Full Changelog**: https://github.com/faetschi/tbound/compare/v0.1.0-alpha.3...v0.1.0
+
 ## v0.1.0-alpha.3 (2026-12-27)
 
 ### What's Changed
