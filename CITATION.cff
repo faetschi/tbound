@@ -22,4 +22,5 @@ keywords:
   - bash
   - sandbox-runtime
 # abstract: add it once the paper is written. The schema requires at least one character.
-# version, date-released, doi, identifiers: add them with the first archived release.
+version: 0.1.0
+# date-released, doi, identifiers: add them with the first archived release.
