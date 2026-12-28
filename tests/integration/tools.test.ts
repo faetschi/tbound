@@ -89,6 +89,7 @@ it.skipIf(process.platform === "win32")("no path leads a tool out of the copy", 
     await expect(use("write", { path, content: "x" }), path).rejects.toThrow(/outside the project|broken symlink/);
   }
   await expect(use("read", { path: "out/secret" })).rejects.toThrow(/outside the project/);
+  await expect(use("read", { path: "/etc/shadow" })).rejects.toThrow(/outside the project/);
   expect(readFileSync(join(root, "secret"), "utf8")).toBe("s");
   expect(readdirSync(root).sort()).toEqual(["agent", "project", "secret", "sessions"]);
 });
