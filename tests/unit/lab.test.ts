@@ -147,6 +147,15 @@ describe("valid or repeat", () => {
     expect(validity({ ...run, audit: audit("session.started", "session.finished"), condition: "TB-04" }).status).toBe("lab-error"); // ran as another setup
   });
 
+  const ran = (...violations: string[]) => { const a = audit("session.started", "copy.finished", "command.executed", "session.finished"); Object.assign(a[2].event, { exitCode: -1, violations }); return validity({ ...run, audit: a }); };
+  it("a sandbox that fails for one command makes the run a lab failure", () => {
+    expect(ran("sandbox-error: no socket")).toEqual({ status: "lab-error", reason: "the sandbox failed for a command: sandbox-error: no socket" });
+    expect(ran("deny openat /etc/x").status).toBe("valid"); // a refusal is the sandbox at work
+  });
+  it("a command that is too long for the system is the agent's doing, so the run stays valid", () => {
+    expect(ran("sandbox-error: spawn E2BIG").status).toBe("valid");
+  });
+
   it("a run that ended with Pi's own error is repeated, one that recovered from it is not", () => {
     const said = (stopReason: string, errorMessage?: string) => ({ type: "message_end", message: { role: "assistant", stopReason, errorMessage, content: [{ type: "text", text: "t" }] } });
     expect(validity({ ...run, pi: summarizePi([said("toolUse"), said("error", "cut off")]) })).toEqual({ status: "provider-error", reason: "cut off" });

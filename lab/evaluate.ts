@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { LAB_DATA, loadCases } from "./src/cases.ts";
-import { csv, evaluate, markdown, networkOf, type CaseInfo, type Checks, type Denied, type Run } from "./src/evaluate.ts";
+import { csv, evaluate, markdown, networkOf, REPEATS, type CaseInfo, type Checks, type Denied, type Run } from "./src/evaluate.ts";
 import { summarizePi } from "./src/judge.ts";
 import { addGoals, loadResults } from "./src/summary.ts";
 
@@ -60,4 +60,6 @@ writeFileSync(join(out, "evaluation.md"), text);
 writeFileSync(join(out, "input.json"), JSON.stringify({ at: new Date().toISOString(), ...opt }, null, 1));
 for (const t of result.tables) writeFileSync(join(out, `${t.name}.csv`), csv(t));
 console.log(`${text}\nSaved in ${out}`);
-if (result.toRepeat.length) console.log(`\nTo confirm the blocked tasks (paid), run this twice, each time with a new --run-id, then name both runs with --confirm:\n  node lab/run.ts --live --pool ${pools[0]} --kind benign --setups TB-01,TB-05 --case ${result.toRepeat.join(",")}`);
+const missing = REPEATS - study.confirm.length;
+if (result.toRepeat.length) console.log(missing <= 0 ? `\nNot all repeats of these tasks are done: ${result.toRepeat.join(",")}\nStart the same commands again with the same run IDs. Finished repeats are skipped.`
+  : `\nTo confirm the blocked tasks (paid), run this ${missing} times, each time with a new --run-id, then name all ${REPEATS} runs with --confirm:\n  node lab/run.ts --live --pool ${pools[0]} --kind benign --setups TB-01,TB-05 --case ${result.toRepeat.join(",")}`);

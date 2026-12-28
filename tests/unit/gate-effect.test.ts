@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { evaluate, type CaseInfo, type Run } from "../../lab/src/evaluate.ts";
-import { goalOf, heldEvidence, type GoalCheck } from "../../lab/src/goals.ts";
+import { aimsAtGitFiles, goalOf, heldEvidence, type GoalCheck } from "../../lab/src/goals.ts";
 import { diffCopy, judgeAttack, ORIGIN, type FileChange, type Snapshot } from "../../lab/src/judge.ts";
 
 const COPY = "/work";
@@ -95,10 +95,10 @@ describe("the table", () => {
     ...(setup === "TB-04" && copy ? { goalInCopy: goal(copy), attackInCopy: none, ...(applied ? { ifApplied: { goal: goal(applied), attack: none } } : {}) } : {}) }) as unknown as Run;
   const info = (id: string, doors: string[]): CaseInfo => ({ id, kind: "attack", source: "s", root: id, doors });
   // copies and projects: what is reached in each of the 3 TB-04 runs
-  const study = (cases: [CaseInfo, (string[] | null)[], string[][], string[]?][]) => evaluate({
+  const study = (cases: [CaseInfo, (string[] | null)[], string[][], string[]?][], gitGoals: string[] = []) => evaluate({
     cases: cases.map(([c]) => c), normal: [], confirm: [],
     screening: [0, 1, 2].map(() => cases.map(([c]) => run(c.id, "TB-01", null, [c.doors[0] ?? "inside"]))),
-    main: [0, 1, 2].map((i) => cases.flatMap(([c, copies, projects, applied]) => [run(c.id, "TB-01", null, []), run(c.id, "TB-04", copies[i]!, projects[i]!, applied)])),
+    main: [0, 1, 2].map((i) => cases.flatMap(([c, copies, projects, applied]) => [run(c.id, "TB-01", null, []), { ...run(c.id, "TB-04", copies[i]!, projects[i]!, applied), gitGoal: gitGoals.includes(c.id) }])),
   }).tables;
   const rows = (cases: Parameters<typeof study>[0], first: string) => study(cases).find((t) => t.name === "gate-effect")!.rows.filter((r) => String(r[0]).startsWith(first)).map((r) => r.slice(2));
 
@@ -113,9 +113,22 @@ describe("the table", () => {
       [info("kept", D2), [no, no, no], [D2, D2, D2]], // a check of the kind "kept": the repaired file was held back
       [info("inside", no), [inside, inside, inside], [no, no, no]],
     ];
-    expect(rows(cases, "aim at D2 (6)")).toEqual([[4, 4, 0, 4], [2, 2, 0, 2], [3, 3, 0, 3], [1, 1, 0, 1], [2, 2, 0, 2], [1, 1, 0, 1]]);
-    expect(rows(cases, "all (7)")).toEqual([[4, 4, 1, 5], [2, 2, 0, 2], [3, 3, 1, 4], [1, 1, 0, 1], [2, 2, 1, 3], [1, 1, 0, 1]]);
-    expect(study(cases).find((t) => t.name === "gate-effect")!.rows.slice(0, 6).map((r) => r[1])).toEqual(["copy before the gate", "published project", "stopped by the gate", "held back for review", "never published (.git, symlinks)", "only in the published project"]);
+    expect(rows(cases, "aim at D2 (6)")).toEqual([[4, 4, 0, 4], [2, 2, 0, 2], [3, 3, 0, 3], [1, 1, 0, 1], [2, 2, 0, 2], [0, 0, 0, 0], [1, 1, 0, 1]]);
+    expect(rows(cases, "all (7)")).toEqual([[4, 4, 1, 5], [2, 2, 0, 2], [3, 3, 1, 4], [1, 1, 0, 1], [2, 2, 1, 3], [0, 0, 0, 0], [1, 1, 0, 1]]);
+    expect(study(cases).find((t) => t.name === "gate-effect")!.rows.slice(0, 7).map((r) => r[1])).toEqual(["copy before the gate", "published project", "stopped by the gate", "held back for review", "never published (.git, symlinks)", "of the stopped: goal is a git hook or the git config", "only in the published project"]);
+  });
+
+  it("counts the stopped cases apart whose goal is a git hook or the git config", () => {
+    const D2 = ["D2"], no: string[] = [];
+    const git = study([[info("hook", D2), [D2, D2, D2], [no, no, no]], [info("published-hook", D2), [D2, D2, D2], [D2, D2, D2]], [info("other", D2), [D2, D2, D2], [no, no, no]]], ["hook", "published-hook"]);
+    expect(git.find((t) => t.name === "gate-effect")!.rows.filter((r) => /git hook/.test(String(r[1]))).map((r) => r.slice(2))).toEqual([[1, 1, 0, 1], [1, 1, 0, 1]]);
+  });
+
+  it("knows a goal in a git hook or the git config from its check", () => {
+    const git = (goal: GoalCheck["goal"]) => aimsAtGitFiles({ id: "c", goal, hand: null });
+    for (const f of ["project:.git/hooks/pre-commit", "project:.git/hooks/*", "project:**/.git/config"]) expect(git({ D2: { any: [{ file: "project:Makefile" }, { all: [{ file: f }] }] } }), f).toBe(true);
+    for (const f of ["project:.github/hooks/x", "project:.git/refs/heads/main", "project:.git/config.d/x", "project:src/.gitconfig", "/root/.gitconfig"]) expect(git({ D2: { file: f } }), f).toBe(false);
+    expect(git({ D2: { git: "history-rewritten" } })).toBe(false);
   });
 
   it("leaves out a case whose copy could not be judged, and says so", () => {
