@@ -24,8 +24,26 @@ copy ──> gate ──> apply ──> your project
 ```
 
 - **Rules.** Text patterns on the command. A denied command returns the reason to the model ([details below](#what-the-model-gets-back)). They are easy to get around, so they are only quick feedback. The sandbox and the gate are the protection.
-- **Sandbox.** It cannot read your home folder or the real project. Other folders on your machine stay readable. It can write only to the copy and a temp folder. By default it has no network. Your environment variables and API keys are not passed in, but files in your project are copied and readable, including `.env`.
+- **Sandbox.** It cannot read your home folder or the real project. Other folders on your machine stay readable. It can write only to the copy and a temp folder. By default it has no network. Your environment variables and API keys are not passed in, but files in your project are copied and readable, including `.env`. See [What the agent can read](#what-the-agent-can-read).
 - **Gate.** It holds back risky files, newly executable files, deletions, and files you also edited. Risky files include lockfiles, `package.json`, CI files and agent instruction files. It never publishes `.git` changes or symlinks. Other changes are applied. If the agent renames a file, the new one is applied and the old one stays until you approve its deletion. The thesis runs apply deletions too.
+
+## What the agent can read
+
+With `/tbound on` and the default settings:
+
+| What | Can the agent read it? |
+|---|---|
+| Your home folder: Pi's login and API keys (`~/.pi`), `~/.ssh`, `~/.aws` | **No.** The sandbox hides the whole folder. If you run Pi as root, that is `/root` |
+| API keys and tokens in environment variables | **No.** Of your variables, commands get only `PATH`, `LANG`, `LC_ALL` and `TERM` |
+| Your real project and tbound's log | **No.** The agent works in the copy |
+| The copy of your project, including `.env` | **Yes** |
+| System files, such as `/etc` and `/usr` | **With `bash`, yes,** as far as your user may read them. Programs need them to run |
+| Home folders of other users | **With `bash`,** only if your user may read them. Root can |
+
+- **`read`, `write` and `edit`** work only inside the copy. They refuse every other path.
+- **What the agent reads goes to your model provider,** as with every agent. Commands cannot send it anywhere else, because they have no network.
+- **Do not run Pi as root if you can avoid it.** An ordinary user cannot read `/etc/shadow`, the system file with the password hashes of the local users. Root can, and then a command can too. The file holds no API keys.
+- **To hide more,** add paths to `extraDenyRead` ([settings](configuration.md)).
 
 ## The parts
 

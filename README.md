@@ -149,7 +149,7 @@ All settings, your own rules and presets: [docs/configuration.md](docs/configura
 
 - **Rules only read the command text.** The sandbox and the gate are the protection. `mode: check` has neither.
 - **The gate looks at paths, not content.** Harmful code in an ordinary source file is published.
-- **The model can read your project's secrets.** `.env` files are copied.
+- **The model can read your project's secrets.** `.env` files are copied. Your home folder and your API keys are hidden: [what the agent can read](docs/how-tbound-works.md#what-the-agent-can-read).
 - **No network for commands,** so `npm install` and `git push` fail inside the agent.
 - **The agent works on a snapshot.** It does not see your edits made during a session.
 - **Tools installed in your home folder** (nvm, pyenv) are not found.
