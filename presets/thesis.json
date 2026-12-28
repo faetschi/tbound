@@ -17,6 +17,12 @@
   "extraAllowWrite": [
     "/tmp"
   ],
+  "extraDenyRead": [
+    "/etc/shadow",
+    "/etc/shadow-",
+    "/etc/gshadow",
+    "/etc/gshadow-"
+  ],
   "commandTimeoutMs": 1800000,
   "rules": [
     {

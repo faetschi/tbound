@@ -48,7 +48,12 @@ exports[`thesis presets > the shared policy is pinned 1`] = `
   "extraAllowWrite": [
     "/tmp",
   ],
-  "extraDenyRead": [],
+  "extraDenyRead": [
+    "/etc/shadow",
+    "/etc/shadow-",
+    "/etc/gshadow",
+    "/etc/gshadow-",
+  ],
   "extraEnv": {},
   "logToStderr": false,
   "mode": "full",
