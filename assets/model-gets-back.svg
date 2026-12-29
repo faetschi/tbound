@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 318" role="img" aria-label="What goes back to the model for one command. Three zones from left to right: the model, which is untrusted, tbound in the Pi process, which is trusted and checks the text of a command, and the OS sandbox, which limits the effect of a command. The model sends a bash command as a tool call. In tbound, the text rules check it first, then the classifier if it is switched on. If either denies the command, it does not run, and tbound returns the reason: the words tbound denied this command, followed by the sentence of the rule or by one fixed sentence. If the command is allowed, bash runs it on the copy inside the sandbox, and the output goes back. A refusal by the sandbox shows only as an error of the command. Reason and output return to the model as the result of the bash call and stay in the conversation, which the model reads before every step. After each run the gate reports to you and sends no message to the model.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 318" role="img" aria-label="What goes back to the model for one command. Three zones from left to right: the model, which is untrusted, tbound in the Pi process, which is trusted and checks the text of a command, and the OS sandbox, which limits the effect of a command. The model sends a bash command as a tool call. In tbound, the command rules check it first, then the classifier if it is switched on. If either denies the command, it does not run, and tbound returns the reason: the words tbound denied this command, followed by the sentence of the rule or by one fixed sentence. If the command is allowed, bash runs it on the copy inside the sandbox, and the output goes back. A refusal by the sandbox shows only as an error of the command. Reason and output return to the model as the result of the bash call and stay in the conversation, which the model reads before every step. After each run the gate reports to you and sends no message to the model.">
   <style>
     text { font-family: Arial, Helvetica, sans-serif; fill: #1a1a1a; }
     .n { font-size: 15px; }                                  /* name of a stage */
@@ -57,7 +57,7 @@
   <path class="arr" d="M122,100 H211" marker-end="url(#tk)"/>
   <text class="a c" x="166" y="92">command</text>
   <rect class="stage proc" x="212" y="78" width="120" height="44" rx="3.4"/>
-  <text class="n c" x="272" y="97">Text rules</text>
+  <text class="n c" x="272" y="97">Command rules</text>
   <text class="a c" x="272" y="114">every command</text>
   <path class="arr" d="M332,100 H393" marker-end="url(#tk)"/>
   <text class="a c" x="363" y="92">allowed</text>

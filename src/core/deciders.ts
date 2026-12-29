@@ -5,7 +5,7 @@ import { posix } from "node:path";
 import { classifier } from "./classifier.ts";
 import { riskyEntry } from "./gate.ts";
 import { HOME_MARK, writeTargets } from "./writes.ts";
-import type { Decider, DeciderContext, DeciderName, TextRule } from "./types.ts";
+import type { Decider, DeciderContext, DeciderName, CommandRule } from "./types.ts";
 
 export const allowAll: Decider = {
   name: "allow-all",
@@ -24,7 +24,7 @@ const regex = (pattern: string) => {
 const within = (path: string, folder: string) => path === folder || path.startsWith(folder.endsWith("/") ? folder : `${folder}/`);
 const HARMLESS = /^\/dev\/(null|stdout|stderr|tty|fd\/\d+)$/;
 
-function breaks(rule: TextRule, command: string, { cwd, tmpDir, policy }: DeciderContext): boolean {
+function breaks(rule: CommandRule, command: string, { cwd, tmpDir, policy }: DeciderContext): boolean {
   if (rule.pattern !== undefined) return regex(rule.pattern).test(command);
   const targets = writeTargets(command, { cwd, tmpDir });
   if (rule.writes === "outside-project") {
@@ -53,7 +53,7 @@ export const rulesDecider: Decider = {
   },
 };
 
-// Text rules first. The classifier is asked only about commands the rules allow.
+// Command rules first. The classifier is asked only about commands the rules allow.
 export const composite: Decider = {
   name: "composite",
   async decide(command, ctx) {

@@ -3,13 +3,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute } from "node:path";
 import { DEFAULT_POLICY } from "./defaults.ts";
-import type { Policy, TextRule } from "./types.ts";
+import type { Policy, CommandRule } from "./types.ts";
 
 const kindOf = (v: unknown) => (Array.isArray(v) ? "array" : v === null ? "null" : typeof v);
 
 // Two keys a settings file may use besides the policy's own. They change the rules that apply so far, so nobody has to
 // copy the whole list to add one rule. A later file that sets "rules" (the thesis presets do) starts a new list.
-export type RuleChanges = { addRules: TextRule[]; removeRules: string[] };
+export type RuleChanges = { addRules: CommandRule[]; removeRules: string[] };
 const NO_CHANGES: RuleChanges = { addRules: [], removeRules: [] };
 const KNOWN: Record<string, unknown> = { ...DEFAULT_POLICY, ...NO_CHANGES };
 

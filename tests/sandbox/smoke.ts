@@ -27,7 +27,7 @@ before(async () => {
   writeFileSync(join(project, "src", "a.txt"), "real-project-content");
   writeFileSync(homeSecret, "home-secret-content");
   process.env.TBOUND_CANARY = "canary-value-123";
-  // allow-all: these checks are about the sandbox, not the text rules.
+  // allow-all: these checks are about the sandbox, not the command rules.
   session = await Session.start({ realProject: project, policy: { decider: "allow-all", conditionId: "smoke", allowedPaths: ["src/**"], srt: { network: { allowedDomains: ["*"] }, filesystem: { allowWrite: ["/"] } } } }); // srt must not loosen anything
 });
 

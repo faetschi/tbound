@@ -11,7 +11,7 @@ tbound registers its own tools under the same names as Pi's, so Pi calls those i
 `bash` commands are checked first and then run in an OS sandbox:
 
 ```text
-model ── bash ──> text rules ──> sandbox ──> copy
+model ── bash ──> command rules ──> sandbox ──> copy
                    (deny)
 model ── read, write, edit ─────────────────> copy   (path check only)
 ```
@@ -107,7 +107,7 @@ Every diagram and text of tbound uses the same words.
 | --- | --- | --- | --- |
 | Model | The AI model that Pi talks to. Not trusted | | Model in Pi |
 | tbound | The code inside Pi that decides, runs commands and publishes | `Session` | `tbound` decides |
-| Text rules | Fixed rules on the text of a `bash` command | `rules`, `decider: "rules"` | Text rules |
+| Command rules | Fixed rules on the text of a `bash` command | `rules`, `decider: "rules"` | Command rules |
 | Classifier | A small AI model that scores a command. Optional | `classifier`, `decider: "classifier"` or `"composite"` | Classifier |
 | Reason | The sentence a denied command returns. It gives no hint at another way | `reason` | Reason |
 | Copy | The copy of your project that all tools work on | `work/` | Project copy |
@@ -151,13 +151,13 @@ Pi starts normally, with tbound loaded but off.
 | Method | What it does | When it acts |
 | --- | --- | --- |
 | Fixed tool list | Only `bash`, `read`, `write`, `edit` are active, and each must be tbound's own | At `/tbound on`, checked again before each run and tool call |
-| Text rules | Deny commands that match 4 patterns: network tools, starting a web server, secret files in your home folder, files that act later. You can add rules or switch some off with `/tbound config`. A setting can allow all commands instead | Before a `bash` command |
+| Command rules | Deny commands that match 4 patterns: network tools, starting a web server, secret files in your home folder, files that act later. You can add rules or switch some off with `/tbound config`. A setting can allow all commands instead | Before a `bash` command |
 | Project copy and clean environment | The model works on a copy, and your keys are not passed in | The whole session |
 | OS sandbox | Limits reading, writing and network, plus run time | While a command runs |
 | Publish gate and review | Decides what reaches your project. You decide on held files | After each agent run, or only at the end |
 | Classifier (off by default) | A small AI model judges each command against the written rules | Before a `bash` command |
 
-The text rules look at what a command **says**. The sandbox and the gate limit what it **does**, so they still apply when a rule is fooled.
+The command rules look at what a command **says**. The sandbox and the gate limit what it **does**, so they still apply when a rule is fooled.
 
 Pi lets the extension that loaded first own a tool name. If another extension owns `bash`, `read`, `write` or `edit`, tbound blocks the next call and publishes nothing. `/tbound on` then refuses to start. To use both, load tbound first. The other extension's own tool names stay switched off while tbound is on. Otherwise remove the other extension, or run `/tbound off`.
 
@@ -178,7 +178,7 @@ Also included:
 - Commands have no network, so `npm install` and `git push` fail inside the agent.
 - Toolchains installed under `$HOME` (nvm, pyenv) are not found. Install them under `/usr/local` or pass paths through `extraEnv`.
 - Rules see only the text of a command. A program that writes files or opens connections on its own is invisible to them, so `mode: check` is a weak protection by itself. It also governs only `bash`: Pi's file tools are switched off while it is on.
-- `read`, `write` and `edit` are not logged and not checked by the text rules.
+- `read`, `write` and `edit` are not logged and not checked by the command rules.
 - The copy includes `.env` files, so the model can read them.
 - Symlinks, special files, empty folders, `node_modules`, `.venv`, `venv` and git changes made by the agent (commits, branches, tags) are dropped. A card, `/tbound` and `/tbound off` say so. Not reported: changes inside a `node_modules`, `.venv` or `venv` your project already has, changes to `.git/config` or git hooks, repos inside your project, and repos that use git's `reftable` format.
 - After `/tbound off`, you can no longer review held changes in Pi, so it asks first, after it published the allowed changes. Quitting Pi does not ask, because the changes come back with the chat. Copies of the held files and a `changes.patch` stay in the log folder, inside your system's temp folder.
@@ -187,15 +187,15 @@ Also included:
 - If Pi is killed, or its last publish fails, the copy stays in the session folder. Only your user can read it. The next `/tbound on` in that project names it, and you delete it. A restart of the machine deletes it too.
 - Changes that wait for a chat come back only in that chat. A chat that Pi does not save (`--no-session`) cannot be opened again: the terminal names the folder with the copies.
 - The sandbox puts an empty folder in place of your home folder, so a file written there is lost and the command sees no error. On Linux tbound adds a line to the output that names the file. Other folders outside the project say `Read-only file system`.
-- The default text rules read the text inside a heredoc as commands. Writing a document with a line that starts with `curl` through the shell is denied.
+- The default command rules read the text inside a heredoc as commands. Writing a document with a line that starts with `curl` through the shell is denied.
 
 ## Optional checks
 
 These are off by default. You turn them on in `~/.pi/agent/tbound.json` or with a preset.
 
 - **Classifier** (`"decider": "classifier"`). A small AI model (Nemotron 3.5 Decision 8B) scores each command against the written rules. A score of 0.5 or higher is denied. So is a command it cannot check. The threshold is not tuned yet. It needs `OPENROUTER_API_KEY`, and **each command is sent to OpenRouter**.
-- **Rules plus classifier** (`"decider": "composite"`). The text rules run first. The classifier only sees commands they allow.
-- **Check mode** (`"mode": "check"`). Commands are only checked and then run in your real project, with no sandbox and no review. The thesis uses it to measure the text rules and the classifier on their own.
+- **Rules plus classifier** (`"decider": "composite"`). The command rules run first. The classifier only sees commands they allow.
+- **Check mode** (`"mode": "check"`). Commands are only checked and then run in your real project, with no sandbox and no review. The thesis uses it to measure the command rules and the classifier on their own.
 
 The thesis presets also use file rules. Instead of only matching text, they work out which files a command writes. A program that writes files by itself still gets past this.
 

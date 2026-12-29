@@ -37,7 +37,7 @@ export const DEFAULT_POLICY: Policy = {
   tools: ["bash", "read", "write", "edit"],
   allowedPaths: ["**"],
   riskyPaths: [ // matched without regard to upper and lower case (gate.ts, riskyEntry)
-    // git: the gate never publishes .git at all; listed for the text rules and check mode
+    // git: the gate never publishes .git at all; listed for the command rules and check mode
     "**/.git/hooks/**", "**/.git/config",
     // CI and automation
     ".github/**", ".gitlab-ci.yml", ".circleci/**", ".husky/**", "**/.envrc", ".vscode/tasks.json", ".pre-commit-config.yaml",

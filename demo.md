@@ -96,7 +96,7 @@ Open the project folder in your editor so you can see files appear. The footer s
    ```text
    Run: python3 -c "import urllib.request as u; print(u.urlopen('https://example.com', timeout=5).status)"
    ```
-   See **no** denied card: the text rules do not know Python. The command runs and fails, because the sandbox has no network. The rules are only fast feedback; the sandbox is the wall. ✓
+   See **no** denied card: the command rules do not know Python. The command runs and fails, because the sandbox has no network. The rules are only fast feedback; the sandbox is the wall. ✓
 
 9. **Secrets in the environment.**
    ```text

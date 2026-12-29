@@ -6,7 +6,7 @@ Every default lives in [`src/core/defaults.ts`](../src/core/defaults.ts). Change
 |---|---|
 | `mode` | `full` (sandboxed copy and publish gate) or `check` (only check bash commands, which then run directly in your project: no sandbox, no review) |
 | `decider` | what checks each command: `rules`, `classifier` (a small AI model on OpenRouter), `composite` (rules, then the classifier) or `allow-all` |
-| `rules` | text rules: `{ id, reason }` plus either `pattern` (regex on the command) or `writes` (`outside-project`, `risky-files`, or a list of globs that also hold outside the project, except in the temp folders). `reason` says in plain words what is not allowed: the model reads it on a denial, and the classifier gets all of them as its policy |
+| `rules` | command rules: `{ id, reason }` plus either `pattern` (regex on the command) or `writes` (`outside-project`, `risky-files`, or a list of globs that also hold outside the project, except in the temp folders). `reason` says in plain words what is not allowed: the model reads it on a denial, and the classifier gets all of them as its policy |
 | `addRules`, `removeRules` | add rules to the ones that apply so far, or switch some off by their `id`. Example below |
 | `classifier` | model, address, `apiKeyEnv` (name of the variable with your key), `threshold` (0 to 1, lower blocks more). Each command is sent to that provider. Without a clear answer the command is denied |
 | `tools` | the fixed tool list (`bash`, `read`, `write`, `edit`) |
@@ -38,7 +38,7 @@ A `tbound.json` inside the project is never read, so a governed project cannot l
 
 ## Your own rules
 
-The quickest way is `/tbound config`, then *Text rules*. There you switch a rule off or on, or add one by typing a command such as `npm publish`.
+The quickest way is `/tbound config`, then *Command rules*. There you switch a rule off or on, or add one by typing a command such as `npm publish`.
 
 The same in `~/.pi/agent/tbound.json`. The default rules stay, one is added and one is switched off:
 

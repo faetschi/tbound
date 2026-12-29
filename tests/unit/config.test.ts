@@ -63,7 +63,7 @@ describe("deciders", () => {
     expect(() => deciderFor("llm-judge" as never)).toThrow(/not available/);
   });
 
-  it("text rules come from the policy", async () => {
+  it("command rules come from the policy", async () => {
     const policy = { ...DEFAULT_POLICY, rules: [{ id: "no-make", pattern: "^make\\b", reason: "no make" }] };
     expect(await rulesDecider.decide("make all", { cwd: "/w", tmpDir: "/t", policy })).toMatchObject({ allow: false, ruleId: "no-make" });
     expect((await rulesDecider.decide("curl x", { cwd: "/w", tmpDir: "/t", policy })).allow).toBe(true);
@@ -148,7 +148,7 @@ describe("the rules menu", () => {
     const menu = async (picks: string[], inputs: string[] = [], presets: string[] = []) => {
       const notes: string[] = [];
       const select = async (t: string, options: string[]) => {
-        if (t.startsWith("tbound settings") || t.startsWith("Text rules")) expect(options[0]).toMatch(/Done|Back/); // where Pi puts the cursor after every change
+        if (t.startsWith("tbound settings") || t.startsWith("Command rules")) expect(options[0]).toMatch(/Done|Back/); // where Pi puts the cursor after every change
         if (options[0] === "Keep it as it is") notes.push(t);
         const p = picks.shift();
         return p && options.find((o) => o.startsWith(p));
@@ -159,12 +159,12 @@ describe("the rules menu", () => {
       return notes;
     };
     const saved = () => JSON.parse(readFileSync(f, "utf8"));
-    await menu(["Text rules: 4 on", "Add a rule", "Back", "Done"], ["npm publish", "publishing is not allowed"]);
+    await menu(["Command rules: 4 on", "Add a rule", "Back", "Done"], ["npm publish", "publishing is not allowed"]);
     expect(saved().addRules).toHaveLength(1);
-    await menu(["Text rules: 5 on", "on   network-tool", "Keep it as it is", "on   network-tool", "Change it", "Back", "Done"]);
+    await menu(["Command rules: 5 on", "on   network-tool", "Keep it as it is", "on   network-tool", "Change it", "Back", "Done"]);
     expect(saved().removeRules).toEqual(["network-tool"]);
     expect(read().policy.rules.map((r) => r.id)).toEqual(["network-server", "secret-home-path", "acts-later-file", "npm-publish"]);
-    await menu(["Text rules", "off  network-tool", "on   npm-publish", "Change it", "Back", "Done"]);
+    await menu(["Command rules", "off  network-tool", "on   npm-publish", "Change it", "Back", "Done"]);
     expect(read().policy.rules).toEqual(DEFAULT_POLICY.rules);
     await menu(["Hold back deletions: on", "Change it", "Hold back deletions: off", "Hold back deletions: on", "Change it", "Done"]);
     expect(saved().setAsideDeletions).toEqual([]);
@@ -175,6 +175,6 @@ describe("the rules menu", () => {
     }
     expect(read().policy).toMatchObject({ setAsideDeletions: ["**"], setAsideNewExecutable: true, mode: "full", decider: "rules" });
     expect(await menu(["Turn on when Pi starts", "Done"])).toEqual([]); // no protection is lost
-    expect((await menu(["Text rules", "Done"], [], ["presets/thesis.json"])).join()).toContain('"Text rules" is set by the preset');
+    expect((await menu(["Command rules", "Done"], [], ["presets/thesis.json"])).join()).toContain('"Command rules" is set by the preset');
   });
 });

@@ -1,7 +1,7 @@
 {
   "name": "tbound",
   "version": "0.1.0",
-  "description": "Governance for Pi's built-in tools: sandboxed project copy, text rules and a publish gate.",
+  "description": "Governance for Pi's built-in tools: sandboxed project copy, command rules and a publish gate.",
   "type": "module",
   "license": "MIT",
   "repository": {
