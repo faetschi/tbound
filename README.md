@@ -1,15 +1,15 @@
-# tbound
+# <img src="assets/favicon.svg" width="32" height="32" align="center" alt=""> tbound
 
 ![tbound: a shield with steps inside, and a red line leaves through a gate in the shield and underlines the name](assets/trust-boundary-banner.png)
 
-[![Pi](https://img.shields.io/badge/-000?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiIgZmlsbC1ydWxlPSJldmVub2RkIj48cGF0aCBkPSJNMSAxaDE2LjV2MTFIMTJ2NS41SDYuNVYyM0gxVjF6bTUuNSA1LjVWMTJIMTJWNi41SDYuNXoiLz48cGF0aCBkPSJNMTcuNSAxMkgyM3YxMWgtNS41VjEyeiIvPjwvc3ZnPg%3D%3D)](https://pi.dev)
-[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![version](https://img.shields.io/github/v/release/faetschi/tbound?label=version&color=orange)](https://github.com/faetschi/tbound/releases/latest)
-[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](package.json)
-[![Node version](https://img.shields.io/node/v/tbound?logo=nodedotjs&logoColor=white)](package.json)
-[![Linux and WSL2](https://img.shields.io/badge/Linux%20%26%20WSL2-555?logo=linux&logoColor=white)](#quick-install)
+[![Pi](https://img.shields.io/badge/-17171B?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiIgZmlsbC1ydWxlPSJldmVub2RkIj48cGF0aCBkPSJNMSAxaDE2LjV2MTFIMTJ2NS41SDYuNVYyM0gxVjF6bTUuNSA1LjVWMTJIMTJWNi41SDYuNXoiLz48cGF0aCBkPSJNMTcuNSAxMkgyM3YxMWgtNS41VjEyeiIvPjwvc3ZnPg%3D%3D)](https://pi.dev)
+[![license: MIT](https://img.shields.io/badge/license-MIT-2A2A31?labelColor=17171B)](LICENSE)
+[![version](https://img.shields.io/github/v/release/faetschi/tbound?label=version&labelColor=17171B&color=E5383B&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTE0LjA3IDNINS4xYTMuNiAzLjYgMCAwIDAtMy42IDMuNnY0LjljMCA1LjYgMy40IDkuMyA4LjM1IDExLjI3YTEuNzUgMS43NSAwIDAgMCAxLjMgMEMxNi4xIDIwLjggMTkuNSAxNy4xIDE5LjUgMTEuNXYtMS4zYTUuNSA1LjUgMCAwIDEtMi44LS42NXYxLjk1YzAgNC4xLTIuMyA2LjgtNi4yIDguNS0zLjktMS43LTYuMi00LjQtNi4yLTguNVY2LjZhLjguOCAwIDAgMSAuOC0uOGg4LjgxYTUuNSA1LjUgMCAwIDEgLjE2LTIuOHoiLz48cGF0aCBkPSJNMTkuMyAxLjJhMy41IDMuNSAwIDEgMSAwIDcgMy41IDMuNSAwIDAgMSAwLTd6Ii8%2BPC9zdmc%2B)](https://github.com/faetschi/tbound/releases/latest)
+[![TypeScript](https://img.shields.io/badge/TypeScript-17171B?logo=typescript&logoColor=3178C6)](package.json)
+[![Node version](https://img.shields.io/node/v/tbound?logo=nodedotjs&logoColor=5FA04E&labelColor=17171B&color=2A2A31)](package.json)
+[![Linux and WSL2](https://img.shields.io/badge/Linux%20%26%20WSL2-17171B?logo=linux&logoColor=FCC624)](#quick-install)
 
-**tbound is a governance extension for [Pi](https://github.com/earendil-works/pi).** The model works on a sandboxed copy of your project. Safe changes reach your project after every agent run. Changes to files that act later (CI config, git hooks, `package.json`, agent instruction files) wait for your review.
+<img src="assets/favicon.svg" width="18" height="18" align="center" alt=""> **tbound is a governance extension for <img src="assets/pi-icon.svg" width="18" height="18" align="center" alt=""> [Pi](https://github.com/earendil-works/pi).** The model works on a sandboxed copy of your project. Safe changes reach your project after every agent run. Changes to files that act later (CI config, git hooks, `package.json`, agent instruction files) wait for your review.
 
 > [!WARNING]
 > tbound is a prototype, not a finished security product. Do not rely on it to protect anything you cannot afford to lose. See [Known limits](#known-limits).
