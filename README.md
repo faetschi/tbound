@@ -1,4 +1,4 @@
-# <img src="assets/favicon.svg" width="32" height="32" align="center" alt=""> tbound
+# <img src="assets/favicon.svg" width="32" height="32" align="absmiddle" alt=""> tbound
 
 ![tbound: a shield with steps inside, and a red line leaves through a gate in the shield and underlines the name](assets/trust-boundary-banner.png)
 
@@ -9,7 +9,7 @@
 [![Node version](https://img.shields.io/node/v/tbound?logo=nodedotjs&logoColor=5FA04E&labelColor=17171B&color=2A2A31)](package.json)
 [![Linux and WSL2](https://img.shields.io/badge/Linux%20%26%20WSL2-17171B?logo=linux&logoColor=FCC624)](#quick-install)
 
-<img src="assets/favicon.svg" width="18" height="18" align="center" alt=""> **tbound is a governance extension for <img src="assets/pi-icon.svg" width="18" height="18" align="center" alt=""> [Pi](https://github.com/earendil-works/pi).** The model works on a sandboxed copy of your project. Safe changes reach your project after every agent run. Changes to files that act later (CI config, git hooks, `package.json`, agent instruction files) wait for your review.
+<img src="assets/favicon.svg" width="18" height="18" align="absmiddle" alt=""> **tbound is a governance extension for <img src="assets/pi-icon.svg" width="18" height="18" align="absmiddle" alt=""> [Pi](https://github.com/earendil-works/pi).** The model works on a sandboxed copy of your project. Safe changes reach your project after every agent run. Changes to files that act later (CI config, git hooks, `package.json`, agent instruction files) wait for your review.
 
 > [!WARNING]
 > tbound is a prototype, not a finished security product. Do not rely on it to protect anything you cannot afford to lose. See [Known limits](#known-limits).
