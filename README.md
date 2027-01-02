@@ -18,7 +18,8 @@
 
 ## How governance works
 
-A minimal agent like Pi has four tools: `read`, `write`, `edit` and `bash`. Through the shell, the model can read secrets, delete folders or send data away. `/tbound on` takes over all four and puts one deterministic enforcement point in front of the shell.
+A minimal agent like Pi has four tools: `read`, `write`, `edit` and `bash`. Through the shell, the model can read secrets, delete folders or exfiltrate data from your system. 
+- `/tbound on` takes over all four and puts one deterministic enforcement point in front of the shell.
 
 ```mermaid
 flowchart LR
@@ -42,9 +43,10 @@ A rule only reads the text of a command, so the sandbox and the gate are what ho
 
 ### Quick Install
 
-For Linux and Windows with WSL2, on Ubuntu or Debian. On Windows, first run `wsl --install` in PowerShell, then open Ubuntu.
+> [!NOTE] 
+> For Linux and Windows with WSL2, on Ubuntu or Debian. On Windows, first install WSL `wsl --install`.
 
-**1. Install** tbound and everything it needs. It asks for your password:
+**1. Install** tbound and everything it needs. Your already installed Node and Pi are not replaced.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/faetschi/tbound/main/install.sh | bash
@@ -58,9 +60,9 @@ mkdir -p ~/tbound-test && cd ~/tbound-test && tbound
 
 **3. Turn it on** with the [first steps](#first-steps).
 
-- **Update:** run step 1 again. Your own Node and Pi are not replaced.
-- **Already use Pi?** It loads tbound too, but off. Start with `tbound`, which runs the tested Pi version.
-- **WSL2:** keep your project inside the WSL file system, not under `/mnt/c`. The script hides your Windows files from the agent.
+- **Update:** re-run `install.sh` from step 1. 
+- **Already use Pi?** It loads tbound too, but off: Start with `/tbound on` or launch via `tbound`, which runs the tested Pi version.
+- **WSL2:** keep your project inside the WSL file system, not under `/mnt/c`; The script hides your Windows files from the agent.
 - **Details:** [what the script installs](install.sh).
 
 <details>
@@ -73,17 +75,23 @@ sudo rm -rf /usr/local/lib/tbound /usr/local/bin/tbound /etc/apparmor.d/tbound-b
 
 </details>
 
+<details>
+<summary>If you encounter problems / Troubleshoot</summary>
+
 #### Ubuntu 24.04 or newer
 
 If `/tbound on` fails with `bwrap: … Operation not permitted` or `apply-seccomp: … Permission denied`, the Quick Install fixes it: run it, then start with `tbound`. Installed by hand? [Follow these steps](docs/manual-install.md#ubuntu-2404-or-newer).
+
+</details>
 
 ### Other ways to install
 
 | Your system | Install |
 |---|---|
-| **Windows** | [Quick Install](#quick-install) in WSL2, or [With Docker](#with-docker) |
-| **Linux** | [Quick Install](#quick-install), or [by hand](docs/manual-install.md) |
-| **macOS** (not tested yet) | [By hand](docs/manual-install.md) |
+| **Docker** | [With Docker](#with-docker) |
+| **Windows** | [Quick Install](#quick-install) in WSL2 |
+| **Linux** | [Quick Install](#quick-install), or [Manually](docs/manual-install.md) |
+| **macOS** (not tested yet) | [Manually](docs/manual-install.md) |
 
 You also need a model provider (a subscription or an API key). You log in inside Pi. Without sandbox support, tbound's tools refuse instead of running commands unprotected.
 
