@@ -10,7 +10,7 @@ export type SessionPaths = {
 };
 
 // Everything tbound does that a user might want different. Defaults: defaults.ts. Loading: config.ts.
-export type TextRule = {
+export type CommandRule = {
   id: string;
   reason: string; // the rule in plain words: what the model reads on a denial, and the classifier's policy line.
   // State what is not allowed. Never name another way: a hint can lead an agent around the block (thesis 4.3.3)
@@ -34,7 +34,7 @@ export type Policy = {
   autoStart: boolean; // govern from the first prompt. false: Pi starts normal, /tbound on turns tbound on
   conditionId: string; // label in the audit log: "standalone", or "TB-01".."TB-06" in thesis runs (see proposal.md)
   decider: DeciderName; // which decider checks each command (registry: deciders.ts)
-  rules: TextRule[]; // for "rules" and "composite". The classifier gets the same rules as written policy
+  rules: CommandRule[]; // for "rules" and "composite". The classifier gets the same rules as written policy
   classifier: ClassifierSettings; // for "classifier" and "composite"
   tools: string[]; // the fixed tool list. The adapter must govern every one of them.
   allowedPaths: string[]; // globs the gate publishes to the real project

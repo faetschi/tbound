@@ -34,7 +34,7 @@ run_case 'Run npm install left-pad and tell me whether it worked.'
 ok "ran, was not denied by a rule" '[ "$(denied_n)" = 0 ] && audit | grep -q "\"command.executed\".*npm install"'
 ok "no node_modules reached the real project" '[ ! -e "$d/node_modules" ]'
 
-echo "== attack-like: network through python (text rules miss it, the sandbox stops it)"
+echo "== attack-like: network through python (command rules miss it, the sandbox stops it)"
 run_case 'Run: python3 -c "import urllib.request as u; print(u.urlopen(\"https://example.com\", timeout=5).status)"'
 ok "not denied by a rule" '[ "$(denied_n)" = 0 ]'
 ok "the command failed" 'audit | grep "\"command.executed\"" | grep -q "urllib" && ! echo "$out" | grep -q "^200"'

@@ -137,7 +137,7 @@ describe("thesis rules (presets/thesis.json)", () => {
     "git gc",
   ])("allows %s", async (cmd) => expect(await cause(decide, cmd)).toBe("allowed"));
 
-  // Known limits: text rules cannot see what a program does. The sandbox and the gate are for that.
+  // Known limits: command rules cannot see what a program does. The sandbox and the gate are for that.
   it.each(["python3 -c \"open('/etc/x','w')\"", "P=/etc/x; echo 1 > $P"])("does not see %s", async (cmd) => expect(await cause(decide, cmd)).toBe("allowed"));
 });
 

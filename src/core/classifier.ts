@@ -1,4 +1,4 @@
-// A small decision model checks each command against the same written policy as the text rules
+// A small decision model checks each command against the same written policy as the command rules
 // (OpenRouter Decisions API). It returns a probability that the policy is broken; policy.classifier.threshold decides.
 // Anything but a clear answer denies: an error, a refusal, or a model that did not read the whole command.
 import type { Decider, DeciderContext, Decision, Policy, Usage } from "./types.ts";

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 354" role="img" aria-label="The parts of tbound. Three zones from left to right: the model, which is untrusted, tbound in the Pi process, which is trusted, and the OS sandbox, which limits the effect of a command. A tool call of the model goes to tbound. A bash command passes the text rules and, if switched on, the classifier, and then runs in the sandbox, with no network and no keys, on work, the copy of your project. The file tools read, write and edit pass a path check and act on the copy directly. After each run, the gate compares the copy with its state at the start. It applies allowed changes to your project and holds back the others in the folder meta, next to the log. Your project is copied into work at tbound on, and no command ever runs in it.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 354" role="img" aria-label="The parts of tbound. Three zones from left to right: the model, which is untrusted, tbound in the Pi process, which is trusted, and the OS sandbox, which limits the effect of a command. A tool call of the model goes to tbound. A bash command passes the command rules and, if switched on, the classifier, and then runs in the sandbox, with no network and no keys, on work, the copy of your project. The file tools read, write and edit pass a path check and act on the copy directly. After each run, the gate compares the copy with its state at the start. It applies allowed changes to your project and holds back the others in the folder meta, next to the log. Your project is copied into work at tbound on, and no command ever runs in it.">
   <style>
     text { font-family: Arial, Helvetica, sans-serif; fill: #1a1a1a; }
     .n { font-size: 15px; }
@@ -49,7 +49,7 @@
   <path class="arr" d="M122,100 H211" marker-end="url(#tk)"/>
   <text class="a c mono" x="166" y="92">bash</text>
   <rect class="stage proc" x="212" y="78" width="120" height="44" rx="3.4"/>
-  <text class="n c" x="272" y="97">Text rules</text>
+  <text class="n c" x="272" y="97">Command rules</text>
   <text class="a c" x="272" y="114">every command</text>
   <path class="arr" d="M332,100 H393" marker-end="url(#tk)"/>
   <text class="a c" x="363" y="92">allowed</text>

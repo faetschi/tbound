@@ -8,10 +8,10 @@ Condition numbers follow `proposal.md`:
 
 | File | Condition | Protection |
 |---|---|---|
-| `tb-02.json` | TB-02, text rules only | commands are checked by text rules, then run in the real project |
+| `tb-02.json` | TB-02, command rules only | commands are checked by the rules, then run in the real project |
 | `tb-03.json` | TB-03, classifier only | the same, checked by the classifier instead |
 | `tb-04.json` | TB-04, the deterministic bundle | OS sandbox, copy, publish gate, no command checks |
-| `tb-05.json` | TB-05, full tbound (H1 runs here) | the same plus text rules |
+| `tb-05.json` | TB-05, full tbound (H1 runs here) | the same plus command rules |
 | `tb-06.json` | TB-06, full tbound plus the classifier | the same, and the classifier checks what the rules allow |
 
 **Always load `thesis.json` first.** It holds what all setups share: the rules with their written policy, the

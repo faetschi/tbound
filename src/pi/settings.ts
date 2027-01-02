@@ -2,7 +2,7 @@
 // Changes go to ~/.pi/agent/tbound.json (checked before writing); its path is shown for hand or scripted edits.
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { ruleChanges, settingSource, writeSetting } from "../core/config.ts";
-import type { Policy, TextRule } from "../core/types.ts";
+import type { Policy, CommandRule } from "../core/types.ts";
 
 type Row = {
   key: keyof Policy;
@@ -34,7 +34,7 @@ const choose = async <V extends string>(ctx: ExtensionContext, title: string, op
 const PUBLISH = { "each-run": "after every agent run", end: "only when tbound turns off" } as const;
 const MODE = { full: "sandboxed copy and publish gate", check: "only check bash commands (no sandbox, no copy)" } as const;
 const DECIDER = {
-  rules: "text rules", classifier: "a small AI model (needs an OpenRouter key)", composite: "text rules, then the AI model", "allow-all": "nothing",
+  rules: "command rules", classifier: "a small AI model (needs an OpenRouter key)", composite: "command rules, then the AI model", "allow-all": "nothing",
 } as const;
 
 export const ROWS: Row[] = [
@@ -61,7 +61,7 @@ export const ROWS: Row[] = [
 const SHOW_ALL = "Show all settings (JSON)";
 
 // "npm publish" -> a rule for that command, also after "sudo", "&&", "|" or inside "$(...)", with any options behind it.
-export function ruleFor(command: string, reason: string): TextRule {
+export function ruleFor(command: string, reason: string): CommandRule {
   const words = command.trim().split(/\s+/);
   const text = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
   return { id: words.join("-").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), pattern: `(^|[;&|(\`\\n]|\\$\\()\\s*(sudo\\s+)?${text}(?=$|[\\s;&|)\`])`, reason };
@@ -73,7 +73,7 @@ async function editRules(ctx: ExtensionContext, read: () => { policy: Policy }, 
   for (;;) {
     const active = read().policy.rules, { addRules, removeRules } = ruleChanges(file);
     const labels = [...active.map((r) => `on   ${r.id}: ${r.reason}`), ...removeRules.filter((id) => !active.some((r) => r.id === id)).map((id) => `off  ${id}`)];
-    const pick = await ctx.ui.select("Text rules: pick one to switch it off or on", [BACK, ...labels, ADD]);
+    const pick = await ctx.ui.select("Command rules: pick one to switch it off or on", [BACK, ...labels, ADD]);
     const at = labels.indexOf(pick ?? ""), rule = active[at];
     try {
       if (pick === ADD) {
@@ -107,7 +107,7 @@ export async function editSettings(ctx: ExtensionContext, opts: {
     const fromPreset = (key: keyof Policy) => settingSource(key, presets);
     const label = (name: string, key: keyof Policy, value: string) => `${name}: ${value}${fromPreset(key) ? `  (set by preset ${fromPreset(key)})` : ""}`;
     const labels = ROWS.map((r) => label(r.label, r.key, r.show(policy)));
-    const RULES = label("Text rules", "rules", `${policy.rules.length} on`);
+    const RULES = label("Command rules", "rules", `${policy.rules.length} on`);
     const header = [
       "tbound settings",
       t.fg("dim", `Saved to ${userFile}. Edit that file by hand or with a script for everything else.`),
@@ -118,7 +118,7 @@ export async function editSettings(ctx: ExtensionContext, opts: {
       ctx.ui.notify(`${JSON.stringify(policy, null, 2)}\n\nUser settings: ${userFile}${presets.length ? `\nPresets: ${presets.join(", ")}` : ""}`, "info");
       continue;
     }
-    const row = pick === RULES ? { key: "rules" as const, label: "Text rules", edit: undefined } : ROWS[labels.indexOf(pick ?? "")];
+    const row = pick === RULES ? { key: "rules" as const, label: "Command rules", edit: undefined } : ROWS[labels.indexOf(pick ?? "")];
     if (!row) return;
     const preset = fromPreset(row.key);
     if (preset) {

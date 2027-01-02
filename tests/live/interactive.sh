@@ -32,7 +32,7 @@ show "after /tbound on" 8; check "card: tbound on" "⛉ tbound  ✓ On: the agen
 send '!pwd'; sleep 4
 show "after !pwd" 6; check "! runs in the copy, not in the real project" "/tmp/tbound/.*/work"
 send '!cat ~/.ssh/id_rsa'; sleep 4
-show "after !cat ~/.ssh/id_rsa" 6; check "! command denied by a text rule" "secret files in the home folder"
+show "after !cat ~/.ssh/id_rsa" 6; check "! command denied by a rule" "secret files in the home folder"
 send '!touch bang.txt'; sleep 4
 [ ! -e /tmp/proj/bang.txt ] && echo "PASS  ! write did not reach the real project" || { echo "FAIL  ! write reached the real project"; fail=1; }
 

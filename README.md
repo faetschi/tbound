@@ -22,7 +22,7 @@ A minimal agent like Pi has four tools: `read`, `write`, `edit` and `bash`. Thro
 
 ```mermaid
 flowchart LR
-  M["Model"] --> P["Pi tools"] -->|"bash"| D{"Text rules"}
+  M["Model"] --> P["Pi tools"] -->|"bash"| D{"Command rules"}
   D -->|"deny + reason"| M
   D -->|"allow"| S["Sandbox: copy only, no network"]
   S --> G{"Gate"}
@@ -32,7 +32,7 @@ flowchart LR
 
 | Step | What it does |
 |---|---|
-| **1. Text rules** | Check each `bash` command before it runs. They deny network tools, secret files in your home folder, and writes to git hooks, CI config and agent instruction files. The model gets the reason |
+| **1. Command rules** | Check each `bash` command before it runs. They deny network tools, secret files in your home folder, and writes to git hooks, CI config and agent instruction files. The model gets the reason |
 | **2. Sandbox and copy** | An allowed command runs on a copy of your project, in an OS sandbox ([sandbox-runtime](https://github.com/anthropic-experimental/sandbox-runtime)) with no network and no API keys. It cannot see your home folder, real project or tbound's log, and writes only to the copy and a scratch folder |
 | **3. Gate** | After each agent run, publishes normal changes to your project. Holds back risky files (CI config, `package.json`, lockfiles, `AGENTS.md`), new executables, deletions and files you changed yourself. Never publishes `.git` or symlinks |
 
