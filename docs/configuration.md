@@ -10,7 +10,7 @@ Every default lives in [`src/core/defaults.ts`](../src/core/defaults.ts). Change
 | `addRules`, `removeRules` | add rules to the ones that apply so far, or switch some off by their `id`. Example below |
 | `classifier` | model, address, `apiKeyEnv` (name of the variable with your key), `threshold` (0 to 1, lower blocks more). Each command is sent to that provider. Without a clear answer the command is denied |
 | `tools` | the fixed tool list (`bash`, `read`, `write`, `edit`) |
-| `allowedPaths` | globs published to your project |
+| `allowedPaths` | globs the gate publishes to your project (default: `**`, the whole project). [Example below](#which-folders-are-published) |
 | `riskyPaths` | globs always held back for review, and what a `risky-files` rule means |
 | `neverPublish` | names of folders that stay in the copy, because they only work where they were made (default: `node_modules`, `.venv`, `venv`) |
 | `setAsideNewExecutable`, `setAsideDeletions` | hold back new executables, and deletions matching these globs (default: every file. Empty: none) |
@@ -56,3 +56,17 @@ The same in `~/.pi/agent/tbound.json`. The default rules stay, one is added and 
 - `rules` replaces the whole list. Use it only if you want none of the defaults. The ids are in `src/core/defaults.ts`.
 - A mistake in the file, such as an unknown `id`, blocks the agent's tools and says what is wrong.
 - A rule only reads the text of a command. The sandbox and the gate are the protection.
+
+## Which folders are published
+
+By default the gate publishes changes anywhere in your project, except the files it [drops or holds back](how-tbound-works.md#how-the-gate-decides). To publish only some folders, use `/tbound config`, then *Folders published on their own*, or `~/.pi/agent/tbound.json`:
+
+```json
+{
+  "allowedPaths": ["src/**", "tests/**"]
+}
+```
+
+- A change anywhere else, for example in `docs/`, is held back for your review.
+- The list replaces the default. It does not add to it.
+- Files in `riskyPaths`, such as `package.json`, are held back inside these folders too.
