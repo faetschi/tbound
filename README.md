@@ -9,7 +9,7 @@
 [![Node version](https://img.shields.io/node/v/tbound?logo=nodedotjs&logoColor=5FA04E&labelColor=17171B&color=2A2A31)](package.json)
 [![Linux and WSL2](https://img.shields.io/badge/Linux%20%26%20WSL2-17171B?logo=linux&logoColor=FCC624)](#quick-install)
 
-<a href="https://github.com/faetschi/tbound"><img src="assets/favicon.svg" width="18" height="18" align="absmiddle" alt="tbound on GitHub"></a> **tbound is a governance extension for <a href="https://pi.dev"><img src="assets/pi-icon.svg" width="18" height="18" align="absmiddle" alt="Pi website"></a> [Pi](https://github.com/earendil-works/pi).** The model works on a sandboxed copy of your project. Safe changes reach your project after every agent run. Changes to files that act later (CI config, git hooks, `package.json`, agent instruction files) wait for your review.
+<a href="https://github.com/faetschi/tbound"><img src="assets/favicon.svg" width="18" height="18" align="absmiddle" alt="tbound on GitHub"></a> **tbound is a governance extension for <a href="https://pi.dev"><img src="assets/pi-icon.svg" width="18" height="18" align="absmiddle" alt="Pi website"></a> [Pi](https://github.com/earendil-works/pi).** The model works on a sandboxed copy of your project. Safe changes reach your project after every agent run. Harmful changes to files that act later (CI injections, git hooks, Agent Instructions) wait for human review.
 
 > [!WARNING]
 > tbound is a prototype, not a finished security product. Do not rely on it to protect anything you cannot afford to lose. See [Known limits](#known-limits).
