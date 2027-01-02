@@ -2,9 +2,12 @@
 
 ![tbound: a shield with steps inside, and a red line leaves through a gate in the shield and underlines the name](assets/trust-boundary-banner.png)
 
-[![status: alpha](https://img.shields.io/badge/status-alpha-orange)](#status-and-support)
-[![TypeScript](https://img.shields.io/badge/lang-TypeScript-3178C6?logo=typescript&logoColor=white)](package.json)
+[![Pi](https://img.shields.io/badge/-000?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiIgZmlsbC1ydWxlPSJldmVub2RkIj48cGF0aCBkPSJNMSAxaDE2LjV2MTFIMTJ2NS41SDYuNVYyM0gxVjF6bTUuNSA1LjVWMTJIMTJWNi41SDYuNXoiLz48cGF0aCBkPSJNMTcuNSAxMkgyM3YxMWgtNS41VjEyeiIvPjwvc3ZnPg%3D%3D)](https://pi.dev)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![version](https://img.shields.io/github/v/release/faetschi/tbound?label=version&color=orange)](https://github.com/faetschi/tbound/releases/latest)
+[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](package.json)
+[![Node version](https://img.shields.io/node/v/tbound?logo=nodedotjs&logoColor=white)](package.json)
+[![Linux and WSL2](https://img.shields.io/badge/Linux%20%26%20WSL2-555?logo=linux&logoColor=white)](#quick-install)
 
 **tbound is a governance extension for [Pi](https://github.com/earendil-works/pi).** The model works on a sandboxed copy of your project. Safe changes reach your project after every agent run. Changes to files that act later (CI config, git hooks, `package.json`, agent instruction files) wait for your review.
 
